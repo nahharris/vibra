@@ -1,1 +1,1 @@
-type Shape case circle {radius: F64} case empty endtype
+type Shape = enum {circle: {radius: F64} empty: {}}

@@ -9,7 +9,7 @@ use vibra_ir::authority::{GrantToken, HostErrorCase, HostOk, HostReply, Narrowed
 use vibra_ir::external::host::{HostInterface, HostOp};
 use vibra_ir::{EntityRef, Value};
 
-pub(crate) const ANY_NAME: &str = "{kind: @anyName}";
+pub(crate) const ANY_NAME: &str = "{kind = @anyName}";
 
 pub(crate) const VOID: HostReply = HostReply::Ok(HostOk::Void);
 
@@ -24,7 +24,7 @@ pub(crate) fn name(atom: &str) -> LeafName {
 pub(crate) fn policy(expression: &str) -> Policy {
     policy::decode(
         format!(
-            "{{format: @scopePolicy.v1 family: @filesystem expression: {expression}}}"
+            "{{format = @scopePolicy.v1 family = @filesystem expression = {expression}}}"
         )
         .as_bytes(),
     )
@@ -32,7 +32,7 @@ pub(crate) fn policy(expression: &str) -> Policy {
 }
 
 pub(crate) fn suffix(value: &str) -> String {
-    format!("{{kind: @suffix value: \"{value}\"}}")
+    format!("{{kind = @suffix value = \"{value}\"}}")
 }
 
 pub(crate) fn err(op: HostOp, case: &str) -> HostReply {

@@ -1,1 +1,1 @@
-type A of U8 visibility @"public" endtype
+type A = U8 visibility @"public" endtype

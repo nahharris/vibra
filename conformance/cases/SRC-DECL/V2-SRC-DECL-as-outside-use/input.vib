@@ -1,2 +1,2 @@
-use @std.io enduse
+use @std.io as io enduse
 as

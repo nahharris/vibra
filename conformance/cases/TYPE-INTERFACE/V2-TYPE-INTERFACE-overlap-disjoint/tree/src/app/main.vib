@@ -1,21 +1,19 @@
-fn main returns r: I32 do return 1i32 endfn
+fn main {} r: I32 do return 1i32 endfn
 
 type Tag
-  case only
-  impl From(I8)
-    fn convert
-      takes {value: I8}
-      returns converted: Self
+  = enum {only: {}}
+  do impl (From I8)
+    do fn convert
+      {value: I8} converted: Self
       do
-        return Tag.only()
+        return (Tag.only)
     endfn
   endimpl
-  impl From(I16)
-    fn convert
-      takes {value: I16}
-      returns converted: Self
+  impl (From I16)
+    do fn convert
+      {value: I16} converted: Self
       do
-        return Tag.only()
+        return (Tag.only)
     endfn
   endimpl
 endtype

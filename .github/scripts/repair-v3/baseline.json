@@ -1,0 +1,77 @@
+[
+  {
+    "path": ".vibra-lock",
+    "length": 0,
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  {
+    "path": "approvals/gate.vibon",
+    "length": 2357,
+    "sha256": "19fb9c0448bbcc43564ae72b1c0f89d244de0a17b93e40158d2cafda2fdbfc54"
+  },
+  {
+    "path": "gate-pure/.vibra-lock",
+    "length": 0,
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  {
+    "path": "gate-pure/project.vibon",
+    "length": 165,
+    "sha256": "a06069018806efd996024a82b24e8a285ed61441e845de1a980a931f3cf59d35"
+  },
+  {
+    "path": "gate-pure/src/gatePure/errors.vib",
+    "length": 465,
+    "sha256": "87ff4c7f9451ca36d158690ff112d1c706390f4848043898ab1e291770de6f60"
+  },
+  {
+    "path": "gate-pure/src/gatePure/lines.vib",
+    "length": 433,
+    "sha256": "038eef2b2738b29c12fb37c8f5053a8aa2c013b9284220372b9a953fafb6eb40"
+  },
+  {
+    "path": "gate-pure/src/gatePure/metric.vib",
+    "length": 1484,
+    "sha256": "2c22fa296c98606f597947e7b2b682fb3044a5d891da1e02e95e32c0a2bfec6f"
+  },
+  {
+    "path": "gate-pure/src/gatePure/paths.vib",
+    "length": 979,
+    "sha256": "de8ca94cddb3c755d826852994ccba5b89f4f0d2b591ec917f7eccc137bd323c"
+  },
+  {
+    "path": "gate-pure/tests/lines.vib",
+    "length": 590,
+    "sha256": "a16b33927d3a040a67a2750705cc1a6fd8078704e76aaf800b1fa4f209517d13"
+  },
+  {
+    "path": "gate-pure/tests/metric.vib",
+    "length": 610,
+    "sha256": "a4995a3a1644d105719e2395dbbe496ffa973aeec065040a0d20eadbfa9ffd6c"
+  },
+  {
+    "path": "gate-pure/tests/paths.vib",
+    "length": 1033,
+    "sha256": "7cb608ac1ec7c378bf80341e9037a4322676cb0926c243e0ae3233ef4b759380"
+  },
+  {
+    "path": "project.vibon",
+    "length": 2943,
+    "sha256": "7c9b610392386c10959ceb1bebcde28eb15695bd31ef741c33315c9e3661e910"
+  },
+  {
+    "path": "src/gate/main.vib",
+    "length": 3253,
+    "sha256": "ff9ac085452495af2df7ab6d193af75005a0c2fa9bc22b2cde70424caa93dc14"
+  },
+  {
+    "path": "src/gate/tally.vib",
+    "length": 4416,
+    "sha256": "ec92447e173facd2a6133799759b651cbeb547ac020acbaac7d926692f7876a9"
+  },
+  {
+    "path": "tests/main.vib",
+    "length": 7762,
+    "sha256": "8e2de6c61f8a77ff52a3c6f41f098a0404e284715ae786bbd6beb3e1a16d72ef"
+  }
+]

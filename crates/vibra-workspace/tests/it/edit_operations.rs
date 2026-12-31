@@ -10,13 +10,13 @@ use vibra_workspace::{Discovery, WorkspaceCapture};
 
 use crate::support::TempDir;
 
-const PROJECT: &str = "{format: @project.v2 package: {name: \"t\" version: \"0.1.0\"} targets: [{name: @app kind: @lib root: \"src/app\"}] dependencies: [:]}";
+const PROJECT: &str = "{format = @project.v2 package = {name = \"t\" version = \"0.1.0\"} targets = [{name = @app kind = @lib root = \"src/app\"}] dependencies = [=]}";
 
-const MATH: &str = "fn double takes {n: I32} returns twice: I32 do\n  return I32.add(n n)\nendfn\n\nfn quad takes {n: I32} returns q: I32 do\n  return double(double(n))\nendfn\n";
+const MATH: &str = "fn double {n: I32} twice: I32 do\n  return (I32.add n n)\nendfn\n\nfn quad {n: I32} q: I32 do\n  return (double (double n))\nendfn\n";
 
-const MODEL: &str = "type Shape\n  case circle {radius: I32}\n  case square {side: I32}\nendtype\n\ntype Single\n  case only {value: I32}\nendtype\n\ntype User of {name: Str}\n  fn nameLength takes {user: Self} returns n: I32 do\n    return 0i32\n  endfn\nendtype\n";
+const MODEL: &str = "type Shape\n  = enum {circle: {radius: I32}\n  square: {side: I32}}\n\ntype Single\n  = enum {only: {value: I32}}\n\ntype User = {name: Str}\n  do fn nameLength {user: Self} n: I32 do\n    return 0i32\n  endfn\nendtype\n";
 
-const IO: &str = "use @std.fs.DirReadText enduse\n\nuse @std.fs.DirWriteText enduse\n\nproc copy returns r: I32 performs {DirReadText} do\n  return 0i32\nendproc\n";
+const IO: &str = "use @std.fs.DirReadText\n\nuse @std.fs.DirWriteText\n\nproc copy {} r: I32 performs {DirReadText} do\n  return 0i32\nendproc\n";
 
 /// `text` as the formatter prints it: the documents of the tree are
 /// canonical, so a plan's edits are those of its slots alone.
@@ -106,7 +106,7 @@ fn a_body_replaced_changes_witnesses_only() {
     let directory = tree("ops-body");
     let plan = the_plan(
         &directory,
-        &[replace("@app.math.double.do", "return I32.mul(n 2i32)")],
+        &[replace("@app.math.double.do", "return (I32.mul n 2i32)")],
     );
     assert_eq!(plan.edits.len(), 1, "{plan:?}");
     assert!(
@@ -116,7 +116,8 @@ fn a_body_replaced_changes_witnesses_only() {
     );
     assert!(!plan.applied());
     assert!(
-        after(&directory, &plan, "src/app/math.vib").contains("return I32.mul(n 2i32)")
+        after(&directory, &plan, "src/app/math.vib")
+            .contains("return (I32.mul n 2i32)")
     );
     assert!(
         kinds(&plan, PostconditionKind::Witness) >= 1,
@@ -161,10 +162,10 @@ fn a_returns_replaced_changes_the_claim() {
     let directory = tree("ops-returns");
     let plan = the_plan(
         &directory,
-        &[replace("@app.math.double.returns", "twice: I64")],
+        &[replace("@app.math.double.signature", "{n: I32} twice: I64")],
     );
     assert!(
-        after(&directory, &plan, "src/app/math.vib").contains("returns twice: I64\n")
+        after(&directory, &plan, "src/app/math.vib").contains("{n: I32} twice: I64\n")
     );
     assert!(
         kinds(&plan, PostconditionKind::Claim) >= 1,
@@ -186,13 +187,13 @@ fn an_absent_section_is_written_in_canonical_order() {
         &directory,
         &[replace(
             "@app.math.double.requires",
-            "Ordered.greater(n 0i32) else n",
+            "(Ordered.greater n 0i32) else n endrequires",
         )],
     );
     let text = after(&directory, &plan, "src/app/math.vib");
     let requires = text.find("requires").expect("written");
-    assert!(text.find("returns twice").unwrap() < requires, "{text}");
-    assert!(requires < text.find("return I32.add").unwrap(), "{text}");
+    assert!(text.find("twice: I32").unwrap() < requires, "{text}");
+    assert!(requires < text.find("return (I32.add").unwrap(), "{text}");
     assert!(text.contains("else n"), "{text}");
 }
 
@@ -200,7 +201,7 @@ fn an_absent_section_is_written_in_canonical_order() {
 #[test]
 fn a_required_section_removed_is_invalid_input() {
     let directory = tree("ops-remove-returns");
-    let answer = planned(&directory, &[remove("@app.math.double.returns")]);
+    let answer = planned(&directory, &[remove("@app.math.double.signature")]);
     assert!(matches!(answer, Planned::InvalidInput(_)), "{answer:?}");
 }
 
@@ -209,7 +210,7 @@ fn a_required_section_removed_is_invalid_input() {
 #[test]
 fn a_text_that_closes_early_is_a_syntax_rejection() {
     let directory = tree("ops-closes-early");
-    let text = "return 1i32 endfn fn evil returns n: I32 do return 2i32";
+    let text = "return 1i32 endfn fn evil {} n: I32 do return 2i32";
     let answer = planned(&directory, &[replace("@app.math.double.do", text)]);
     let Planned::Syntax(diagnostics, texts) = answer else {
         panic!("{answer:?}");
@@ -233,7 +234,7 @@ fn inserted_items_go_to_their_place() {
         &directory,
         &[insert(
             "@app.math",
-            "fn triple takes {n: I32} returns t: I32 do return I32.mul(n 3i32) endfn",
+            "fn triple {n: I32} t: I32 do return (I32.mul n 3i32) endfn",
         )],
     );
     let text = after(&directory, &plan, "src/app/math.vib");
@@ -254,10 +255,10 @@ fn inserted_items_go_to_their_place() {
         PROJECT,
         &[(
             "src/app/math.vib",
-            "// imports\nuse @std.text enduse\n\nfn f returns r: I32 do return 1i32 endfn\n",
+            "// imports\nuse @std.text\n\nfn f {} r: I32 do return 1i32 endfn\n",
         )],
     );
-    let plan = the_plan(&directory, &[insert("@app.math", "use @std.assert enduse")]);
+    let plan = the_plan(&directory, &[insert("@app.math", "use @std.assert")]);
     let text = after(&directory, &plan, "src/app/math.vib");
     let (new, comment, old) = (
         text.find("use @std.assert").unwrap(),
@@ -289,7 +290,7 @@ fn nesting_slots_are_an_invalid_plan() {
         &[
             replace(
                 "@app.math.double",
-                "fn double takes {n: I32} returns twice: I32 do return n endfn",
+                "fn double {n: I32} twice: I32 do return n endfn",
             ),
             replace("@app.math.double.do", "return n"),
         ],
@@ -309,13 +310,13 @@ fn two_inserts_keep_their_order() {
     let plan = the_plan(
         &directory,
         &[
-            insert("@app.math", "fn b returns r: I32 do return 2i32 endfn"),
-            insert("@app.math", "fn a returns r: I32 do return 1i32 endfn"),
+            insert("@app.math", "fn b {} r: I32 do return 2i32 endfn"),
+            insert("@app.math", "fn a {} r: I32 do return 1i32 endfn"),
         ],
     );
     let text = after(&directory, &plan, "src/app/math.vib");
     assert!(
-        text.find("fn b\n").unwrap() < text.find("fn a\n").unwrap(),
+        text.find("fn b ").unwrap() < text.find("fn a ").unwrap(),
         "{text}"
     );
 }
@@ -331,10 +332,7 @@ fn an_insert_into_a_missing_module_creates_it() {
     ] {
         let plan = the_plan(
             &directory,
-            &[insert(
-                subject,
-                "fn helper returns r: I32 do return 1i32 endfn",
-            )],
+            &[insert(subject, "fn helper {} r: I32 do return 1i32 endfn")],
         );
         assert_eq!(plan.documents.len(), 1, "{plan:?}");
         assert_eq!(plan.documents[0].path, path);
@@ -361,10 +359,7 @@ fn an_unknown_unit_selects_nothing() {
     let directory = tree("ops-unknown-unit");
     let answer = planned(
         &directory,
-        &[insert(
-            "@nope.util",
-            "fn f returns r: I32 do return 1i32 endfn",
-        )],
+        &[insert("@nope.util", "fn f {} r: I32 do return 1i32 endfn")],
     );
     assert!(matches!(answer, Planned::InvalidInput(_)), "{answer:?}");
 }
@@ -400,7 +395,7 @@ fn an_equal_text_changes_nothing() {
     let directory = tree("ops-equal");
     let plan = the_plan(
         &directory,
-        &[replace("@app.math.double.do", "return I32.add(n n)")],
+        &[replace("@app.math.double.do", "return (I32.add n n)")],
     );
     assert!(plan.edits.is_empty(), "{plan:?}");
     assert!(plan.documents.is_empty());
@@ -444,7 +439,7 @@ fn a_widened_ceiling_is_a_ceiling_change() {
 
 /// A module that can spell `@std.fs.DirReadText` two ways: by its own
 /// import and through its module's.
-const RESPELL: &str = "use @std.fs enduse\n\nuse @std.fs.DirReadText enduse\n\nproc copy returns r: I32 performs {DirReadText} do\n  return 0i32\nendproc\n";
+const RESPELL: &str = "use @std.fs\n\nuse @std.fs.DirReadText\n\nproc copy {} r: I32 performs {DirReadText} do\n  return 0i32\nendproc\n";
 
 /// `V2-TOOL-edit-replace-performs-respelled-no-ceiling`: a ceiling respelled
 /// through another import that binds the same roots changes no ceiling.
@@ -466,7 +461,7 @@ fn a_respelled_ceiling_is_no_ceiling_change() {
 
 /// A module of two procedures under a ceiling that admits a write; the
 /// second performs only a read.
-const FILES: &str = "use @std.fs.DirReadText enduse\n\nuse @std.fs.DirWriteText enduse\n\nuse @std.fs.FsError enduse\n\nuse @std.fs.RelativePath enduse\n\nproc copyNote takes {reader: DirReadText writer: DirWriteText path: RelativePath} returns outcome: Result(Str FsError) performs {DirReadText DirWriteText} do\n  return await DirReadText.read(reader path)\nendproc\n";
+const FILES: &str = "use @std.fs.DirReadText\n\nuse @std.fs.DirWriteText\n\nuse @std.fs.FsError\n\nuse @std.fs.RelativePath\n\nproc copyNote {reader: DirReadText writer: DirWriteText path: RelativePath} outcome: (Result Str FsError) performs {DirReadText DirWriteText} do\n  return await (DirReadText.read reader path)\nendproc\n";
 
 /// `V2-TOOL-edit-replace-body-postcondition-effects`: a body that performs
 /// more changes `@effects` and the witness, and no `@ceiling` or `@claim`
@@ -482,9 +477,7 @@ fn a_body_that_performs_more_is_an_effects_change() {
         &directory,
         &[replace(
             "@app.files.copyNote.do",
-            "let text be try await DirReadText.read(reader path) endlet \
-             let written be try await DirWriteText.write(writer path text) endlet \
-             return await DirReadText.read(reader path)",
+            "let text = try await (DirReadText.read reader path) let written = try await (DirWriteText.write writer path text) return await (DirReadText.read reader path)",
         )],
     );
     assert_eq!(kinds(&plan, PostconditionKind::Effects), 1, "{plan:?}");
@@ -515,16 +508,16 @@ fn swapped_imports_change_the_uses() {
         &[
             (
                 "src/app/one.vib",
-                "fn first returns r: I32 visibility @public do\n  return 1i32\nendfn\n",
+                "fn first {} r: I32 visibility @public do\n  return 1i32\nendfn\n",
             ),
             (
                 "src/app/two.vib",
-                "fn second returns r: I32 visibility @public do\n  return 2i32\nendfn\n",
+                "fn second {} r: I32 visibility @public do\n  return 2i32\nendfn\n",
             ),
             (
                 "src/app/user.vib",
                 "use @app.one.first as a enduse\n\nuse @app.two.second as b enduse\n\n\
-                 fn sum returns r: I32 do\n  return I32.sub(a() b())\nendfn\n",
+                 fn sum {} r: I32 do\n  return (I32.sub (a) (b))\nendfn\n",
             ),
         ],
     );
@@ -553,7 +546,7 @@ fn swapped_imports_change_the_uses() {
 fn the_route_back_replaces_the_project_file() {
     let directory = TempDir::project(
         "ops-route-back",
-        "{format: @project.v2",
+        "{format = @project.v2",
         &[("src/app/math.vib", MATH)],
     );
     let capture = WorkspaceCapture::capture(directory.path(), Discovery::Exact);
@@ -618,10 +611,10 @@ fn atk_edit_report_recomputed() {
     let plan = the_plan(
         &directory,
         &[
-            replace("@app.math.double.do", "return I32.mul(n 2i32)"),
+            replace("@app.math.double.do", "return (I32.mul n 2i32)"),
             insert(
                 "@app.math",
-                "fn triple takes {n: I32} returns t: I32 do return I32.mul(n 3i32) endfn",
+                "fn triple {n: I32} t: I32 do return (I32.mul n 3i32) endfn",
             ),
         ],
     );
@@ -751,11 +744,11 @@ fn a_dependency_inserted_into_an_empty_dict_is_captured() {
             ("src/app/math.vib", &canonical(MATH)),
             (
                 "money/project.vibon",
-                "{format: @project.v2 package: {name: \"money\" version: \"0.1.0\"} targets: [{name: @money kind: @lib root: \"src/money\"}] dependencies: [:]}",
+                "{format = @project.v2 package = {name = \"money\" version = \"0.1.0\"} targets = [{name = @money kind = @lib root = \"src/money\"}] dependencies = [=]}",
             ),
             (
                 "money/src/money/cents.vib",
-                "fn cents returns r: I32 visibility @public do\n  return 100i32\nendfn\n",
+                "fn cents {} r: I32 visibility @public do\n  return 100i32\nendfn\n",
             ),
         ],
     );
@@ -764,10 +757,10 @@ fn a_dependency_inserted_into_an_empty_dict_is_captured() {
         &[
             insert(
                 "@\"project.vibon\".dependencies",
-                "\"money\": {kind: @path path: \"money\"}",
+                "\"money\" = {kind = @path path = \"money\"}",
             ),
-            insert("@app.math", "use @money.cents enduse"),
-            replace("@app.math.quad.do", "return cents.cents()"),
+            insert("@app.math", "use @money.cents"),
+            replace("@app.math.quad.do", "return (cents.cents)"),
         ],
     );
     assert!(
@@ -777,7 +770,8 @@ fn a_dependency_inserted_into_an_empty_dict_is_captured() {
     );
     let project = after(&directory, &plan, "project.vibon");
     assert!(
-        project.contains("dependencies: [\"money\": {kind: @path path: \"money\"}]"),
+        project
+            .contains("dependencies = [\"money\" = {kind = @path path = \"money\"}]"),
         "{project}"
     );
 }
@@ -788,7 +782,7 @@ fn a_dependency_inserted_into_an_empty_dict_is_captured() {
 /// held included.
 #[test]
 fn a_new_root_carries_its_module_text() {
-    let main = "proc main returns code: U8 do\n  return 0u8\nendproc\n";
+    let main = "proc main {} code: U8 do\n  return 0u8\nendproc\n";
     let directory = TempDir::project(
         "ops-root",
         PROJECT,
@@ -801,7 +795,7 @@ fn a_new_root_carries_its_module_text() {
         &directory,
         &[insert(
             "@\"project.vibon\".targets",
-            "{name: @tool kind: @bin root: \"src/tool\" entry: @tool.main.main effects: [] grants: [:]}",
+            "{name = @tool kind = @bin root = \"src/tool\" entry = @tool.main.main effects = [] grants = [=]}",
         )],
     );
     let Planned::Plan(proposal) = answer else {
@@ -855,7 +849,7 @@ fn composition_sources() -> Vec<(String, Vec<String>)> {
 
 /// Every splice site of `sources`: a byte-range replacement or an insertion
 /// into a string, a `push_str` that writes no leaf of a built tree, or text
-/// bytes appended outside `parse`, which builds a fragment's host.
+/// bytes appended outside `parse_in_host`, which builds a fragment's host.
 fn splices(sources: &[(String, Vec<String>)]) -> Vec<String> {
     let mut found = Vec::new();
     for (path, lines) in sources {
@@ -891,9 +885,9 @@ fn splices(sources: &[(String, Vec<String>)]) -> Vec<String> {
             }
             if line.contains("extend_from_slice(")
                 && line.contains("as_bytes()")
-                && function != "parse"
+                && function != "parse_in_host"
             {
-                found.push(format!("{at} appends text outside `parse`"));
+                found.push(format!("{at} appends text outside `parse_in_host`"));
             }
         }
     }
@@ -931,15 +925,15 @@ fn a_splice_is_reported() {
     assert_eq!(found.len(), 3, "{found:#?}");
     assert!(found[0].contains("splice.rs:2 calls `replace_range(`"));
     assert!(found[1].contains("splice.rs:3 writes text"));
-    assert!(found[2].contains("splice.rs:4 appends text outside `parse`"));
+    assert!(found[2].contains("splice.rs:4 appends text outside `parse_in_host`"));
 }
 
 /// A model module whose `Shape` writes its cases, then `visibility`, as the
 /// formatter orders them, and whose `Reading` writes `of`.
-const SWITCH: &str = "type Shape\n  case circle {radius: I32}\n  case square {side: I32}\n  visibility @public\nendtype\n\ntype Reading of I32\n  visibility @public\nendtype\n";
+const SWITCH: &str = "type Shape = enum {circle: {radius: I32} square: {side: I32}}\n  visibility @public\nendtype\n\ntype Reading = I32\n  visibility @public\nendtype\n";
 
-/// The same `Shape` with its `visibility` written before its cases.
-const SWITCH_VISIBILITY_FIRST: &str = "type Shape\n  visibility @public\n  case circle {radius: I32}\n  case square {side: I32}\nendtype\n\ntype Reading of I32\n  visibility @public\nendtype\n";
+/// The same `Shape` with the cases split across lines.
+const SWITCH_MULTILINE: &str = "type Shape\n  = enum {circle: {radius: I32}\n  square: {side: I32}} visibility @public\nendtype\n\ntype Reading = I32\n  visibility @public\nendtype\n";
 
 fn switch_tree(label: &str, model: &str) -> TempDir {
     TempDir::project(label, PROJECT, &[("src/app/model.vib", model)])
@@ -985,19 +979,12 @@ fn a_representation_switch_is_one_plan() {
     assert_eq!(canonical_model, SWITCH, "the canonical layout");
     for (label, model) in [
         ("ops-switch", SWITCH),
-        ("ops-switch-first", SWITCH_VISIBILITY_FIRST),
+        ("ops-switch-first", SWITCH_MULTILINE),
     ] {
         let directory = switch_tree(label, model);
-        let plan = the_plan(
-            &directory,
-            &[
-                remove("@app.model.Shape.circle"),
-                remove("@app.model.Shape.square"),
-                replace("@app.model.Shape.of", "F64"),
-            ],
-        );
+        let plan = the_plan(&directory, &[replace("@app.model.Shape.\"=\"", "F64")]);
         let text = after(&directory, &plan, "src/app/model.vib");
-        assert!(text.contains("type Shape of F64\n"), "{label}: {text}");
+        assert!(text.contains("type Shape = F64\n"), "{label}: {text}");
         assert!(!text.contains("case "), "{label}: {text}");
         assert!(
             plan.resulting_diagnostics.is_empty(),
@@ -1022,17 +1009,14 @@ fn the_opposite_switch_is_one_plan() {
     let directory = switch_tree("ops-switch-cases", SWITCH);
     let plan = the_plan(
         &directory,
-        &[
-            remove("@app.model.Reading.of"),
-            insert(
-                "@app.model.Reading",
-                "case celsius {value: I32}\ncase kelvin {value: I32}",
-            ),
-        ],
+        &[replace(
+            "@app.model.Reading.\"=\"",
+            "enum {celsius: {value: I32} kelvin: {value: I32}}",
+        )],
     );
     let text = after(&directory, &plan, "src/app/model.vib");
-    assert!(!text.contains("of I32"), "{text}");
-    assert!(text.contains("case celsius {value: I32}"), "{text}");
+    assert!(!text.contains("Reading = I32"), "{text}");
+    assert!(text.contains("celsius: {value: I32}"), "{text}");
     assert!(
         plan.resulting_diagnostics.is_empty(),
         "{:?}",
@@ -1047,45 +1031,28 @@ fn the_opposite_switch_is_one_plan() {
     );
 }
 
-/// `V2-TOOL-edit-replace-of-beside-cases-syntax` and
-/// `V2-TOOL-edit-plan-remove-every-case-syntax`: each half of a switch
-/// alone composes a `type` with neither or both alternatives of the
-/// grammar, a syntax rejection of the plan over the composed document, in
-/// either direction.
+/// A type has one mandatory representation. A whole replacement overlaps
+/// its individual cases and the editor must reject the conflicting plan.
 #[test]
-fn each_half_of_a_switch_alone_is_a_syntax_rejection() {
-    let halves: [(&str, &[Operation]); 4] = [
-        ("of", &[replace("@app.model.Shape.of", "F64")]),
-        (
-            "cases",
-            &[
+fn an_enum_replacement_cannot_remove_the_same_case() {
+    for model in [SWITCH, SWITCH_MULTILINE] {
+        let tree = switch_tree("enum-overlap", model);
+        for ops in [
+            vec![remove("@app.model.Reading.\"=\"")],
+            vec![
+                replace("@app.model.Shape.\"=\"", "F64"),
                 remove("@app.model.Shape.circle"),
-                remove("@app.model.Shape.square"),
             ],
-        ),
-        ("remove-of", &[remove("@app.model.Reading.of")]),
-        (
-            "insert-case",
-            &[insert("@app.model.Reading", "case celsius {value: I32}")],
-        ),
-    ];
-    for (label, operations) in halves {
-        for (layout, model) in
-            [("canonical", SWITCH), ("first", SWITCH_VISIBILITY_FIRST)]
-        {
-            let directory = switch_tree(&format!("ops-half-{label}-{layout}"), model);
-            let answer = planned(&directory, operations);
-            let Planned::Syntax(diagnostics, texts) = answer else {
-                panic!("{label} {layout}: {answer:?}");
-            };
-            assert!(
-                diagnostics.iter().any(|diagnostic| diagnostic.code()
-                    == DiagnosticCode::SyntaxInvalidForm
-                    && diagnostic.source_id() == Some("src/app/model.vib")),
-                "{label} {layout}: {diagnostics:?}"
-            );
-            assert!(texts.contains_key("src/app/model.vib"), "{label} {layout}");
+        ] {
+            let answer = planned(&tree, &ops);
+            if ops.len() == 1 {
+                assert!(matches!(answer, Planned::InvalidInput(_)), "{answer:?}");
+            } else {
+                assert!(matches!(answer, Planned::Invalid(..)), "{answer:?}");
+            }
         }
+        let invalid = planned(&tree, &[replace("@app.model.Reading.\"=\"", "enum {}")]);
+        assert!(matches!(invalid, Planned::Syntax(..)), "{invalid:?}");
     }
 }
 
@@ -1093,9 +1060,10 @@ fn each_half_of_a_switch_alone_is_a_syntax_rejection() {
 /// a section the row of `fn` admits and this table lacks fails the row, so a
 /// section added to the grammar later is covered.
 const FN_OPERANDS: &[(&str, &str)] = &[
-    ("given", "{T: Ordered}"),
-    ("requires", "Ordered.greater(n 0i32)"),
-    ("ensures", "Ordered.greater(twice 0i32)"),
+    ("generic", "{T}"),
+    ("where", "T: Ordered"),
+    ("requires", "(Ordered.greater n 0i32)"),
+    ("ensures", "(Ordered.greater twice 0i32)"),
     ("visibility", "@public"),
     ("external", "@host"),
     ("symbol", "\"math.double\""),
@@ -1219,10 +1187,7 @@ fn fix_edit_one_absent_section_twice_is_an_invalid_plan() {
 fn fix_edit_replace_of_an_absent_module_is_invalid_input() {
     let directory = tree("fix-edit-replace-absent");
     for operation in [
-        replace(
-            "@app.newmod",
-            "fn helper returns r: I32 do return 1i32 endfn",
-        ),
+        replace("@app.newmod", "fn helper {} r: I32 do return 1i32 endfn"),
         remove("@app.newmod"),
     ] {
         let answer = planned(&directory, std::slice::from_ref(&operation));
@@ -1243,15 +1208,12 @@ fn fix_edit_a_name_the_layout_rejects_selects_nothing() {
     let directory = tree("fix-edit-rejected-name");
     directory.write(
         "src/app/deep/util.vib",
-        "fn util returns r: I32 do\n  return 1i32\nendfn\n",
+        "fn util {} r: I32 do\n  return 1i32\nendfn\n",
     );
     for subject in ["@app.do", "@app.MATH", "@app.Deep.other", "@app.deep.Util"] {
         let answer = planned(
             &directory,
-            &[insert(
-                subject,
-                "fn helper returns r: I32 do return 1i32 endfn",
-            )],
+            &[insert(subject, "fn helper {} r: I32 do return 1i32 endfn")],
         );
         assert!(
             matches!(answer, Planned::InvalidInput(_)),
@@ -1262,7 +1224,7 @@ fn fix_edit_a_name_the_layout_rejects_selects_nothing() {
         &directory,
         &[insert(
             "@app.deep.other",
-            "fn helper returns r: I32 do return 1i32 endfn",
+            "fn helper {} r: I32 do return 1i32 endfn",
         )],
     );
     assert_eq!(created.documents[0].path, "src/app/deep/other.vib");
@@ -1270,10 +1232,10 @@ fn fix_edit_a_name_the_layout_rejects_selects_nothing() {
 
 /// The root project of [`dependency_tree`]: `@app` with the `@path`
 /// dependency `money` at `lib/money`.
-const WITH_MONEY: &str = "{format: @project.v2 package: {name: \"t\" version: \"0.1.0\"} targets: [{name: @app kind: @lib root: \"src/app\"}] dependencies: [\"money\": {kind: @path path: \"lib/money\"}]}";
+const WITH_MONEY: &str = "{format = @project.v2 package = {name = \"t\" version = \"0.1.0\"} targets = [{name = @app kind = @lib root = \"src/app\"}] dependencies = [\"money\" = {kind = @path path = \"lib/money\"}]}";
 
 /// The dependency's project: its library `@money` at `src/money`.
-const MONEY: &str = "{format: @project.v2 package: {name: \"money\" version: \"0.1.0\"} targets: [{name: @money kind: @lib root: \"src/money\"}] dependencies: [:]}";
+const MONEY: &str = "{format = @project.v2 package = {name = \"money\" version = \"0.1.0\"} targets = [{name = @money kind = @lib root = \"src/money\"}] dependencies = [=]}";
 
 /// A root with a `@path` dependency whose unit's root exists and holds no
 /// module.
@@ -1301,7 +1263,7 @@ fn fix_edit_an_empty_dependency_unit_is_a_place() {
         &directory,
         &[insert(
             "@money.cents",
-            "fn cents returns r: I32 do return 100i32 endfn",
+            "fn cents {} r: I32 do return 100i32 endfn",
         )],
     );
     assert_eq!(plan.documents.len(), 1, "{plan:?}");
@@ -1317,7 +1279,7 @@ fn fix_edit_a_unit_of_std_stays_invalid_input() {
     for subject in ["@std.fresh", "@std.assert", "@nope.fresh"] {
         let answer = planned(
             &directory,
-            &[insert(subject, "fn f returns r: I32 do return 1i32 endfn")],
+            &[insert(subject, "fn f {} r: I32 do return 1i32 endfn")],
         );
         assert!(
             matches!(answer, Planned::InvalidInput(_)),

@@ -1,11 +1,11 @@
-use @std.fs.DirReadText enduse
+use @std.fs.DirReadText
 
-use @std.fs.DirWriteText enduse
+use @std.fs.DirWriteText
 
-use @std.fs.DirList enduse
+use @std.fs.DirList
 
-use @std.process.ExitCode enduse
+use @std.process.ExitCode
 
-type LogDir of DirWriteText endtype
+type LogDir = DirWriteText
 
-proc main takes {logs: LogDir} returns code: ExitCode do return ExitCode(0u8) endproc
+proc main {logs: LogDir} code: ExitCode do return (ExitCode 0u8) endproc

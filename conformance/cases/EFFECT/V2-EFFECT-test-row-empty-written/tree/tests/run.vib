@@ -1,5 +1,5 @@
-use @std.assert enduse
+use @std.assert
 
-use @app.main enduse
+use @app.main
 
-test "empty row" performs {} do assert.true(true) endtest
+test "empty row" {} performs {} do (assert.true true) endtest

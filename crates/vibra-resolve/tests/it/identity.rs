@@ -36,16 +36,16 @@ fn identity_of(text: &str, name: &str) -> String {
 #[test]
 fn a_types_identity_does_not_change_with_its_fields_and_changes_with_its_name() {
     let before = identity_of(
-        "type User of {name: Str}\n  visibility @public\nendtype\n",
+        "type User = {name: Str}\n  visibility @public\nendtype\n",
         "User",
     );
     let fields = identity_of(
-        "type User of {name: Str age: U8}\n  visibility @public\nendtype\n",
+        "type User = {name: Str age: U8}\n  visibility @public\nendtype\n",
         "User",
     );
-    let body = identity_of("type User of U64 endtype\n", "User");
+    let body = identity_of("type User = U64\n", "User");
     let renamed = identity_of(
-        "type Person of {name: Str}\n  visibility @public\nendtype\n",
+        "type Person = {name: Str}\n  visibility @public\nendtype\n",
         "Person",
     );
     assert_eq!(before, fields);
@@ -68,7 +68,7 @@ fn a_types_identity_does_not_change_with_its_fields_and_changes_with_its_name() 
 
 #[test]
 fn members_are_anchored_under_their_owner() {
-    let text = "type Shape\n  case circle {radius: F64}\n  case empty\n  fn area\n    takes {shape: Self}\n    returns area: F64\n    do\n      return 0.0f64\n  endfn\nendtype\n\ninterface Source\n  type Item endtype\n  proc read\n    takes {source: Self}\n    returns item: Item\n  endproc\nendinterface\n\nlet limit: U8 be 1u8 endlet\n";
+    let text = "type Shape\n  = enum {circle: {radius: F64}\n  empty: {}}\n  do fn area\n    {shape: Self} area: F64\n    do\n      return 0.0f64\n  endfn\nendtype\n\ninterface Source\n  do type Item\n  proc read\n    {source: Self} item: Item\nendinterface\n\nlet limit: U8 = 1u8\n";
     let resolution = resolve_modules(&[("@app.model", text)]);
     let mut anchors = resolution
         .declarations()
@@ -119,7 +119,7 @@ fn members_are_anchored_under_their_owner() {
 fn a_test_is_anchored_by_its_name_value() {
     let resolution = resolve_modules(&[(
         "@tests.math",
-        "use @std.assert enduse\n\ntest \"adds \\\"two\\\"\" do\n  void\nendtest\n",
+        "use @std.assert\n\ntest \"adds \\\"two\\\"\" do\n  void\nendtest\n",
     )]);
     let test = resolution
         .declarations()
@@ -138,8 +138,7 @@ fn a_test_is_anchored_by_its_name_value() {
 fn an_implementation_member_is_identified_through_its_block() {
     let source = |target: &str| {
         format!(
-            "interface Sized\n  fn size takes {{value: Self}} returns r: I32 endfn\nendinterface\n\
-             type A of I32\n  impl {target}\n    fn size takes {{value: Self}} returns r: I32 do return 1i32 endfn\n  endimpl\nendtype\n"
+            "interface Sized\n  do fn size {{value: Self}} r: I32\nendinterface\ntype A = I32\n  do impl {target}\n    do fn size {{value: Self}} r: I32 do return 1i32 endfn\n  endimpl\nendtype\n"
         )
     };
     let member = |text: &str| {

@@ -10,7 +10,6 @@
 //! - none after `(`, `[`, or `{`;
 //! - none before `)`, `]`, or `}`;
 //! - none before `:`, and one after it;
-//! - none before `(`, so a postfix operand and its application touch;
 //! - none before or after `.`, so a postfix operand and its field read touch.
 //!
 //! Every token keeps its spelling, a doc string, a string, a character, and
@@ -30,12 +29,12 @@ use crate::source::{Atom, TypeExpr};
 /// `text`, in order: every whitespace, comment, and `@missing` leaf dropped,
 /// every other token spelled as written except an atom, which is its
 /// canonical text, and one space between two adjacent tokens except none
-/// after `(`, `[`, `{`, or `.`, and none before `)`, `]`, `}`, `(`, `:`, or
+/// after `(`, `[`, `{`, or `.`, and none before `)`, `]`, `}`, `:`, or
 /// `.`.
 ///
-/// `Iter( U8 )`, `Iter(U8)`, and `Iter(// c` and a line end and `U8)` give
-/// `Iter(U8)`; `Feed(@"\u{41}")` and `Feed(@"A")` give `Feed(@"A")`;
-/// `Feed(@"a  b")` and `Feed(@"a b")` give two texts. The walk over each
+/// `( Iter U8 )`, `(Iter U8)`, and `(Iter // c` and a line end and `U8)` give
+/// `(Iter U8)`; `(Feed @"\u{41}")` and `(Feed @"A")` give `(Feed @"A")`;
+/// `(Feed @"a  b")` and `(Feed @"a b")` give two texts. The walk over each
 /// node is iterative ([`CstNode::leaves`]).
 #[must_use]
 pub fn canonical_tokens(text: &str, nodes: &[&CstNode]) -> String {
@@ -55,7 +54,7 @@ pub fn canonical_tokens(text: &str, nodes: &[&CstNode]) -> String {
         if let Some(previous) = previous {
             let glued_after = matches!(previous, "(" | "[" | "{" | ".");
             let glued_before =
-                punctuation && matches!(written, ")" | "]" | "}" | "(" | ":" | ".");
+                punctuation && matches!(written, ")" | "]" | "}" | ":" | ".");
             if !glued_after && !glued_before {
                 out.push(' ');
             }
@@ -74,7 +73,5 @@ pub fn canonical_tokens(text: &str, nodes: &[&CstNode]) -> String {
 /// [`canonical_tokens`] names an `impl` block whose target it is.
 #[must_use]
 pub fn type_expr_nodes<'a>(target: &TypeExpr<'a>) -> Vec<&'a CstNode> {
-    let mut nodes = vec![target.head()];
-    nodes.extend(target.applied());
-    nodes
+    vec![target.applied().unwrap_or(target.head())]
 }

@@ -1,16 +1,13 @@
-type Positive of I32
-  where isPositive
+type Positive = I32
+  invariant isPositive
 endtype
 
-fn isPositive
-  takes {value: I32}
-  returns ok: Bool
+fn isPositive {value: I32} ok: Bool
   do
-    return Ordered.greater(value 0i32)
+    return (Ordered.greater value 0i32)
 endfn
 
-fn zero
-  returns made: Positive
+fn zero {} made: Positive
   do
-    return Positive(0i32)
+    return (Positive 0i32)
 endfn

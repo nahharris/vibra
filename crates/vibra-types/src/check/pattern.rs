@@ -309,30 +309,39 @@ impl<'p, 'a> Coverage<'p, 'a> {
     pub(crate) fn match_coverage(
         &mut self,
         arms: &[Rc<Pat>],
+        guarded: &[bool],
         ty: &Type,
     ) -> Result<MatchCoverage, LimitReached> {
         let mut coverage = MatchCoverage::default();
+        let mut rows = Vec::new();
+        let mut indices = Vec::new();
         for (at, arm) in arms.iter().enumerate() {
-            let earlier = arms.get(..at).unwrap_or_default();
+            let earlier = rows.as_slice();
             if self.useful(earlier, ty, arm)? {
+                if guarded.get(at) != Some(&true) {
+                    rows.push(Rc::clone(arm));
+                    indices.push(at);
+                }
                 continue;
             }
             // Usefulness only falls as rows are added, so the shortest
             // prefix that leaves the arm nothing is found by bisection.
-            let (mut low, mut high) = (0, at);
+            let (mut low, mut high) = (0, earlier.len());
             while low < high {
                 let middle = low + (high - low) / 2;
-                let prefix = arms.get(..middle).unwrap_or_default();
+                let prefix = earlier.get(..middle).unwrap_or_default();
                 if self.useful(prefix, ty, arm)? {
                     low = middle + 1;
                 } else {
                     high = middle;
                 }
             }
-            coverage.unreachable.push((at, low.checked_sub(1)));
+            coverage
+                .unreachable
+                .push((at, low.checked_sub(1).and_then(|i| indices.get(i).copied())));
         }
         coverage.uncovered = self
-            .uncovered(arms, ty)?
+            .uncovered(&rows, ty)?
             .map(|witness| spell(self.program, &witness, ty));
         Ok(coverage)
     }
@@ -639,7 +648,7 @@ pub(crate) fn spell(program: &Program<'_>, pattern: &Rc<Pat>, ty: &Type) -> Stri
                 pieces.push(Spelling::Text(" ".to_owned()));
             }
             if let Some(Some(label)) = layout.labels.get(at) {
-                pieces.push(Spelling::Text(format!("{label}: ")));
+                pieces.push(Spelling::Text(format!("{label} = ")));
             }
             let child_type = layout.types.get(at).cloned().unwrap_or(Type::Void);
             pieces.push(Spelling::Pattern(Rc::clone(child), child_type));
@@ -697,9 +706,18 @@ impl Layout {
                 };
                 let name = &data.name;
                 let named = |prefix: String, fields: &[(String, Type)]| Self {
-                    open: format!("{prefix}("),
+                    open: if fields.is_empty() {
+                        format!("({prefix}")
+                    } else {
+                        format!("({prefix} ")
+                    },
                     close: ")".to_owned(),
-                    labels: fields.iter().map(|(name, _)| Some(name.clone())).collect(),
+                    labels: fields
+                        .iter()
+                        .map(|(name, _)| {
+                            (name != vibra_ir::Case::POSITIONAL).then(|| name.clone())
+                        })
+                        .collect(),
                     types: fields
                         .iter()
                         .map(|(_, field)| field.instantiate(arguments))
@@ -711,13 +729,17 @@ impl Layout {
                             return plain("_", "", Vec::new());
                         };
                         named(
-                            format!("{name}.{}", case.name),
+                            format!(
+                                "{}.{}",
+                                if data.view.is_none() { "" } else { name },
+                                case.name
+                            ),
                             case.fields.as_deref().unwrap_or_default(),
                         )
                     }
                     (TypeKind::Record(fields), _) => named(name.clone(), fields),
                     (TypeKind::Tuple(components), _) => plain(
-                        &format!("{name}("),
+                        &format!("({name} "),
                         ")",
                         components
                             .iter()
@@ -725,7 +747,7 @@ impl Layout {
                             .collect(),
                     ),
                     (TypeKind::Wrapper(representation), _) => plain(
-                        &format!("{name}("),
+                        &format!("({name} "),
                         ")",
                         vec![representation.instantiate(arguments)],
                     ),

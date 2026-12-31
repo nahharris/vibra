@@ -2,7 +2,7 @@ id = "V2-SRC-EXPR-application"
 rule = "V2-SRC-EXPR-application"
 profile = "readerV2"
 operation = "reader"
-description = "01-source-language.md#application: a callee may be any expression; one postfix form holds the callee and both argument lists"
+description = "01-source-language.md#application: a callee may be any expression; a nested call supplies the outer callee"
 
 [inputs]
 source = "input.vib"

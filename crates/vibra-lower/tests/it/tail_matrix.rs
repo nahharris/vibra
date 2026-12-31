@@ -61,7 +61,7 @@ fn all_callees(awaits: bool) {
             // The order of `Str` is library source: under the activation that
             // looks its key up stand `compareLexicographic`, `Iter.next` of the
             // text and `Iter.next` of its scalars.
-            let most = if body.contains("Dict(Str") { 5 } else { 4 };
+            let most = if body.contains("(Dict Str") { 5 } else { 4 };
             bounded_by(most, name, &dispatched(body, awaits))
         })
         .collect::<Vec<_>>();
@@ -82,11 +82,11 @@ fn a_tail_await_replaces_the_activation_whatever_its_callee() {
 /// in tail position and the last activation builds the plan.
 #[test]
 fn a_tail_call_whose_result_is_a_plan_replaces_the_activation() {
-    let source = "proc done takes {acc: I32} returns r: I32 do return acc endproc
-        fn later takes {n: I32 acc: I32} returns r: Intent(I32) do
-          return if Equatable.equal(n 0i32) then done(acc)
-            else later(I32.sub(n 1i32) I32.add(acc 1i32)) endif endfn
-        proc sample returns r: I32 do return await later(DEPTH 0i32) endproc";
+    let source = "proc done {acc: I32} r: I32 do return acc endproc
+        fn later {n: I32 acc: I32} r: (Intent I32) do
+          return if (Equatable.equal n 0i32) do (done acc)
+            else (later (I32.sub n 1i32) (I32.add acc 1i32)) endif endfn
+        proc sample {} r: I32 do return await (later DEPTH 0i32) endproc";
     assert_eq!(bounded("a plan", source), None);
 }
 
@@ -95,18 +95,18 @@ fn a_tail_call_whose_result_is_a_plan_replaces_the_activation() {
 #[test]
 fn a_tail_await_of_a_held_plan_replaces_the_activation() {
     for (name, step) in [
-        ("a field", "return await Held(plan: next).plan"),
-        ("a parameter", "return await run(next)"),
+        ("a field", "return await (Held plan = next).plan"),
+        ("a parameter", "return await (run next)"),
         ("a variable", "return await next"),
     ] {
         let source = format!(
-            "type Held of {{plan: Intent(I32)}} endtype
-            proc run takes {{plan: Intent(I32)}} returns r: I32 do return await plan endproc
-            proc hop takes {{n: I32 acc: I32}} returns r: I32 do
-              if Equatable.equal(n 0i32) then return acc endif
-              let next be hop(I32.sub(n 1i32) I32.add(acc 1i32)) endlet
+            "type Held = {{plan: (Intent I32)}}
+            proc run {{plan: (Intent I32)}} r: I32 do return await plan endproc
+            proc hop {{n: I32 acc: I32}} r: I32 do
+              if (Equatable.equal n 0i32) do return acc endif
+              let next = (hop (I32.sub n 1i32) (I32.add acc 1i32))
               {step} endproc
-            proc sample returns r: I32 do return await hop(DEPTH 0i32) endproc"
+            proc sample {{}} r: I32 do return await (hop DEPTH 0i32) endproc"
         );
         assert_eq!(bounded(name, &source), None);
     }
@@ -155,14 +155,14 @@ fn reboxing_and_widening_keep_one_activation_and_no_other_ending_does() {
 /// call leaves only the transfer of `sample`.
 #[test]
 fn the_transfers_of_pending_work_are_the_operation_and_the_wrapper() {
-    let table = "type Table of {step: Fn({Table I32 I32} I32)} endtype
-        fn sample returns r: I32 do return go(Table(step: go) DEPTH 0i32) endfn
-        fn go takes {t: Table n: I32 acc: I32} returns r: I32 do
-          if Equatable.equal(n 0i32) then return acc endif
+    let table = "type Table = {step: (Fn {Table I32 I32} I32)}
+        fn sample {} r: I32 do return (go (Table step = go) DEPTH 0i32) endfn
+        fn go {t: Table n: I32 acc: I32} r: I32 do
+          if (Equatable.equal n 0i32) do return acc endif
           BODY endfn";
-    let step = "t.step(t I32.sub(n 1i32) I32.add(acc 1i32))";
-    let let_ = format!("let x be {step} endlet return x");
-    let add = format!("return I32.add({step} 0i32)");
+    let step = "(t.step t (I32.sub n 1i32) (I32.add acc 1i32))";
+    let let_ = format!("let x = {step} return x");
+    let add = format!("return (I32.add {step} 0i32)");
     let direct = |body| positioned(body, "", false);
     for (name, source, per_hop) in [
         ("direct, let", direct(OTHER_POSITIONS[0].2), 0),

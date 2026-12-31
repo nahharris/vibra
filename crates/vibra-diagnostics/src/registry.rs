@@ -502,7 +502,7 @@ impl DiagnosticCode {
                     "remove the repeated entry: the row names the same interfaces"
                 }
                 Self::ModuleMissingRequiredImport => {
-                    "insert `use @std.assert enduse` into the module's imports"
+                    "insert `use @std.assert` into the module's imports"
                 }
                 // A `@safe` code with no fix written here is a defect the
                 // registry's test reports.

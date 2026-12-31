@@ -29,7 +29,7 @@ const PROGRAMS: [&str; 11] = [
     "text-concat",
     "tail-loop",
 ];
-const WORLD: &[u8] = b"{format: @hostWorld.v2}";
+const WORLD: &[u8] = b"{format = @hostWorld.v2}";
 type Metrics = BTreeMap<String, u64>;
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 

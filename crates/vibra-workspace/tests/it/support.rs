@@ -13,7 +13,7 @@ use vibra_workspace::{Discovery, Mode, RealTree, SourceSnapshot};
 static NEXT: AtomicU64 = AtomicU64::new(0);
 
 /// The library project of the tests, with the root `src/app`.
-pub(crate) const LIBRARY: &str = "{format: @project.v2 package: {name: \"hello\" version: \"0.1.0\"} targets: [{name: @app kind: @lib root: \"src/app\"}] dependencies: [:]}";
+pub(crate) const LIBRARY: &str = "{format = @project.v2 package = {name = \"hello\" version = \"0.1.0\"} targets = [{name = @app kind = @lib root = \"src/app\"}] dependencies = [=]}";
 
 /// A temporary directory, removed on drop.
 pub(crate) struct TempDir {

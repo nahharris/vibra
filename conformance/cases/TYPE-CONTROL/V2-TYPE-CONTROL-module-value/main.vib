@@ -1,2 +1,2 @@
-let defaultRetries: U8 be 3u8 endlet
-fn main returns r: U8 do return defaultRetries endfn
+let defaultRetries: U8 = 3u8
+fn main {} r: U8 do return defaultRetries endfn

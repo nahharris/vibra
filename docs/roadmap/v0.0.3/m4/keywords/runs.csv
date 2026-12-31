@@ -1,0 +1,17 @@
+cell,provider,requested,reported,effort,started,ended,tool_events,answer
+luna-A,codex,gpt-6-luna,gpt-6-luna,low,2026-12-29T21:27:51.483Z,2026-12-29T21:28:00.762Z,1,raw/luna-A.txt
+luna-B,codex,gpt-6-luna,gpt-6-luna,low,2026-12-29T21:28:19.498Z,2026-12-29T21:28:30.314Z,1,raw/luna-B.txt
+luna-C,codex,gpt-6-luna,gpt-6-luna,low,2026-12-29T21:29:34.107Z,2026-12-29T21:29:42.790Z,1,raw/luna-C.txt
+luna-D,codex,gpt-6-luna,gpt-6-luna,low,2026-12-29T21:29:00.486Z,2026-12-29T21:29:09.563Z,1,raw/luna-D.txt
+haiku-A,claudeAgent,claude-haiku-5-5,claude-haiku-5-5,low,2026-12-29T21:29:07.664Z,2026-12-29T21:29:18.417Z,1,raw/haiku-A.txt
+haiku-B,claudeAgent,claude-haiku-5-5,claude-haiku-5-5,low,2026-12-29T21:27:56.698Z,2026-12-29T21:28:07.660Z,1,raw/haiku-B.txt
+haiku-C,claudeAgent,claude-haiku-5-5,claude-haiku-5-5,low,2026-12-29T21:28:25.110Z,2026-12-29T21:28:36.898Z,1,raw/haiku-C.txt
+haiku-D,claudeAgent,claude-haiku-5-5,claude-haiku-5-5,low,2026-12-29T21:29:39.459Z,2026-12-29T21:29:52.088Z,1,raw/haiku-D.txt
+deepseek-A,opencode,opencode/deepseek-v4.1-flash-free,,default,2026-12-29T21:29:49.570Z,2026-12-29T21:30:05.859Z,1,raw/deepseek-A.txt
+deepseek-B,opencode,opencode/deepseek-v4.1-flash-free,,default,2026-12-29T21:29:15.641Z,2026-12-29T21:29:28.208Z,1,raw/deepseek-B.txt
+deepseek-C,opencode,opencode/deepseek-v4.1-flash-free,,default,2026-12-29T21:28:07.690Z,2026-12-29T21:28:18.600Z,1,raw/deepseek-C.txt
+deepseek-D,opencode,opencode/deepseek-v4.1-flash-free,,default,2026-12-29T21:28:30.805Z,2026-12-29T21:28:44.195Z,1,raw/deepseek-D.txt
+hy4-A,opencode,opencode/hy4-flash-free,,default,2026-12-29T21:28:42.612Z,2026-12-29T21:29:01.386Z,1,raw/hy4-A.txt
+hy4-B,opencode,opencode/hy4-flash-free,,default,2026-12-29T21:29:57.683Z,2026-12-29T21:30:17.886Z,1,raw/hy4-B.txt
+hy4-C,opencode,opencode/hy4-flash-free,,default,2026-12-29T21:29:24.169Z,2026-12-29T21:29:39.841Z,1,raw/hy4-C.txt
+hy4-D,opencode,opencode/hy4-flash-free,,default,2026-12-29T21:28:13.541Z,2026-12-29T21:28:34.519Z,1,raw/hy4-D.txt

@@ -1,15 +1,15 @@
-use @std.assert enduse
+use @std.assert
 
 interface Clock
-  proc now takes {clock: Self} returns at: I64 endproc
+  do proc now {clock: Self} at: I64
 endinterface
 
-type Counter of {ticks: I64}
-  impl Clock
-    proc now takes {clock: Self} returns at: I64 do return 7i64 endproc
+type Counter = {ticks: I64}
+  do impl Clock
+    do proc now {clock: Self} at: I64 do return 7i64 endproc
   endimpl
 endtype
 
-fn widen takes {clock: Clock} returns same: Clock do return clock endfn
+fn widen {clock: Clock} same: Clock do return clock endfn
 
-test "value" performs {Clock} do assert.equal(7i64 await Clock.now(widen(Counter(ticks: 0i64)))) endtest
+test "value" {} performs {Clock} do (assert.equal 7i64 await (Clock.now (widen (Counter ticks = 0i64)))) endtest

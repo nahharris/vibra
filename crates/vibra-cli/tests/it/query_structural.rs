@@ -10,9 +10,9 @@ use crate::support::{LIBRARY, TempDir, codes, envelope_in};
 
 const DRAFT: &str = "fn draft takes {n: I32} endfn\n";
 
-const BROKEN: &str = "fn f returns r: I32 do\n  return 1i32\n";
+const BROKEN: &str = "fn f {} r: I32 do\n  return 1i32\n";
 
-const ACCENT: &str = "let greeting: Str be \"é\" endlet\n";
+const ACCENT: &str = "let greeting: Str = \"é\"\n";
 
 fn library(label: &str) -> TempDir {
     TempDir::project(
@@ -59,7 +59,7 @@ fn every_record_validates() {
             "category": "declaration",
             "status": "exact",
             "permittedForms": [
-                "labelled", "returns", "given", "requires", "ensures", "visibility",
+                "generic", "where", "requires", "ensures", "visibility",
                 "doc", "do"
             ],
             "permittedLabels": null

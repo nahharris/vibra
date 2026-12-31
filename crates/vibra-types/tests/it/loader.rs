@@ -235,7 +235,7 @@ fn resolution_binds_a_prelude_name_through_the_embedded_unit() {
             vec![vibra_resolve::SourceModule::new(
                 "@app.main",
                 "src/app/main.vib",
-                b"type A of Str endtype\n".to_vec(),
+                b"type A = Str\n".to_vec(),
             )],
         )],
         stdlib.overlay().embedded_unit(),

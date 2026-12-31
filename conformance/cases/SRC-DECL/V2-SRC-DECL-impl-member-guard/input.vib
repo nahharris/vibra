@@ -1,5 +1,5 @@
-type A of U8
-  impl P
-    fn f takes {v: Self} returns r: U8 requires true do return 1u8 endfn
+type A = U8
+  do impl P
+    do fn f {v: Self} r: U8 requires true do return 1u8 endfn
   endimpl
 endtype

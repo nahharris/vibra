@@ -130,11 +130,10 @@ fn is_expression_construct(node: &CstNode, text: &str) -> bool {
     let Some(construct) = Construct::new(node, text) else {
         return false;
     };
-    match construct.keyword() {
-        "if" | "match" | "do" => true,
-        "fn" | "proc" => !is_named(construct),
-        _ => false,
-    }
+    matches!(
+        construct.keyword(),
+        "if" | "match" | "block" | "lambda" | "procLambda"
+    )
 }
 
 /// Whether a nested `fn` or `proc` is named: its first word is a name.
@@ -196,53 +195,58 @@ pub(crate) fn report_declared_name(
 /// Shapes `(…)` after a declared name as the type parameters: one or more
 /// names. Any other content is `@syntax.invalidForm` over the group, kept in
 /// an `@error` node; a group closed as missing is kept as written.
-pub(crate) fn shape_type_params(
-    mut paren: CstNode,
+pub(crate) fn parameter_clause(
+    mut items: Vec<CstNode>,
     text: &str,
     sink: &mut Vec<Diagnostic>,
 ) -> CstNode {
-    let span = paren.span();
-    if paren
-        .children()
-        .last()
-        .is_some_and(|last| last.kind() == SyntaxKind::Missing)
-    {
-        return paren;
-    }
-    let children = paren.take_children();
-    let contents = children
-        .get(1..children.len().saturating_sub(1))
-        .unwrap_or_default();
-    let names = significant(contents);
-    let ok = !names.is_empty()
-        && contents.iter().all(|node| node.kind() != SyntaxKind::Error)
-        && names.iter().all(|node| {
-            matches!(
-                node.kind(),
-                SyntaxKind::Identifier | SyntaxKind::ReservedWord
-            )
-        });
-    if ok {
-        for name in names {
-            report_declared_name(name, text, sink);
+    let span = content_span(&items).unwrap_or_else(|| ByteSpan::empty_at(0));
+    let generic = items.first().is_some_and(|n| n.text(text) == "generic");
+    if generic {
+        let operands = significant(items.get(1..).unwrap_or_default());
+        if let [brace] = operands.as_slice()
+            && brace.kind() == SyntaxKind::Brace
+        {
+            let names = significant(brace.children());
+            if let [_, inner @ .., _] = names.as_slice()
+                && !inner.is_empty()
+                && inner.iter().all(|n| {
+                    matches!(
+                        n.kind(),
+                        SyntaxKind::Identifier | SyntaxKind::ReservedWord
+                    )
+                })
+            {
+                for name in inner {
+                    report_declared_name(name, text, sink);
+                }
+                return CstNode::interior(SyntaxKind::TypeParams, items, span.start());
+            }
         }
-        CstNode::interior(SyntaxKind::TypeParams, children, span.start())
-    } else {
         sink.push(Diagnostic::new(
             DiagnosticCode::SyntaxInvalidForm,
             span,
-            "type parameters are one or more names in `(…)`",
+            "generic requires a nonempty vector of parameter names",
         ));
-        CstNode::interior(SyntaxKind::Error, children, span.start())
+        return CstNode::interior(SyntaxKind::Error, items, span.start());
     }
+    let tail = items.split_off(1.min(items.len()));
+    let list = shape_type_list(tail, false, text, sink);
+    if list.entries != 1 || !list.labelled {
+        sink.push(Diagnostic::new(
+            DiagnosticCode::SyntaxInvalidForm,
+            span,
+            "a bound is written where T: Interface",
+        ));
+    }
+    items.extend(list.nodes);
+    CstNode::interior(SyntaxKind::Given, items, span.start())
 }
 
 /// Whether a generic associated type or choice has its one shape:
 /// `type Name endtype`, or `type Name of T endtype` with one type.
 fn assoc_fits(kind: DeclKind, children: &[CstNode], text: &str) -> bool {
-    let contents = children
-        .get(1..children.len().saturating_sub(1))
-        .unwrap_or_default();
+    let contents = children.get(1..).unwrap_or_default();
     let items = significant(contents);
     let is_name = |node: &&CstNode| {
         matches!(
@@ -260,7 +264,7 @@ fn assoc_fits(kind: DeclKind, children: &[CstNode], text: &str) -> bool {
                 && section
                     .children()
                     .first()
-                    .is_some_and(|keyword| keyword.text(text) == "of")
+                    .is_some_and(|keyword| keyword.text(text) == "=")
                 && count == 1
                 && !labelled
         }
@@ -292,10 +296,14 @@ pub(crate) fn shape_declaration(
         ));
         return CstNode::interior(SyntaxKind::Error, children, span.start());
     }
-    let closer = children.pop();
+    let closed = children.last().is_some_and(|child| {
+        child.kind() == SyntaxKind::Missing
+            || matches!(child.text(text), "endtype" | "endinterface" | "endimpl")
+    });
+    let closer = if closed { children.pop() } else { None };
     let recovered = closer
         .as_ref()
-        .is_none_or(|closer| closer.kind() == SyntaxKind::Missing);
+        .is_some_and(|closer| closer.kind() == SyntaxKind::Missing);
     let mut rest = children.into_iter();
     let opener = rest.next();
     let mut stream = Vec::new();
@@ -339,7 +347,7 @@ pub(crate) fn shape_declaration(
             span,
             match kind {
                 DeclKind::Type => {
-                    "a type is `type Name [params]`, then `of` and one type or one or more cases, then its items"
+                    "a type definition starts with `type Name = Type` or `type Name = enum {variant: Payload}`"
                 }
                 DeclKind::Interface => {
                     "an interface is `interface Name [params]` and its items"
@@ -376,11 +384,8 @@ impl Shaper<'_, '_> {
         if item.section_keyword {
             return true;
         }
-        if node.kind() == SyntaxKind::ReservedWord && node.text(self.text) == "case" {
-            return true;
-        }
         node.kind() == SyntaxKind::Construct
-            && (!matches!(part, Part::Section(keyword) if keyword == "where")
+            && (!matches!(part, Part::Section(keyword) if keyword == "invariant")
                 || !is_expression_construct(node, self.text))
     }
 
@@ -405,12 +410,6 @@ impl Shaper<'_, '_> {
                 while let Some(item) = items.next_if(|item| is_trivia(&item.node)) {
                     self.out.push(item.node);
                 }
-                if let Some(item) = items.next_if(|item| {
-                    !item.section_keyword && item.node.kind() == SyntaxKind::Paren
-                }) {
-                    let params = shape_type_params(item.node, self.text, self.sink);
-                    self.out.push(params);
-                }
             } else {
                 self.malformed = true;
             }
@@ -421,7 +420,20 @@ impl Shaper<'_, '_> {
             Part::Stray
         };
         let mut current: Vec<CstNode> = Vec::new();
+        let mut body = false;
         for item in items {
+            if item.node.kind() == SyntaxKind::ReservedWord
+                && item.node.text(self.text) == "do"
+            {
+                self.finish(&part, std::mem::take(&mut current));
+                if body {
+                    self.malformed = true;
+                }
+                body = true;
+                self.out.push(item.node);
+                part = Part::Stray;
+                continue;
+            }
             if !self.is_starter(&item, &part) {
                 current.push(item.node);
                 continue;
@@ -432,6 +444,9 @@ impl Shaper<'_, '_> {
                 part = Part::Section(node.text(self.text).to_owned());
                 current.push(node);
             } else if node.kind() == SyntaxKind::Construct {
+                if !body {
+                    self.malformed = true;
+                }
                 self.nested(node);
                 part = Part::Stray;
             } else {
@@ -456,7 +471,10 @@ impl Shaper<'_, '_> {
                 self.out.extend(list.nodes);
             }
             Part::Section(keyword) => self.section(keyword, items),
-            Part::Case => self.case(items),
+            Part::Case => {
+                self.malformed = true;
+                self.error(items);
+            }
         }
         self.out.extend(trivia);
     }
@@ -497,8 +515,7 @@ impl Shaper<'_, '_> {
             self.error(items);
             return;
         }
-        if keyword == "of"
-            && matches!(self.kind, DeclKind::Type | DeclKind::AssocChoice)
+        if keyword == "=" && matches!(self.kind, DeclKind::Type | DeclKind::AssocChoice)
         {
             self.body(items);
             return;
@@ -529,27 +546,14 @@ impl Shaper<'_, '_> {
             Diagnostic::new(DiagnosticCode::SyntaxInvalidForm, span, message)
         };
         let kind = match keyword {
-            "given" => {
-                let position = items
-                    .iter()
-                    .position(|item| item.kind() == SyntaxKind::Brace);
-                match (operand.as_slice(), position) {
-                    ([(SyntaxKind::Brace, _)], Some(position)) => {
-                        let brace = items.remove(position);
-                        let shaped = shape_group(brace, Role::Given, text, self.sink);
-                        let tail = items.split_off(position);
-                        items.extend(shaped);
-                        items.extend(tail);
-                    }
-                    _ => self.sink.push(invalid(
-                        "a `given` section is one brace of `Parameter: Bound` entries",
-                    )),
-                }
-                SyntaxKind::Given
+            "generic" | "where" => {
+                self.out.push(parameter_clause(items, text, self.sink));
+                return;
             }
-            "where" => {
+            "invariant" => {
                 if operand.is_empty() {
-                    self.sink.push(invalid("a `where` section has a predicate"));
+                    self.sink
+                        .push(invalid("an `invariant` section has a predicate"));
                 } else {
                     let rest = items.split_off(1);
                     let (shaped, malformed) =
@@ -557,7 +561,7 @@ impl Shaper<'_, '_> {
                     items.extend(shaped);
                     if malformed {
                         self.sink.push(invalid(
-                            "a `where` section is one predicate expression and an optional `else` expression",
+                            "an `invariant` section is one predicate expression and an optional `else` expression",
                         ));
                     }
                 }
@@ -591,6 +595,13 @@ impl Shaper<'_, '_> {
     /// The operand of `of`: one type body, written inline in the
     /// declaration.
     fn body(&mut self, mut items: Vec<CstNode>) {
+        if significant(&items)
+            .get(1)
+            .is_some_and(|n| n.text(self.text) == "enum")
+        {
+            self.enum_body(items);
+            return;
+        }
         let repeated = std::mem::replace(&mut self.has_of, true);
         let operand = items.split_off(1.min(items.len()));
         self.out.append(&mut items);
@@ -611,53 +622,100 @@ impl Shaper<'_, '_> {
         self.out.extend(list.nodes);
     }
 
-    /// `case name [record-type]`.
-    fn case(&mut self, mut items: Vec<CstNode>) {
-        if self.kind != DeclKind::Type {
+    /// The operand of enum is a single record of alternative types.
+    fn enum_body(&mut self, items: Vec<CstNode>) {
+        if self.has_case || self.has_of {
             self.malformed = true;
-            self.error(items);
-            return;
         }
         self.has_case = true;
-        let span = content_span(&items).unwrap_or_else(|| ByteSpan::empty_at(0));
-        let operand = items.get(1..).unwrap_or_default();
-        let fits = match significant(operand).as_slice() {
-            [name] => matches!(
-                name.kind(),
-                SyntaxKind::Identifier | SyntaxKind::ReservedWord
-            ),
-            [name, fields] => {
-                matches!(
+        let mut found = false;
+        for mut item in items {
+            if item.kind() != SyntaxKind::Brace || found {
+                if !is_trivia(&item) && !matches!(item.text(self.text), "=" | "enum") {
+                    self.malformed = true;
+                }
+                self.out.push(item);
+                continue;
+            }
+            found = true;
+            let mut children = item.take_children();
+            let close = children.pop();
+            let mut entries = children.into_iter().peekable();
+            self.out.extend(entries.next());
+            let mut count = 0;
+            while let Some(name) = entries.next() {
+                if is_trivia(&name) {
+                    self.out.push(name);
+                    continue;
+                }
+                if !matches!(
                     name.kind(),
                     SyntaxKind::Identifier | SyntaxKind::ReservedWord
-                ) && fields.kind() == SyntaxKind::Brace
+                ) {
+                    self.malformed = true;
+                }
+                report_declared_name(&name, self.text, self.sink);
+                let at = name.span().start();
+                let mut case = vec![name];
+                while let Some(n) = entries.next_if(is_trivia) {
+                    case.push(n);
+                }
+                if let Some(colon) = entries.next_if(|n| n.text(self.text) == ":") {
+                    case.push(colon);
+                } else {
+                    self.malformed = true;
+                }
+                while let Some(n) = entries.next_if(is_trivia) {
+                    case.push(n);
+                }
+                if let Some(payload) = entries.next() {
+                    let sum = payload.text(self.text) == "enum";
+                    let mut nodes = vec![payload];
+                    if sum {
+                        while let Some(n) = entries.next_if(is_trivia) {
+                            nodes.push(n);
+                        }
+                        nodes.extend(entries.next());
+                    }
+                    while entries.peek().is_some_and(|n| n.text(self.text) == ".") {
+                        nodes.extend(entries.next());
+                        nodes.extend(entries.next());
+                    }
+                    if nodes.len() == 1
+                        && nodes.first().is_some_and(|n| {
+                            n.kind() == SyntaxKind::Brace
+                                && n.children().iter().any(|c| c.text(self.text) == ":")
+                        })
+                    {
+                        if let Some(record) = nodes.pop() {
+                            case.extend(shape_group(
+                                record,
+                                Role::Record,
+                                self.text,
+                                self.sink,
+                            ));
+                        }
+                    } else {
+                        let list = shape_type_list(nodes, false, self.text, self.sink);
+                        if list.entries != 1 || list.labelled {
+                            self.malformed = true;
+                        }
+                        case.extend(list.nodes);
+                    }
+                } else {
+                    self.malformed = true;
+                }
+                self.out.push(CstNode::interior(SyntaxKind::Case, case, at));
+                count += 1;
             }
-            _ => false,
-        };
-        if !fits {
-            self.sink.push(Diagnostic::new(
-                DiagnosticCode::SyntaxInvalidForm,
-                span,
-                "a case is `case name` and an optional record type",
-            ));
-            self.error(items);
-            return;
+            if count == 0 {
+                self.malformed = true;
+            }
+            self.out.extend(close);
         }
-        if let Some(name) = significant(operand).first() {
-            report_declared_name(name, self.text, self.sink);
+        if !found {
+            self.malformed = true;
         }
-        if let Some(position) = items
-            .iter()
-            .position(|item| item.kind() == SyntaxKind::Brace)
-        {
-            let brace = items.remove(position);
-            let shaped = shape_group(brace, Role::Record, self.text, self.sink);
-            let tail = items.split_off(position);
-            items.extend(shaped);
-            items.extend(tail);
-        }
-        self.out
-            .push(CstNode::interior(SyntaxKind::Case, items, span.start()));
     }
 
     /// A construct nested directly in the declaration.
@@ -684,6 +742,15 @@ impl Shaper<'_, '_> {
                 };
                 let shaped = shape_callable(node, role, self.text, self.sink);
                 self.out.push(shaped);
+                return;
+            }
+            (DeclKind::Interface | DeclKind::Impl, "let") => {
+                self.out.extend(super::shape::associated(
+                    node,
+                    self.kind == DeclKind::Impl,
+                    self.text,
+                    self.sink,
+                ));
                 return;
             }
             (DeclKind::Type | DeclKind::Interface, "impl") => DeclKind::Impl,
@@ -721,6 +788,18 @@ impl Shaper<'_, '_> {
 /// The children of a declaration node between its opener and its closer.
 fn contents(node: &CstNode) -> &[CstNode] {
     let children = node.children();
+    if matches!(
+        node.kind(),
+        SyntaxKind::TypeDecl
+            | SyntaxKind::InterfaceDecl
+            | SyntaxKind::Impl
+            | SyntaxKind::AssocChoice
+            | SyntaxKind::AssocType
+    ) && children.last().is_some_and(|n| {
+        !matches!(n.kind(), SyntaxKind::ReservedWord | SyntaxKind::Missing)
+    }) {
+        return children.get(1..).unwrap_or_default();
+    }
     children
         .get(1..children.len().saturating_sub(1))
         .unwrap_or_default()
@@ -742,6 +821,10 @@ pub(crate) fn declared_params<'a>(node: &'a CstNode, text: &'a str) -> Vec<Ident
         .map(|params| {
             params
                 .children()
+                .iter()
+                .find(|n| n.kind() == SyntaxKind::Brace)
+                .map(CstNode::children)
+                .unwrap_or_default()
                 .iter()
                 .filter_map(|child| name_of(child, text))
                 .collect()
@@ -774,7 +857,7 @@ pub(crate) fn members<'a>(node: &'a CstNode, text: &'a str) -> Vec<Callable<'a>>
 pub(crate) fn of_operand<'a>(node: &'a CstNode, text: &'a str) -> Option<TypeExpr<'a>> {
     let items = contents(node);
     let at = items.iter().position(|child| {
-        child.kind() == SyntaxKind::ReservedWord && child.text(text) == "of"
+        child.kind() == SyntaxKind::Punctuation && child.text(text) == "="
     })?;
     let rest = items.get(at + 1..).unwrap_or_default();
     let end = rest
@@ -856,13 +939,16 @@ impl<'a> TypeDecl<'a> {
         }
         let items = contents(self.node);
         let at = items.iter().position(|child| {
-            child.kind() == SyntaxKind::ReservedWord && child.text(self.text) == "of"
+            child.kind() == SyntaxKind::Punctuation && child.text(self.text) == "="
         })?;
         let rest = items.get(at + 1..).unwrap_or_default();
         let mut significant = rest.iter().filter(|child| !is_trivia(child));
-        if let (Some(head), Some(paren)) = (significant.next(), significant.next())
-            && head.kind() == SyntaxKind::Identifier
-            && head.text(self.text) == "Intrinsic"
+        if let Some(paren) = significant.next()
+            && paren.kind() == SyntaxKind::Paren
+            && contents(paren)
+                .iter()
+                .find(|n| !is_trivia(n))
+                .is_some_and(|n| n.text(self.text) == "Intrinsic")
         {
             return contents(paren)
                 .iter()
@@ -887,8 +973,7 @@ impl<'a> TypeDecl<'a> {
     /// The `given` section.
     #[must_use]
     pub fn given(&self) -> Option<Given<'a>> {
-        child_of_kind(self.node, SyntaxKind::Given)
-            .and_then(|node| Given::new(node, self.text))
+        Given::new(self.node, self.text)
     }
 
     /// The `where` section.
@@ -962,9 +1047,30 @@ impl<'a> Case<'a> {
         self.node
             .children()
             .iter()
-            .skip(1)
             .find(|child| !is_trivia(child))
             .and_then(|name| name_of(name, self.text))
+    }
+
+    /// The written payload controls arity even after generic substitution.
+    /// A bare empty brace has no slot and a record has named slots.
+    #[must_use]
+    pub fn positional(&self) -> Option<TypeExpr<'a>> {
+        let children = self.node.children();
+        let colon = children
+            .iter()
+            .position(|node| node.text(self.text) == ":")?;
+        let nodes = children.get(colon + 1..)?;
+        let head = nodes.iter().find(|n| !is_trivia(n))?;
+        if head.kind() == SyntaxKind::RecordType
+            || (head.kind() == SyntaxKind::Brace
+                && contents(head).iter().all(is_trivia))
+        {
+            return None;
+        }
+        type_entries(nodes, self.text)
+            .into_iter()
+            .next()
+            .map(|(_, ty)| ty)
     }
 
     /// The named fields, in written order, or `None` for a case without

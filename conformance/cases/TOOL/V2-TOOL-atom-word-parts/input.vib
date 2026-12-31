@@ -1,1 +1,1 @@
-let a: Atom be @some.nested.atom endlet
+let a: Atom = @some.nested.atom

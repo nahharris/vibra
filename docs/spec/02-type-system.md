@@ -30,31 +30,29 @@ for itself:
 - the representation of the scalar types `Void`, `Atom`, `Char`, `I8`
   through `I64`, `U8` through `U64`, `F32`, `F64`, and the uninhabited type
   `Never`;
-- the representation of the one generic immutable sequence `List(T)`;
+- the representation of the one generic immutable sequence `(List T)`;
 - the `Fn`, `Proc`, and `Intent` types and the structural tuple and record
   types.
 
 The **builtin types** of the first two groups are nevertheless declared in
 Vibra, in the embedded module `@std.builtin`, each as a `type` whose body is
-`Intrinsic(@tag)` with the type's wire tag, with its static members bound to
+`(Intrinsic @tag)` with the type's wire tag, with its static members bound to
 `@compiler` intrinsics and its implementations in nested `impl` blocks like
 any other type:
 
 ```vibra
-type List(T) of Intrinsic(@list)
+type List = (Intrinsic @list) generic {T}
   visibility @public
-  fn length
-    takes {items: Self}
-    returns count: U64
+  do fn length
+    {items: Self} count: U64
     visibility @public
     external @compiler
     symbol "list.length"
   endfn
   impl Iter
-    type Item of T endtype
+    do type Item = T
     fn next
-      takes {value: Self}
-      returns step: Option({T Self})
+      {value: Self} step: (Option {T Self})
       external @compiler
       symbol "list.next"
     endfn
@@ -104,12 +102,12 @@ library is loaded, never as a fallback. Adding a role is a change to this
 table.
 
 The standard library declares `Bool` as a variant type with the cases `false`
-and `true`, `Option(T)` as one with the cases `none` and `some {value: T}`, in
-that order, `Str` as a wrapper over `List(Char)`, and `Bytes` as a wrapper over
-`List(U8)`. Their constructors and patterns are the declared ones:
-`Bool.true()`, `Str(scalars)`, `Bytes(items)`. The `Bool` module also declares
+and `true`, `(Option T)` as one with the cases `none` and `some {value: T}`, in
+that order, `Str` as a wrapper over `(List Char)`, and `Bytes` as a wrapper over
+`(List U8)`. Their constructors and patterns are the declared ones:
+`(Bool.true)`, `(Str scalars)`, `(Bytes items)`. The `Bool` module also declares
 the two public module values `true` and `false`, which are the only way source
-writes a boolean. `Dict(K V)` is a wrapper over `List({K V})`, sorted by the
+writes a boolean. `(Dict K V)` is a wrapper over `(List {K V})`, sorted by the
 `Ordered.compare` of its keys with one entry per key; its representation is
 private, so it is built by a dict literal or by conversion and read by lookup
 and `Dict.entries`. A toolchain may represent any of these values directly, as
@@ -127,7 +125,7 @@ the values `true` and `false` are the only declarations a program names
 without an import. This closed set is the
 **prelude**. It is not extensible. A prelude name resolves to its real
 declaration in every module, and a path that starts with one reaches its
-members: `Str.concat(a b)`, `Ordered.compare(a b)`. No module outside the
+members: `(Str.concat a b)`, `(Ordered.compare a b)`. No module outside the
 embedded standard library can introduce a prelude name. Declaring a type or
 interface with one, or binding one, is `@name.reservedDeclaration`. Using
 one as the name of a module value, a function, or an import is
@@ -191,8 +189,8 @@ is nested in as owner path, the kind `@impl`, and its target as the name. The
 target is the canonical text of its type expression: its tokens with trivia
 excluded, laid out by the one rule of the [tooling
 chapter](05-tooling.md#snapshot-claim-and-witness-identity) for canonical source
-text, the contents of literals preserved, so `Iter( U8 )`, `Iter(U8)`, and a
-target holding a comment name one block, while `Feed(@"a b")` and `Feed(@"a b")`
+text, the contents of literals preserved, so `(Iter U8)`, `(Iter U8)`, and a
+target holding a comment name one block, while `(Feed @"a b")` and `(Feed @"a b")`
 name two, as their keys are two. The same text keys the block as a query
 subject. A member of an `impl` block is identified by the block's identity
 followed by `.` and the member's name, and so is a choice of an associated type,
@@ -201,14 +199,14 @@ type of its name.
 
 | Body | Declares | Constructor | Pattern |
 | --- | --- | --- | --- |
-| `of {name: T …}` | declared record | `User(name: n id: i)` | `User(name: p)` |
-| `of {T U}` | declared tuple | `Pair(a b)` | `Pair(p q)` |
-| `case` list | variant type | `Shape.circle(radius: r)`, `Shape.empty()` | same spelling |
-| `of` any other type | wrapper | `Celsius(21.5f64)` | `Celsius(p)` |
+| `= {name: T …}` | declared record | `(User name = n id = i)` | `(User name = p)` |
+| `= {T U}` | declared tuple | `(Pair a b)` | `(Pair p q)` |
+| `= enum {…}` | variant type | `(Shape.circle radius = r)`, `(Shape.empty)` | same spelling |
+| `=` any other type | wrapper | `(Celsius 21.5f64)` | `(Celsius p)` |
 
 A record body has at least one field and its field names are distinct. A
-variant type has at least one case and its case names are distinct; a case
-has named fields or none. A repeated field or case name is
+variant type has at least one case and its case names are distinct; each case
+has a positional payload, named fields or an empty record. A repeated field or case name is
 `@name.memberCollision`. A wrapper has exactly one representation type; it
 does not delegate application, field reads, or interface conformance to it.
 
@@ -232,40 +230,36 @@ field is `@name.inaccessibleRepresentation`.
 
 ### Type invariants
 
-A `where` section on a wrapper, declared tuple, or declared record states an
+A `invariant` section on a wrapper, declared tuple, or declared record states an
 invariant. Its operand is a predicate: a pure function value of type
-`Fn({R} Bool)`, where `R` is the representation type. A `where` on a variant
+`(Fn {R} Bool)`, where `R` is the representation type. A `invariant` on a variant
 type is `@type.invalidInvariant`. The operand is an expression like any
-other function value: an anonymous `fn`, or the name of a `fn`, which
+other function value: an anonymous `lambda`, or the name of a `fn`, which
 resolves in the flat module scope and so may be declared after the type. It
-converts to `Fn({R} Bool)` under
+converts to `(Fn {R} Bool)` under
 [Guards and callable types](#guards-and-callable-types), and an anonymous
 operand's guards and calls state their obligations for the type.
 
 ```vibra
-type Percent of U8
-  where fn
-    takes {value: U8}
-    returns valid: Bool
+type Percent = U8
+  invariant lambda {value: U8} valid: Bool
     do
-      return Ordered.lessOrEqual(value 100u8)
-  endfn
+      return (Ordered.lessOrEqual value 100u8)
+  endlambda
 endtype
 
-type Port of U16
-  where isUserPort
+type Port = U16
+  invariant isUserPort
 endtype
 
-fn isUserPort
-  takes {value: U16}
-  returns valid: Bool
+fn isUserPort {value: U16} valid: Bool
   do
-    return Ordered.greaterOrEqual(value 1024u16)
+    return (Ordered.greaterOrEqual value 1024u16)
 endfn
 ```
 
-The [Guards](#guards) section defines what a bare `where` and a
-`where … else` mean. In both forms:
+The [Guards](#guards) section defines what a bare `invariant` and a
+`invariant … else` mean. In both forms:
 
 - constructor arguments are evaluated once in written order, the raw
   representation is assembled, and the predicate is applied to it before any
@@ -323,11 +317,11 @@ the checker decides this before any execution: a closed type argument under
 which a type of the callable it instantiates, or of a callable reached from
 it through further instantiations, nests deeper is `@type.depthExceeded` at
 the call, the reference, the widening, the construction, or the written
-type that gives it. Of generic functions `wN(T)` that each take `x: T` and
+type that gives it. Of generic functions `(wN T)` that each take `x: T` and
 call the next with `[x]`, a chain of 63 called at `I32` is accepted, and a
 chain of 64 is rejected at that call, since the last function's own type is
 then 65 levels deep. Of a default member that holds `[[x]]` for `x: Self`,
-taken by `Box(T)`, a widening of a `Box` around a type 61 levels deep is
+taken by `(Box T)`, a widening of a `Box` around a type 61 levels deep is
 accepted, and one around a type 62 levels deep is rejected at the widening.
 
 The limit is part of the language and is the same in every tool.
@@ -350,14 +344,14 @@ values that already exist, so no value contains itself.
 
 ### Callable types
 
-`Fn({A B} R)` is the type of a pure function with required positional types
+`(Fn {A B} R)` is the type of a pure function with required positional types
 `A` and `B` and result `R`. Labelled parameters follow the positional ones in
-the input vector: `Fn({I32 verbose: Bool} Bool)`. Defaults belong to the
+the input vector: `(Fn {I32 verbose: Bool} Bool)`. Defaults belong to the
 function value and are not part of its type. Each label names one input: a
 label written twice in the input vector of a `Fn` or `Proc` type is
 `@type.typeArgumentMismatch` at the second.
 
-`Proc({A} R {Row})` is the type of a procedure, and `Intent(R {Row})` the
+`(Proc {A} R {Row})` is the type of a procedure, and `(Intent R {Row})` the
 type of a plan; the [effects chapter](03-effects.md) defines both. A row is a
 closed set of operation interfaces. An omitted row is empty. Two callable
 types are equal only when their input vectors, results, and rows are equal;
@@ -371,19 +365,15 @@ The standard library declares two comparison interfaces in the prelude:
 interface Equatable
   role @equatable
   visibility @public
-  fn equal
-    takes {left: Self right: Self}
-    returns same: Bool
-  endfn
+  do fn equal
+    {left: Self right: Self} same: Bool
 endinterface
 
 interface Ordered
   role @ordered
   visibility @public
-  fn compare
-    takes {left: Self right: Self}
-    returns order: Ordering
-  endfn
+  do fn compare
+    {left: Self right: Self} order: Ordering
 endinterface
 ```
 
@@ -396,12 +386,12 @@ needs; `min` and `max` return the left operand on a tie.
 An `Ordered` implementation MUST be a total order, and an `Equatable`
 implementation of the same type MUST agree with it:
 
-- **`Equatable`.** `equal(a a)` is `true`; `equal(a b)` is `equal(b a)`; and
-  `equal(a b)` with `equal(b c)` gives `equal(a c)`.
-- **`Ordered`.** `compare(a a)` is `equal`; `compare(a b)` is `less` exactly
-  when `compare(b a)` is `greater`; and `compare(a b)` with `compare(b c)`
-  both `less`, or both `equal`, gives `compare(a c)` the same answer.
-- **Agreement.** `equal(a b)` is `true` exactly when `compare(a b)` is
+- **`Equatable`.** `(equal a a)` is `true`; `(equal a b)` is `(equal b a)`; and
+  `(equal a b)` with `(equal b c)` gives `(equal a c)`.
+- **`Ordered`.** `(compare a a)` is `equal`; `(compare a b)` is `less` exactly
+  when `(compare b a)` is `greater`; and `(compare a b)` with `(compare b c)`
+  both `less`, or both `equal`, gives `(compare a c)` the same answer.
+- **Agreement.** `(equal a b)` is `true` exactly when `(compare a b)` is
   `equal`.
 
 The toolchain cannot check these laws. A program whose implementation breaks
@@ -443,14 +433,14 @@ An application is classified by its statically resolved callee:
 | --- | --- | --- | --- |
 | a `Fn` value | its signature | its result | `@function` |
 | a `Proc` value | its signature | an `Intent` | `@procPlan` |
-| a declared type or case | per the table under Declared types | the type, or a `Result` under `where … else` | `@constructor` |
-| `List(T)` | one `U64` index | `Option(T)` | `@collectionLookup` |
-| `Dict(K V)` | one `K` | `Option(V)` | `@collectionLookup` |
-| `Str` | one `U64` scalar index | `Option(Char)` | `@collectionLookup` |
-| `Bytes` | one `U64` byte index | `Option(U8)` | `@collectionLookup` |
+| a declared type or case | per the table under Declared types | the type, or a `Result` under `invariant … else` | `@constructor` |
+| `(List T)` | one `U64` index | `(Option T)` | `@collectionLookup` |
+| `(Dict K V)` | one `K` | `(Option V)` | `@collectionLookup` |
+| `Str` | one `U64` scalar index | `(Option Char)` | `@collectionLookup` |
+| `Bytes` | one `U64` byte index | `(Option U8)` | `@collectionLookup` |
 
 A lookup takes exactly one positional argument. Absence and an out-of-range
-index yield `Option.none()`; they never trap. String indices count Unicode
+index yield `(Option.none)`; they never trap. String indices count Unicode
 scalars. Construction and lookup are pure and add no call edge.
 
 No other value is applicable: not a tuple, record, variant value, wrapper,
@@ -497,7 +487,7 @@ callable type. Constructors, field reads, and lookups are not. A declared
 type or case named in value position without being applied is
 `@type.mismatch` at the name, whether a function value, another type, or no
 type is expected there; as an argument it does not fit its slot. An
-anonymous `fn` wraps a constructor where a function value is needed.
+anonymous `lambda` wraps a constructor where a function value is needed.
 
 A contract member named as a value is instantiated from its written expected
 callable type, which fixes the receiver exactly as a call's operands would;
@@ -525,9 +515,8 @@ Inference MUST NOT invent a parameter or result type, a generic bound, an
 interface implementation, a numeric conversion, an effect ceiling, or an error
 conversion, and never uses a later use to type an earlier binding. Inference
 never invents `Never`, but a written type that fixes a type argument to `Never`
-binds it: `Result.ok(value: void)` checked against a written `Result(Void
-Never)` is accepted. When no unique type follows for a literal, an empty `[]` or
-`[:]`, an absent `Option`, or a generic argument, the checker reports
+binds it: `(Result.ok value = void)` checked against a written `(Result Void Never)` is accepted. When no unique type follows for a literal, an empty `[]` or
+`[=]`, an absent `Option`, or a generic argument, the checker reports
 `@type.ambiguousInference` with one note per missing constraint and the places
 where a written type would supply it.
 
@@ -538,8 +527,8 @@ The type arguments of one call are solved together: the checker unifies the
 callee's parameter types with the types of all written operands and, when
 one is written, the callee's result type with the expected type. An operand
 whose own type arguments are open, such as the construction
-`Result.ok(value: 2u64)` whose error type nothing inside it fixes, takes them
-from that unification, so `assert.equal(Result.ok(value: 2u64) actual)`
+`(Result.ok value = 2u64)` whose error type nothing inside it fixes, takes them
+from that unification, so `(assert.equal (Result.ok value = 2u64) actual)`
 is well-typed when `actual` has a complete `Result` type. A variable that
 is still open after every operand and the expected type have been used is
 `@type.ambiguousInference`.
@@ -550,21 +539,20 @@ contract and never rewrites the contract from the body.
 
 ## Generics
 
-Type parameters are declared in a declaration's header: `type Pair(A B)`,
-`fn first(T)`, `interface From(Source)`. `given {T: Printable}` gives a
+Type parameters are declared in a declaration's header: `type Pair … generic {A B}`,
+`fn first … generic {T}`, `interface From … generic {Source}`. `where T: Printable` gives a
 parameter one interface bound; a parameter without an entry has the bound
-`Any`. A `given` key MUST be a type parameter of the same header: an entry
+`Any`. A `where` key MUST be a type parameter of the same header: an entry
 for any other name, an inherited parameter included, is
 `@name.unknownSymbol` at the key, and a repeated key is
 `@name.redeclaration` at the later entry, related to the earlier.
 
 ```vibra
-fn first(T)
-  takes {items: List(T)}
-  returns head: Option(T)
+fn first {items: (List T)} head: (Option T)
+  generic {T}
   visibility @public
   do
-    return items(0u64)
+    return (items 0u64)
 endfn
 ```
 
@@ -590,8 +578,8 @@ type parameter back to itself MUST hand it on unchanged at every step; a
 type argument that mentions no type parameter is on no such chain. An
 expanding type argument on such a chain is `@type.expandingInstantiation` at
 its call or reference, related to the other instantiations of the chain.
-A `fn f(T)` that calls `f` with a `List(T)` operand is rejected, and so is
-one that calls a `g(U)` at `List(T)` when `g` calls `f` at `U`. A call of
+A `fn f … generic {T}` that calls `f` with a `(List T)` operand is rejected, and so is
+one that calls a `(g U)` at `(List T)` when `g` calls `f` at `U`. A call of
 `f` at `T` or at `U8` inside `f` is accepted, and so are two callables that
 exchange their parameters unchanged.
 
@@ -602,26 +590,26 @@ type position: bare, applied to positional arguments, or applied with the
 labels of [Associated types](#associated-types).
 
 ```vibra
-fn largest(T)
-  takes {items: List(T)}
-  returns largest: Option(T)
-  given {T: Ordered}
+fn largest {items: (List T)} largest: (Option T)
+  generic {T}
+  where T: Ordered
   visibility @public
   do
-    return Iter.fold(
+    return (
+      Iter.fold
       items
-      Option.none()
-      fn
-        takes {best: Option(T) item: T}
-        returns next: Option(T)
+      (Option.none)
+      lambda {best: (Option T) item: T} next: (Option T)
         do
           match best
-            case Option.none()
-              return Option.some(value: item)
-            case Option.some(value: current)
-              return Option.some(value: Ordered.max(current item))
+            case (Option.none) do
+              return (Option.some value = item)
+            endcase
+            case (Option.some value = current) do
+              return (Option.some value = (Ordered.max current item))
+            endcase
           endmatch
-      endfn
+      endlambda
     )
 endfn
 ```
@@ -630,11 +618,11 @@ endfn
   `@name.wrongEntityKind` at the bound. Structural, callable, and interface
   value types are not bounds; the bound `Any` is written by omitting the
   entry.
-- `given {T: From(I16)}` admits every type that implements `From(I16)`.
-- `given {I: Iter(Item: U8)}` admits every type whose `Iter`
+- `where T: (From I16)` admits every type that implements `(From I16)`.
+- `where I: (Iter Item = U8)` admits every type whose `Iter`
   implementation chooses `U8` for `Item`.
 - A label may name another parameter of the same header:
-  `given {T: Ordered I: Iter(Item: T)}`. This is how a generic names an
+  `where T: Ordered where I: (Iter Item = T)`. This is how a generic names an
   associated type: it binds the choice to a parameter and uses the
   parameter. At each use of the generic the checker selects the `Iter`
   implementation of the actual `I` and takes `T` from that implementation's
@@ -651,7 +639,7 @@ endfn
   implementation's parameter that a bound's label names is determined when
   the implementation is selected.
 - A positional argument of a bound may likewise name a parameter of the same
-  header: `given {T: From(S)}`. The bound's implementation is selected by
+  header: `where T: (From S)`. The bound's implementation is selected by
   its [key](#implementations): the interface, the actual type of the bounded
   parameter as receiver, and the actual positional arguments.
 - At each use, bounds are resolved after the ordinary
@@ -676,12 +664,33 @@ additional ones; redeclaring an inherited name is
 it passes the type's parameters through, and inside an `interface` its target
 MUST be a closed type expression. An anonymous callable sees the parameters
 of every enclosing declaration and may declare its own, with bounds in
-`given` as any generic declaration's; a generic anonymous callable bound by
+`where` as any generic declaration's; a generic anonymous callable bound by
 `let` stays generic, and anywhere else it is instantiated from its written
 expected type. Each instantiation satisfies its bounds, as a call of a
 generic `fn` does; a breach is `@type.unsatisfiedBound`.
 
 Specialization strategy is not observable.
+
+## Structural and declared enums
+
+`type Shape = enum {circle: I32 empty: {}}` gives Shape nominal identity.
+A bare `enum` type is structural and has no members. Require at least one
+case and unique case names. A written `{}` gives zero slots, a written
+record gives named slots, and every other payload gives one positional
+slot. Fix slot kinds before substitution, including for a type parameter
+later instantiated with a record. Named cases retain declaration order.
+For anonymous identity compare case names, slot kinds, field names and
+exact types after sorting cases and named fields by UTF-8 name bytes.
+Never widen or implicitly convert between nominal and structural sums.
+
+A leading-dot constructor requires its expected anonymous type at a binding,
+parameter, field or result. Missing context is `@type.ambiguousInference`.
+Patterns obtain the type from the subject. Named sums require qualified
+heads. Reject wrong slots with `@type.argumentMismatch`. Only unguarded
+patterns contribute coverage of inhabited cases. A `when` predicate MUST
+be a certified Bool in the successful pattern scope. The subject is
+evaluated once. A false predicate continues at the next case. Whole-enum
+construction invariants are excluded.
 
 ## Interfaces
 
@@ -724,7 +733,7 @@ member's written result type it may appear only in a position of the
 **`Self` map**: the result itself, and recursively a component of a tuple or
 record, an argument of `Option`, `Result`, or `List`, and the result of the
 `Intent` a `proc` member builds. A `Self` written anywhere else in a result
-type, such as in `Dict(Str Self)`, in an argument of another generic type,
+type, such as in `(Dict Str Self)`, in an argument of another generic type,
 or in a callable type, is `@type.unsupportedSelfPosition` at the result
 type. The check runs when the interface declaration is checked, on the
 written occurrences and before any substitution, for abstract and default
@@ -760,14 +769,14 @@ give all three:
 | a `type` | the head of the target | the enclosing type, applied to its own parameters | the arguments written in the target |
 | an `interface` | the enclosing interface | the target | the interface's own parameters, passed through |
 
-So `impl From(I16)` in `type Cents` has the key `From`, `Cents`, `I16`, and
-one receiver may implement `From(I16)` and `From(I8)`. An implementation
+So `impl (From I16)` in `type Cents` has the key `From`, `Cents`, `I16`, and
+one receiver may implement `(From I16)` and `(From I8)`. An implementation
 written in a generic interface covers every application of that interface
 to its receiver. A key may be open in the parameters of its enclosing
 declaration and in nothing else. The arguments written in a target inside a
 `type` are type arguments of the interface, so each MUST implement its
 parameter's bound, where a parameter of the enclosing type has no bound:
-`impl Feed(Plain)`, where `Feed(S)` has `given {S: Ordered}` and `Plain`
+`impl (Feed Plain)`, where `(Feed S)` has `where S: Ordered` and `Plain`
 implements no `Ordered`, is `@type.unsatisfiedBound` at `Plain`, related to
 the bound. A target admits no label
 (`@type.typeArgumentMismatch` at the label), so a key is always visibly
@@ -835,45 +844,62 @@ as the run-time evidence the
 [runtime chapter](06-runtime.md#generic-instantiation) carries in
 activations, closures, and plans.
 
+### Associated constants
+
+A required `let width: U64` shares the interface member namespace.
+Each implementation MUST supply exactly one `let width: U64 = 8u64`
+with the declared type after substitution and a constant initializer.
+Apply ordinary constant purity, cycle and duplicate-name checks. Missing
+members follow the implementation completeness rule. The reference
+`Wire.(Encoding U8).width` selects the exact positional implementation key.
+For a parameterless interface write `Octet.Packet.width`. Even a unique
+implementation requires all arguments. Reject missing or labelled arguments
+with `@type.typeArgumentMismatch` and unavailable keys with
+`@type.unsatisfiedBound`. A bounded parameter can only select its declared
+bound. A hidden interface receiver cannot select a constant. No receiver
+value is evaluated.
+
 ### Associated types
 
 An interface parameter is chosen by whoever uses the interface, so one
-receiver may implement `From(I16)` and `From(I8)`. An **associated type** is
+receiver may implement `(From I16)` and `(From I8)`. An **associated type** is
 chosen by the implementation, once: a receiver that is an iterator has one
 item type, and a conversion from one source has one error type. The prelude
 interface `Iter` of [Iteration](#iteration) declares the associated type
 `Item`; `Once` below implements it:
 
 ```vibra
-type Once of Option(U8)
-  impl Iter
-    type Item of U8 endtype
-    fn next
-      takes {value: Self}
-      returns step: Option({Item Self})
+type Once = (Option U8)
+  do
+    impl Iter
       do
-        match value
-          case Once(Option.some(value: item))
-            return Option.some(value: {item Once(Option.none())})
-          case Once(Option.none())
-            return Option.none()
-        endmatch
-    endfn
-  endimpl
+        type Item = U8
+        fn next {value: Self} step: (Option {Item Self})
+          do
+            match value
+              case (Once (Option.some value = item)) do
+                return (Option.some value = {item (Once (Option.none))})
+              endcase
+              case (Once (Option.none)) do
+                return (Option.none)
+              endcase
+            endmatch
+        endfn
+    endimpl
 endtype
 ```
 
-- In an interface, `type Name endtype` declares an associated type. It is a
+- In an interface, `type Name` declares an associated type. It is a
   member of the interface, in the interface's member namespace, and it is
-  not bounded where it is declared: a `given` entry names only a header
+  not bounded where it is declared: a `where` entry names only a header
   parameter. A use that needs the choice to satisfy an interface binds it to
   a bounded parameter, as [Bounds](#bounds) shows.
-- In an `impl`, `type Name of T endtype` makes the choice. It names the
+- In an `impl`, `type Name = T` makes the choice. It names the
   existing type `T`; it declares no new type. An implementation MUST choose
   every associated type of its interface exactly once, under the
   diagnostics of [Implementations](#implementations).
 - Associated types are not part of an implementation's key. One receiver
-  implements `Iter` at most once, and `TryFrom(Str)` at most once.
+  implements `Iter` at most once, and `(TryFrom Str)` at most once.
 
 An associated type has exactly two ways to be named, and there is no
 projection path through a type or a parameter:
@@ -881,7 +907,7 @@ projection path through a type or a parameter:
 1. **Its bare name.** Inside the interface that declares it, the name
    denotes the choice of `Self`. Inside an `impl` of that interface, in the
    member signatures and bodies, the name denotes the chosen type, so
-   `Once.next` above returns `Option({Item Self})` and `Item` is `U8`
+   `Once.next` above returns `(Option {Item Self})` and `Item` is `U8`
    there. A choice is resolved before the associated names of its own
    `impl` are in scope, so a choice cannot mention an associated type of
    the same `impl`; such a name is `@name.unknownSymbol`. An associated
@@ -893,13 +919,13 @@ projection path through a type or a parameter:
    parameter. An associated type with the name of another member of its
    interface is `@name.memberCollision`, as for any two members.
 2. **A label in a type application**, after the positional arguments, which
-   fixes the choice: `Iter(Item: U8)`, `TryFrom(Str Error: ParseError)`. A
+   fixes the choice: `(Iter Item = U8)`, `(TryFrom Str Error = ParseError)`. A
    label that names no associated type, a label repeated, or a label in an
    `impl` target is `@type.typeArgumentMismatch` at the label.
 
 So `I.Item` and `Once.Item` are not type paths. A type parameter has the
 callable members of its bound and a type has its own members, and neither
-owns an associated type name. In `fn f(I) takes {x: I.Item}` the part
+owns an associated type name. In `fn f {x: I.Item} r: I.Item generic {I}` the part
 `Item` resolves to nothing and is `@name.unknownSymbol` at `Item`, related
 to the type parameter, whatever the bound of `I` is.
 
@@ -973,7 +999,7 @@ selected.
    deferred equality or a result that disagrees is `@type.mismatch`.
 
 **Member-local parameters.** A member's own type parameters, such as `Acc`
-in `Iter.fold(Acc)`, are no part of any key and play no part in steps 1 to
+in `(Iter.fold Acc)`, are no part of any key and play no part in steps 1 to
 4. They are inferred in step 5 by the ordinary joint
 [inference](#inference-and-checking) of type arguments, from the operands
 and the written expected type, against the signature as step 5 instantiated
@@ -985,21 +1011,21 @@ selected.
 
 The four cases below are worked through the steps. `once` has the type
 `Once` of [Associated types](#associated-types), and `box` has the type
-`Iter(Item: U8)`.
+`(Iter Item = U8)`.
 
 | Call | Constraints | Selection | Checking and result |
 | --- | --- | --- | --- |
-| `Iter.next(once)` | The receiver slot is parameter 0, so the receiver is `Once`. `Iter` has no positional argument. The written `Item` defers nothing here, since no expected type is written. | The key `Iter`, `Once`, no arguments selects the `impl Iter` in `Once`. | `Self` is `Once` and `Item` is `U8`. The operand is checked against `Once`, and the result is `Option({U8 Once})`. |
-| `TryFrom.convert("12")` with the written expected type `Result(U8 ConversionError)` | No receiver slot. The written result `Result(Self Error)` is matched with the expected type: the one `Self` position gives the receiver `U8`, and the `Error` position defers `Error` equal to `ConversionError`. The operand constrains `Source` to `Str`. | The key `TryFrom`, `U8`, `Str` selects one implementation. | `Self` is `U8`, `Source` is `Str`, `Error` is the implementation's choice `ConversionError`. The operand is checked against `Str`, the deferred equality holds, and the complete result `Result(U8 ConversionError)` equals the expected type. |
-| `Iter.next(box)` | The receiver is an interface value, so the call is checked against the public view: `Self` is `Iter(Item: U8)` and `Item` is `U8`. | None at the call site. At run time the call unboxes `box` and runs `next` under the substitution stored when the held value was widened. | The operand is checked against `Iter(Item: U8)`. The activation returns the held type's `Option({U8 Self})`; the `Self` position is reboxed with the same implementation, and the result is `Option({U8 Iter(Item: U8)})`. |
-| `Iter.fold(once initial step)` | The receiver slot is parameter 0, so the receiver is `Once`. `Acc` is member-local and constrains nothing. | The key `Iter`, `Once`, no arguments, exactly as for `next`. With `box` in place of `once`, the public view and no selection. With a receiver of a parameter type `I` under `given {I: Iter(Item: T)}`, the evidence view, where `Item` is `T`. | The signature becomes `Fn({Once Acc Fn({Acc U8} Acc)} Acc)`. `Acc` is then inferred jointly from `initial`, from `step`, and from a written expected result when there is one, so `step` must be a `Fn({Acc U8} Acc)` for that `Acc`. In a generic caller `Acc` may be one of the caller's own parameters, fixed by its written operand types. |
+| `(Iter.next once)` | The receiver slot is parameter 0, so the receiver is `Once`. `Iter` has no positional argument. The written `Item` defers nothing here, since no expected type is written. | The key `Iter`, `Once`, no arguments selects the `impl Iter` in `Once`. | `Self` is `Once` and `Item` is `U8`. The operand is checked against `Once`, and the result is `(Option {U8 Once})`. |
+| `(TryFrom.convert "12")` with the written expected type `(Result U8 ConversionError)` | No receiver slot. The written result `(Result Self Error)` is matched with the expected type: the one `Self` position gives the receiver `U8`, and the `Error` position defers `Error` equal to `ConversionError`. The operand constrains `Source` to `Str`. | The key `TryFrom`, `U8`, `Str` selects one implementation. | `Self` is `U8`, `Source` is `Str`, `Error` is the implementation's choice `ConversionError`. The operand is checked against `Str`, the deferred equality holds, and the complete result `(Result U8 ConversionError)` equals the expected type. |
+| `(Iter.next box)` | The receiver is an interface value, so the call is checked against the public view: `Self` is `(Iter Item = U8)` and `Item` is `U8`. | None at the call site. At run time the call unboxes `box` and runs `next` under the substitution stored when the held value was widened. | The operand is checked against `(Iter Item = U8)`. The activation returns the held type's `(Option {U8 Self})`; the `Self` position is reboxed with the same implementation, and the result is `(Option {U8 (Iter Item = U8)})`. |
+| `(Iter.fold once initial step)` | The receiver slot is parameter 0, so the receiver is `Once`. `Acc` is member-local and constrains nothing. | The key `Iter`, `Once`, no arguments, exactly as for `next`. With `box` in place of `once`, the public view and no selection. With a receiver of a parameter type `I` under `where I: (Iter Item = T)`, the evidence view, where `Item` is `T`. | The signature becomes `(Fn {Once Acc (Fn {Acc U8} Acc)} Acc)`. `Acc` is then inferred jointly from `initial`, from `step`, and from a written expected result when there is one, so `step` must be a `(Fn {Acc U8} Acc)` for that `Acc`. In a generic caller `Acc` may be one of the caller's own parameters, fixed by its written operand types. |
 
 A member with no receiver slot whose written result type does not contain
 `Self` can be selected by neither constraint and is
 `@type.undispatchableContractMember` at its declaration.
 
-A member is called through its path: `User.nameLength(value)`,
-`Printable.render(value)`. There is no inheritance between concrete types
+A member is called through its path: `(User.nameLength value)`,
+`(Printable.render value)`. There is no inheritance between concrete types
 and no overloading.
 
 ### Interface values
@@ -1008,7 +1034,7 @@ An interface name in type position is an interface value type: a value that
 hides which conforming type it holds. A value reaches it only by widening at
 a written expected type. A generic interface is written applied, and every
 associated type MUST be fixed by label, since the value hides the type that
-chose it: `Iter(Item: U8)`. An interface value type that leaves one open is
+chose it: `(Iter Item = U8)`. An interface value type that leaves one open is
 `@type.typeArgumentMismatch` at the type.
 
 - **The public view.** A contract member is called through an interface
@@ -1029,7 +1055,7 @@ chose it: `Iter(Item: U8)`. An interface value type that leaves one open is
   of the [`Self` map](#interfaces), so the activation's result holds a value
   of the held type there. The call widens each such value again to the same
   interface value type, with the same implementation. So `Iter.next` called
-  through an `Iter(Item: U8)` returns `Option({U8 Iter(Item: U8)})`, and the
+  through an `(Iter Item = U8)` returns `(Option {U8 (Iter Item = U8)})`, and the
   remainder never shows the hidden type.
 - A member with no receiver slot cannot be called through an interface
   value. A parameter outside the receiver slot whose type is or contains
@@ -1063,11 +1089,9 @@ recursive `proc` over `Iter.next`.
 interface Iter
   role @iter
   visibility @public
-  type Item endtype
+  do type Item
   fn next
-    takes {value: Self}
-    returns step: Option({Item Self})
-  endfn
+    {value: Self} step: (Option {Item Self})
 endinterface
 ```
 
@@ -1077,48 +1101,49 @@ The declaration adds these default members:
 
 | Member | Takes | Returns |
 | --- | --- | --- |
-| `map(Out)` | `{value: Self f: Fn({Item} Out)}` | `Iter(Item: Out)` |
-| `filter` | `{value: Self keep: Fn({Item} Bool)}` | `Iter(Item: Item)` |
-| `skip` | `{value: Self count: U64}` | `Iter(Item: Item)` |
-| `take` | `{value: Self count: U64}` | `Iter(Item: Item)` |
-| `collect` | `{value: Self}` | `List(Item)` |
-| `fold(Acc)` | `{value: Self initial: Acc step: Fn({Acc Item} Acc)}` | `Acc` |
+| `(map Out)` | `{value: Self f: (Fn {Item} Out)}` | `(Iter Item = Out)` |
+| `filter` | `{value: Self keep: (Fn {Item} Bool)}` | `(Iter Item = Item)` |
+| `skip` | `{value: Self count: U64}` | `(Iter Item = Item)` |
+| `take` | `{value: Self count: U64}` | `(Iter Item = Item)` |
+| `collect` | `{value: Self}` | `(List Item)` |
+| `(fold Acc)` | `{value: Self initial: Acc step: (Fn {Acc Item} Acc)}` | `Acc` |
 
 `map`, `filter`, `skip`, and `take` return the public standard-library
-adapter types `MappedIter(In Out)`, `FilteredIter(T)`, `SkippedIter(T)`, and
-`TakenIter(T)`, widened to the interface value at the member's result. Each
+adapter types `(MappedIter In Out)`, `(FilteredIter T)`, `(SkippedIter T)`, and
+`(TakenIter T)`, widened to the interface value at the member's result. Each
 adapter is an ordinary declared record that stores its source as the
-interface value `Iter(Item: T)` (`Iter(Item: In)` for `MappedIter`) beside
+interface value `(Iter Item = T)` (`(Iter Item = In)` for `MappedIter`) beside
 its callback or count, with a nested `impl Iter` that chooses `Item` and
 supplies `next` by calling `Iter.next` on the stored source:
 
 ```vibra
-type FilteredIter(T) of {source: Iter(Item: T) keep: Fn({T} Bool)}
+type FilteredIter = {source: (Iter Item = T) keep: (Fn {T} Bool)}
+  generic {T}
   visibility @public
   representation @private
-  impl Iter
-    type Item of T endtype
-    fn next
-      takes {value: Self}
-      returns step: Option({Item Self})
+  do
+    impl Iter
       do
-        let FilteredIter(source: inner keep: keep) be value endlet
-        let Option.some(value: {item rest}) be Iter.next(inner) else
-          return Option.none()
-        endlet
-        let remainder be FilteredIter(source: rest keep: keep) endlet
-        if keep(item) then
-          return Option.some(value: {item remainder})
-        else
-          return Iter.next(remainder)
-        endif
-    endfn
-  endimpl
+        type Item = T
+        fn next {value: Self} step: (Option {Item Self})
+          do
+            let (FilteredIter source = inner keep = keep) = value
+            let (Option.some value = {item rest}) = (Iter.next inner) otherwise
+              return (Option.none)
+            endlet
+            let remainder = (FilteredIter source = rest keep = keep)
+            if (keep item) do
+              return (Option.some value = {item remainder})
+            else
+              return (Iter.next remainder)
+            endif
+        endfn
+    endimpl
 endtype
 ```
 
-The default `filter` constructs `FilteredIter(source: value keep: keep)`:
-the field type `Iter(Item: T)` is a written expected type, so the receiver
+The default `filter` constructs `(FilteredIter source = value keep = keep)`:
+the field type `(Iter Item = T)` is a written expected type, so the receiver
 widens there, and the adapter's public type arguments never name the
 source's concrete type. `collect` and `fold` drain the receiver; `fold`
 applies `step` to the accumulator and each item in order, starting from
@@ -1128,10 +1153,10 @@ Laws, over a finite iterator `xs` unless stated:
 
 - **`next` is a function of its iterator.** Applying `next` again to the same
   value gives the same answer.
-- **`collect` is the walk.** `collect(xs)` is the items of successive `next`
-  steps, in order, and `fold(xs i s)` applies `s` over exactly those items.
+- **`collect` is the walk.** `(collect xs)` is the items of successive `next`
+  steps, in order, and `(fold xs i s)` applies `s` over exactly those items.
 - **`map` preserves structure**, **`filter` selects in order**, and
-  **`take` then `skip` split** `collect(xs)`.
+  **`take` then `skip` split** `(collect xs)`.
 - **The adapters are lazy.** They call `next` on their source only when
   `next` is called on them, so `take` over an endless iterator is finite.
 
@@ -1140,11 +1165,11 @@ where the type is declared:
 
 | Type | `Item` | Order |
 | --- | --- | --- |
-| `List(T)` | `T` | index order |
-| `Dict(K V)` | `{K V}` | canonical key order |
+| `(List T)` | `T` | index order |
+| `(Dict K V)` | `{K V}` | canonical key order |
 | `Str` | `Char` | scalar order |
 | `Bytes` | `U8` | byte order |
-| `Option(T)` | `T` | zero or one item |
+| `(Option T)` | `T` | zero or one item |
 
 `Result` does not implement `Iter`. A user type implements `Iter` with a
 nested `impl` that chooses `Item` and supplies `next`. A shared algorithm
@@ -1174,7 +1199,7 @@ binding pattern is the same check with one arm.
   by `true` and `false`.
 - Tuple, record, declared tuple, declared record, and wrapper patterns cover
   their type when every written component pattern covers its own.
-- A fixed-length list pattern never covers `List(T)`.
+- A fixed-length list pattern never covers `(List T)`.
 - Literal patterns never cover `Str`, `Bytes`, `Char`, or a numeric type;
   atom patterns never cover `Atom`. A binder or `_` must cover the rest. An
   atom singleton type is covered by its one atom.
@@ -1183,13 +1208,13 @@ binding pattern is the same check with one arm.
 A `match` that does not cover its subject is `@pattern.nonExhaustive` at the
 `match`, with a note naming the first uncovered shape in declaration order,
 in pattern spelling with `_` for a position only a binder can cover. A case
-is spelled as its constructor pattern, so `Bool`'s is `Bool.false()`; a
+is spelled as its constructor pattern, so `Bool`'s is `(Bool.false)`; a
 record lists every field, in declaration order or, for a structural record,
-canonical order, as in `{a: _ b: Bool.false()}`; and a list is spelled at
+canonical order, as in `{a = _ b = (Bool.false)}`; and a list is spelled at
 the shortest length no arm covers, as `[_ _]` after `[]` and `[_]`. An arm
 no value can reach is `@pattern.unreachableArm`, relating the earliest arm
 that covers it. A refutable pattern where an irrefutable one is required is
-`@pattern.refutableBinding`; an irrefutable pattern in a `let … else` is
+`@pattern.refutableBinding`; an irrefutable pattern in a `let … otherwise` is
 `@pattern.irrefutableLetElse`. When the checker cannot establish coverage
 within its limits it reports `@pattern.unsupportedCoverage`, at the
 `match` or at the `let` or parameter pattern; it never
@@ -1200,14 +1225,14 @@ assumes coverage.
 A **constant expression** is a literal, an atom, or `void`; an anonymous
 `fn`, or the name of a declared `fn` where the language admits that name as
 a value; a construction, tuple, record, list, or dict whose operands are all
-constant expressions and whose type has no `where … else`; or the name of a
+constant expressions and whose type has no `invariant … else`; or the name of a
 module value whose initializer is a constant expression. A function call is
 never a constant expression, so the property is decidable without
 evaluation. Neither is a dict whose canonical key order uses a declared
 type's own `Ordered` implementation, since ordering its entries would run
-that implementation. An anonymous `fn` is a value whatever its body does,
+that implementation. An anonymous `lambda` is a value whatever its body does,
 so deciding that it is constant never looks inside the body, which is
-checked as any body is; an anonymous `proc`, the name of a declared `proc`
+checked as any body is; an anonymous `procLambda`, the name of a declared `proc`
 as a value, and an application that builds a plan are not constant
 expressions, since a constant is a pure value and a procedure value or a
 plan stands for effects still to be performed. A constructor is not a
@@ -1226,7 +1251,7 @@ whose value is or holds one is `@pattern.invalidConstant` at the pattern.
 
 Labelled defaults are constant expressions. Two defaults are the same when
 they denote the same value. Two function values are the same when their
-checked forms are identical: the same declared `fn`, or two anonymous `fn`s
+checked forms are identical: the same declared `fn`, or two anonymous `lambda`s
 with the same text up to layout and comments in which every name resolves to
 the same declaration; no renaming of binders is attempted. A default that
 names a module value holding a function is the same as another default that
@@ -1234,26 +1259,26 @@ names that module value, and differs from the function's text written in
 its place. The value of a constant dict is the value its literal evaluates
 to: its entries in canonical key order, where a later duplicate key replaces
 the earlier value.
-A default sees no parameter, so an anonymous `fn` written as one captures
+A default sees no parameter, so an anonymous `lambda` written as one captures
 no local; it may name module-level declarations as any body may.
 
 A default is checked at its label's type with the callable's type parameters
 in it, and in a member of an interface with `Self` and the interface's
 associated types in it, so a default whose type mentions one is valid
 exactly when it checks at that type for every instantiation, as `[]` at
-`List(T)` or `List(Item)`, `Option.none()` at `Option(T)` or
-`Option(Self)`, and the identity `fn takes {x: T} returns r: T do return x
+`(List T)` or `(List Item)`, `(Option.none)` at `(Option T)` or
+`(Option Self)`, and the identity `fn takes {x: T} returns r: T do return x
 endfn` at `Fn({T} T)` do. Such a value holds nothing of that type, and at
 each instantiation of the callable, an anonymous one included, the default
 is that value at the instantiated label type. A default that holds a value
-where such a type is required, such as `[1i32]` at `List(T)`, is
+where such a type is required, such as `[1i32]` at `(List T)`, is
 `@type.mismatch` at that value. A guard's consequence is checked with no
 expected type, so a constant consequence never has an open type.
 
 ### `try`
 
-`try` takes an operand of type `Option(T)` or `Result(T E)` inside a callable
-whose result type is the same carrier: `Option(U)`, or `Result(U E)` with the
+`try` takes an operand of type `(Option T)` or `(Result T E)` inside a callable
+whose result type is the same carrier: `(Option U)`, or `(Result U E)` with the
 identical `E`. Its value has type `T`. On `none` or `err` it leaves the
 innermost enclosing callable with that absence or error. Any other use is
 `@type.invalidTry`. `try` never converts an error type and is always invalid
@@ -1261,22 +1286,22 @@ directly in a `test` body.
 
 When a `try` expression has an expected type `T`, whatever supplies it, a
 written type or the type an earlier branch fixed for a [join](#joins), its
-operand is checked at the expected type `Option(T)` or `Result(T E)` of the
+operand is checked at the expected type `(Option T)` or `(Result T E)` of the
 enclosing carrier, so a destination-dispatched operand needs no extra
 annotation:
 
 ```vibra
-let port: U16 be try TryFrom.convert(text) endlet
-let other be if quick then 80u16 else try TryFrom.convert(text) endif endlet
+let port: U16 = try (TryFrom.convert text)
+let other = if quick do 80u16 else try (TryFrom.convert text) endif
 ```
 
 A `try` with no expected type checks its operand with none.
 
 ### Fallible values
 
-A value of type `Result(T E)` is fallible unless `E` is uninhabited. An
+A value of type `(Result T E)` is fallible unless `E` is uninhabited. An
 expression statement that leaves a fallible value unused is
-`@type.unhandledFallible`; `let _ be expr endlet` states the intent. An
+`@type.unhandledFallible`; `let _ = expr` states the intent. An
 `Option` is not fallible.
 
 ### `return` and `Never`
@@ -1291,7 +1316,7 @@ a call of a callable whose result type is `Never`, or an `if`, `match`, or
 only as a statement, including the last statement of a branch, arm, block, or
 fallback; in an operand position it is `@type.unreachableCode`. A statement
 after a statement of type `Never` is `@type.unreachableCode` as well. The
-operand of `return` is the exception: `return spin(n)`, where `spin` returns
+operand of `return` is the exception: `return (spin n)`, where `spin` returns
 `Never`, is a tail call and is accepted, and a later statement is reported
 only as after any `return`, never because of the call.
 
@@ -1299,12 +1324,12 @@ A type is **uninhabited** when it is `Never`, a tuple, record, or wrapper
 with an uninhabited component, or a variant type all of whose cases have an
 uninhabited field. Every other type is inhabited, including `List`, `Dict`,
 callable types, interface values, and type parameters. A case with an
-uninhabited field needs no arm, so a `match` on `Result(T Never)` needs only
+uninhabited field needs no arm, so a `match` on `(Result T Never)` needs only
 the `ok` arm.
 
 ## Guards
 
-`requires`, `ensures`, and `where` share one rule: a guard without `else` is
+`requires`, `ensures`, and `invariant` share one rule: a guard without `else` is
 a static obligation, and a guard with `else` states its consequence. No guard
 traps, and no run-time check exists that the author did not write.
 
@@ -1329,9 +1354,9 @@ of the member it selects, certified only when that member is. A recursive
 `fn` is outside the fragment, and a
 predicate that calls one is `@contract.unsupportedPredicate` at the call. A
 certified expression cannot fault. A predicate that is
-not of type `Bool`, or a `where` operand that is not a `Fn({R} Bool)`, is
+not of type `Bool`, or a `invariant` operand that is not a `(Fn {R} Bool)`, is
 `@contract.invalidPredicate`; a consequence of the wrong type, or a
-`where … else` consequence that is not constant, is
+`invariant … else` consequence that is not constant, is
 `@contract.invalidConsequence`. An expression outside the fragment is
 `@contract.unsupportedPredicate`; ordinary validation code
 that needs more returns a `Result` explicitly and is not a guard.
@@ -1374,17 +1399,17 @@ lists when the rule is used:
    `Bool.and`, and the branch rules of the fixed `Bool` operations.
 6. **Listed integer facts (`GUARD-6`).** The exact-width comparison facts
    the [conformance chapter](07-diagnostics-and-conformance.md#integer-facts)
-   lists, such as `Ordered.greater(x y)` implying that `x` and `y` are not
+   lists, such as `(Ordered.greater x y)` implying that `x` and `y` are not
    equal. The record lists `GUARD-6` and then the identifiers of the facts
    used.
 7. **Certified results (`GUARD-7`).** After a call returns, the callee's
    proven `ensures` holds for the result, provided its `requires` was
-   discharged. Running a plan is the call: after `await f(args)`, whose
+   discharged. Running a plan is the call: after `await (f args)`, whose
    operand is directly the application of a named `proc`, the callee's
    proven `ensures` holds for the awaited result, provided its `requires`
    was discharged where the plan is built. A plan that reaches `await` any
    other way, through a binding, a parameter, a field, a callable value, an
-   anonymous `proc`, or a member through an interface value, gives no fact.
+   anonymous `procLambda`, or a member through an interface value, gives no fact.
    A call of a contract member gives no fact at any receiver, a closed one
    included: neither a `fn` member's result nor the awaited result of a
    `proc` member's plan. Each `await` is its own run, and building a plan
@@ -1396,7 +1421,7 @@ predicate; that substitution is not a rule use. A fact the body's own
 is recorded as `GUARD-4`. The negation a false branch supplies is read
 through the defining relations of the
 [integer facts](07-diagnostics-and-conformance.md#integer-facts): the
-negation of `Ordered.greater(x y)` is x ≤ y, which uses no `INT` fact.
+negation of `(Ordered.greater x y)` is x ≤ y, which uses no `INT` fact.
 
 A discharged guard leaves no code. An obligation the rules refute is
 `@contract.refuted`; one they cannot establish is `@contract.unproved`, and
@@ -1411,7 +1436,7 @@ the rules reach a verdict, the report is `@tool.limitExceeded` alone, at the
 predicate; the obligation's status is `unknown`, and no
 `@contract.unproved` is added.
 
-A bare `where` leaves the constructor's result type unchanged.
+A bare `invariant` leaves the constructor's result type unchanged.
 
 ### Guards with `else`
 
@@ -1419,7 +1444,7 @@ A bare `where` leaves the constructor's result type unchanged.
 evaluated and returned; the body and the `ensures` are skipped. `V` MUST
 have the callable's result type. A caller has no obligation.
 
-`ensures C else V`. The body's returned value is the **candidate**, bound to
+`ensures C else V endensures`. The body's returned value is the **candidate**, bound to
 the result name. `C` is evaluated once on the candidate. If it is true, the
 candidate is returned; otherwise `V` is evaluated once, with the result name
 still bound to the candidate, and returned. `V` is not checked against `C`
@@ -1427,23 +1452,28 @@ again. The clause therefore promises that the returned value is either a
 candidate that satisfied `C` or the value `V` produced; it does not promise
 `C` of the returned value.
 
-`where P else E`. The constructor's result type becomes
-`Result(T ErrorType)`, where `ErrorType` is the static type of `E`. `E` MUST
+`invariant P else E endinvariant`. The constructor's result type becomes
+`(Result T ErrorType)`, where `ErrorType` is the static type of `E`. `E` MUST
 be a constant expression. When `P` is false of the assembled representation,
-construction yields `Result.err(error: E)`; otherwise `Result.ok(value: …)`.
+construction yields `(Result.err error = E)`; otherwise `(Result.ok value = …)`.
 An error that depends on the input is produced by an ordinary function that
 returns a `Result`.
 
-A declaration has at most one `requires` and one `ensures`. Several
-conditions are one predicate joined with `Bool.and`; a callable that needs
-different consequences for different failed conditions tests them in its body
-and returns the values there.
+All bare `requires` MUST precede runtime preconditions. Check them all
+independently at the call or plan construction, even if a later runtime
+guard would return early. A callable conversion MUST establish each bare
+predicate from its parameter types alone. Evaluate runtime checks in
+written order on entry, on every await for procedures. The first false
+predicate returns its consequence once, skipping later checks, the body
+and the sole optional `ensures`. GUARD-7 may use a body postcondition only
+when all entry predicates are established. A type MAY have one `invariant`.
+A bare check following a runtime one is `@syntax.invalidSection`.
 
 When the checker can prove a guard that has an `else`, it removes the check
-and the consequence. No type changes: a `where … else` constructor returns a
+and the consequence. No type changes: a `invariant … else` constructor returns a
 `Result` whether or not a particular construction is proven. A constant
 construction known to fail is a legal `Result.err` value. A `let` pattern
-`Result.ok(value: x)` over a construction is irrefutable only when rule 1
+`(Result.ok value = x)` over a construction is irrefutable only when rule 1
 proves that construction succeeds; otherwise, whatever the reason, it is
 `@pattern.refutableBinding`.
 
@@ -1482,7 +1512,7 @@ contract's default for each label the call does not write. A contract guard
 that does not check under an implementation's substitution is the
 contract's own fault, reported where the contract is declared. An
 implementation member declares no guard of its own; a `requires`,
-`ensures`, or `where` section on one is `@syntax.invalidSection`, and the
+`ensures`, or `invariant` section on one is `@syntax.invalidSection`, and the
 checks it needs are written in its body.
 
 ## Widening
@@ -1505,7 +1535,7 @@ widened expression. The written expected types are:
   its constructor.
 
 A type that inference fixed is not a written expected type. Generic arguments
-are invariant: `List(I32)` does not widen to `List(Printable)`. Where no
+are invariant: `(List I32)` does not widen to `(List Printable)`. Where no
 expected type is written, no widening occurs. Widening is pure.
 
 ## Conversion
@@ -1515,21 +1545,19 @@ declares two interfaces, generic over the source and implemented on the
 destination:
 
 ```vibra
-interface From(Source)
+interface From
+  generic {Source}
   visibility @public
-  fn convert
-    takes {value: Source}
-    returns converted: Self
-  endfn
+  do
+    fn convert {value: Source} converted: Self
 endinterface
 
-interface TryFrom(Source)
+interface TryFrom
+  generic {Source}
   visibility @public
-  type Error endtype
-  fn convert
-    takes {value: Source}
-    returns converted: Result(Self Error)
-  endfn
+  do
+    type Error
+    fn convert {value: Source} converted: (Result Self Error)
 endinterface
 ```
 
@@ -1539,11 +1567,11 @@ implementation chooses its `Error`. The standard library's implementations
 all choose `ConversionError`, a public variant type with the cases
 `outOfRange`, `invalidFormat`, and `unrepresentable`.
 
-For two distinct integer types, the destination implements `From(Source)`
-exactly when it holds every value of the source, and `TryFrom(Source)`
-otherwise. Every number type implements `TryFrom(Str)`, which parses decimal
-text, and `Str` implements `From(N)` for every number type. `Dict(K V)`
-implements `From(List({K V}))`; a later duplicate key replaces the earlier
+For two distinct integer types, the destination implements `(From Source)`
+exactly when it holds every value of the source, and `(TryFrom Source)`
+otherwise. Every number type implements `(TryFrom Str)`, which parses decimal
+text, and `Str` implements `(From N)` for every number type. `(Dict K V)`
+implements `(From (List {K V}))`; a later duplicate key replaces the earlier
 entry. The floating-point types convert to and from other number types
 through no interface.
 
@@ -1563,7 +1591,7 @@ effects chapter defines them.
 
 ## Exclusions
 
-- untagged unions, anonymous variant types, and any computed common
+- untagged unions and any computed common
   supertype;
 - an ascription expression and a narrowing pattern;
 - call-site type arguments, partial type application, multiple bounds;

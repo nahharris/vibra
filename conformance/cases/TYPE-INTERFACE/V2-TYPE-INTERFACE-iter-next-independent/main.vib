@@ -1,20 +1,19 @@
-fn drain(T I)
-  takes {source: I seen: List(T)}
-  returns items: List(T)
-  given {I: Iter(Item: T)}
+fn drain
+  {source: I seen: (List T)} items: (List T) generic {T I}
+  where I: (Iter Item = T)
   do
-    let Option.some(value: {item rest}) be Iter.next(source) else
+    let (Option.some value = {item rest}) = (Iter.next source) otherwise
       return seen
     endlet
-    return drain(rest List.append(seen item))
+    return (drain rest (List.append seen item))
 endfn
 
 fn main
-  returns r: {List(I32) List(I32) List(I32)}
+  {} r: {(List I32) (List I32) (List I32)}
   do
-    let xs be [1i32 2i32 3i32] endlet
-    let Option.some(value: {_ rest}) be Iter.next(xs) else
+    let xs = [1i32 2i32 3i32]
+    let (Option.some value = {_ rest}) = (Iter.next xs) otherwise
       return {[] [] []}
     endlet
-    return {drain(rest []) drain(xs []) xs}
+    return {(drain rest []) (drain xs []) xs}
 endfn

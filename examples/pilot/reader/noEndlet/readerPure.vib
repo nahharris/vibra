@@ -1,16 +1,15 @@
-use @std.fs.DirReadText enduse
+use @std.fs.DirReadText
 
-use @std.fs.FsError enduse
+use @std.fs.FsError
 
-use @std.fs.RelativePath enduse
+use @std.fs.RelativePath
 
 fn readOptional
-  takes {reader: Option(DirReadText) at: RelativePath fallback: Str}
-  returns text: Result(Str FsError)
+  {reader: (Option DirReadText) at: RelativePath fallback: Str} text: (Result Str FsError)
   visibility @public
   do
-    let Option.some(value: grant) be reader else
-      return Result.ok(value: fallback)
+    let (Option.some value = grant) = reader otherwise
+      return (Result.ok value = fallback)
     endlet
-    return await DirReadText.read(grant at)
+    return await (DirReadText.read grant at)
 endfn

@@ -1,22 +1,22 @@
-fn main returns r: U8 do
-  let Pair(_ b) be make(1u8 2u8) endlet
+fn main {} r: U8 do
+  let (Pair _ b) = (make 1u8 2u8)
   return b
 endfn
 
-type Pair of {U8 U8} where ordered endtype
+type Pair = {U8 U8} invariant ordered endtype
 
-fn ordered takes {p: {U8 U8}} returns ok: Bool do
-  let {a b} be p endlet
-  match Ordered.compare(a b)
-    case Ordering.greater() return Bool.false()
-    case _ return Bool.true()
+fn ordered {p: {U8 U8}} ok: Bool do
+  let {a b} = p
+  match (Ordered.compare a b)
+    case (Ordering.greater) do return (Bool.false) endcase
+    case _ do return (Bool.true) endcase
   endmatch
 endfn
 
-fn make takes {lo: U8 hi: U8} returns r: Pair do
-  if ordered({lo hi}) then
-    return Pair(lo hi)
+fn make {lo: U8 hi: U8} r: Pair do
+  if (ordered {lo hi}) do
+    return (Pair lo hi)
   else
-    return Pair(0u8 0u8)
+    return (Pair 0u8 0u8)
   endif
 endfn

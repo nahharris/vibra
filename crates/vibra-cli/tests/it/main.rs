@@ -76,21 +76,18 @@ mod coordination {
             .replace("@app", "@money")
             .replace("src/app", "src/money");
         let root = LIBRARY.replace(
-            "dependencies: [:]",
-            "dependencies: [\"money\": {kind: @path path: \"lib/money\"}]",
+            "dependencies = [=]",
+            "dependencies = [\"money\" = {kind = @path path = \"lib/money\"}]",
         );
         let tree = TempDir::project(
             "held-check",
             &root,
             &[
-                (
-                    "src/app/main.vib",
-                    "fn f returns r: I32 do return 1i32 endfn\n",
-                ),
+                ("src/app/main.vib", "fn f {} r: I32 do return 1i32 endfn\n"),
                 ("lib/money/project.vibon", &money),
                 (
                     "lib/money/src/money/amount.vib",
-                    "fn g returns r: I32 do return 2i32 endfn\n",
+                    "fn g {} r: I32 do return 2i32 endfn\n",
                 ),
             ],
         );

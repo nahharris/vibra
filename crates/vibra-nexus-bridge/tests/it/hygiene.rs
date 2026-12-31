@@ -493,7 +493,7 @@ fn no_unversioned_record_or_numbered_origin_is_left() {
     };
     let flagged = |text: &str| text.contains(&record) || numbered(text);
     assert!(flagged(&format!("{record}outcome: @trapped")));
-    assert!(flagged(&format!("trap: @code {label} 2 live")));
+    assert!(flagged(&format!("trap = @code {label} 2 live")));
     assert!(flagged(&format!("{label} {{origin}}")));
     assert!(!flagged("the origin is app/main.vib:3..9"));
     for (name, source) in [
@@ -565,7 +565,7 @@ fn atk_native_trap_codes_closed() {
                     None => assert!(!line.contains(".."), "{line}"),
                 }
                 // The harness's document has the atom as its trap's code.
-                let code = format!("trap: {{trapCode: {atom}");
+                let code = format!("trap = {{trapCode = {atom}");
                 let documents = usize::from(profile != Profile::System);
                 assert_eq!(seen.stdout.matches(&code).count(), documents);
             }

@@ -52,12 +52,12 @@ fn the_same_slot_selects_two_distinct_pairs() {
         let manifest_digest = Sha256::digest(pair.manifest);
         let expected = format!(
             r#"{{
-  format: @buildSelection.v1
-  target: @hello
-  triple: "x86_64-pc-windows-msvc"
-  generation: "g{generation:032x}"
-  executableDigest: "sha256:{executable_digest:x}"
-  manifestDigest: "sha256:{manifest_digest:x}"
+  format = @buildSelection.v1
+  target = @hello
+  triple = "x86_64-pc-windows-msvc"
+  generation = "g{generation:032x}"
+  executableDigest = "sha256:{executable_digest:x}"
+  manifestDigest = "sha256:{manifest_digest:x}"
 }}
 "#
         );
@@ -109,9 +109,9 @@ fn malformed_selections_are_refused_before_opening_a_generation() {
     let schema = selection();
     for (from, to) in [
         ("@buildSelection.v1", "@buildSelection.v2"),
-        ("target: @hello", "target: @hello target: @hello"),
-        ("target: @hello", "extra: @hello target: @hello"),
-        ("manifestDigest:", "unknown:"),
+        ("target = @hello", "target = @hello target = @hello"),
+        ("target = @hello", "extra = @hello target = @hello"),
+        ("manifestDigest =", "unknown ="),
         ("sha256:", "sha512:"),
         (name, "../g00000000000000000000000000000001"),
         (name, "g0000000000000000000000000000000A"),

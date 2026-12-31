@@ -12,8 +12,8 @@ use vibra_workspace::{
 
 use crate::support::{LIBRARY, TempDir, capture};
 
-const MATH: &str = "fn add\n  takes {left: I32 right: I32}\n  returns sum: I32\n  \
-                    visibility @public\n  do\n    return I32.add(left right)\nendfn\n";
+const MATH: &str = "fn add\n  {left: I32 right: I32} sum: I32\n  \
+                    visibility @public\n  do\n    return (I32.add left right)\nendfn\n";
 
 /// Runs the tests of a library project holding `src/app/math.vib` and
 /// `files`.
@@ -129,9 +129,7 @@ fn a_selector_that_is_no_such_atom_is_malformed() {
 
 #[test]
 fn every_test_initializes_the_module_values_it_reads_afresh() {
-    let tests = "use @std.assert enduse\n\nlet base: I32 be I32.add(1i32 2i32) endlet\n\n\
-                 test \"once\" do assert.equal(3i32 base) endtest\n\n\
-                 test \"again\" do assert.equal(3i32 base) endtest\n";
+    let tests = "use @std.assert\n\nlet base: I32 = (I32.add 1i32 2i32)\n\ntest \"once\" {} do (assert.equal 3i32 base) endtest\n\ntest \"again\" {} do (assert.equal 3i32 base) endtest\n";
     let run = run(&[("tests/state.vib", tests)], None).expect("a run");
     assert_eq!(run.result(), SuiteResult::Ok);
     let initializations = run
@@ -148,9 +146,9 @@ fn every_test_initializes_the_module_values_it_reads_afresh() {
 
 #[test]
 fn a_selector_selects_one_test() {
-    let tests = "use @std.assert enduse\n\nuse @app.math enduse\n\n\
-                 test \"adds\" do assert.equal(3i32 math.add(1i32 2i32)) endtest\n\n\
-                 test \"other\" do assert.true(false) endtest\n";
+    let tests = "use @std.assert\n\nuse @app.math\n\n\
+                 test \"adds\" {} do (assert.equal 3i32 (math.add 1i32 2i32)) endtest\n\n\
+                 test \"other\" {} do (assert.true false) endtest\n";
     let files = [("tests/math.vib", tests)];
     let run = run(&files, Some("@tests.math.\"adds\"")).expect("a run");
     assert_eq!(names(&run), ["@tests.math.\"adds\""]);
@@ -167,9 +165,9 @@ fn a_selector_selects_one_test() {
 /// atom (Q59), never a string that spells one.
 #[test]
 fn the_observation_names_each_test_by_its_atom() {
-    let tests = "use @std.assert enduse\n\n\
-                 test \"counts\" do assert.true(true) endtest\n\n\
-                 test \"a \\\"b\\\"\" do assert.true(true) endtest\n";
+    let tests = "use @std.assert\n\n\
+                 test \"counts\" {} do (assert.true true) endtest\n\n\
+                 test \"a \\\"b\\\"\" {} do (assert.true true) endtest\n";
     let run = run(&[("tests/main.vib", tests)], None).expect("a run");
     let document = run.document();
     let parsed = vibra_syntax::parse_data(None, document.as_bytes());
@@ -206,10 +204,11 @@ fn the_observation_names_each_test_by_its_atom() {
 
 #[test]
 fn a_selector_parses_its_module_and_the_test_modules_it_imports() {
-    let helpers = "fn three\n  returns r: I32\n  visibility @public\n  do\n    return 3i32\nendfn\n";
-    let uses = "use @std.assert enduse\n\nuse @tests.helpers enduse\n\n\
-                test \"uses\" do assert.equal(3i32 helpers.three()) endtest\n";
-    let broken = "test \"x\" do endfn";
+    let helpers =
+        "fn three\n  {} r: I32\n  visibility @public\n  do\n    return 3i32\nendfn\n";
+    let uses = "use @std.assert\n\nuse @tests.helpers\n\n\
+                test \"uses\" {} do (assert.equal 3i32 (helpers.three)) endtest\n";
+    let broken = "test \"x\" {} do endfn";
     let files = [
         ("tests/helpers.vib", helpers),
         ("tests/uses.vib", uses),

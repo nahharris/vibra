@@ -25,13 +25,13 @@ const DEPTHS: [u32; 2] = [10_000, 100_000];
 /// `sum` adds after its call, so each call keeps its activation.
 const SUM: &[(&str, &str)] = &[(
     "main",
-    "use @std.process.ExitCode enduse
-    fn sum takes {n: I32} returns r: I32 do
-      if Equatable.equal(n 0i32) then return 0i32
-      else return I32.add(1i32 sum(I32.sub(n 1i32))) endif endfn
-    proc main returns code: ExitCode do
-      if Equatable.equal(sum(DEPTH) DEPTH)
-      then return ExitCode(0u8) else return ExitCode(1u8) endif
+    "use @std.process.ExitCode
+    fn sum {n: I32} r: I32 do
+      if (Equatable.equal n 0i32) do return 0i32
+      else return (I32.add 1i32 (sum (I32.sub n 1i32))) endif endfn
+    proc main {} code: ExitCode do
+      if (Equatable.equal (sum DEPTH) DEPTH)
+      do return (ExitCode 0u8) else return (ExitCode 1u8) endif
     endproc",
 )];
 
@@ -39,20 +39,20 @@ const SUM: &[(&str, &str)] = &[(
 /// to it. The module value stays until the end of the run.
 const CHAIN: &[(&str, &str)] = &[(
     "main",
-    "use @std.process.ExitCode enduse
-    type Chain case end case link {rest: List(Chain)} endtype
-    let kept: Chain be Chain.link(rest: [Chain.end()]) endlet
-    fn grow takes {n: I32 rest: Chain} returns r: Chain do
-      if Equatable.equal(n 0i32) then return rest
-      else return grow(I32.sub(n 1i32) Chain.link(rest: [rest])) endif endfn
-    fn linked takes {chain: Chain} returns r: Bool do
+    "use @std.process.ExitCode
+    type Chain = enum {end: {} link: {rest: (List Chain)}}
+    let kept: Chain = (Chain.link rest = [(Chain.end)])
+    fn grow {n: I32 rest: Chain} r: Chain do
+      if (Equatable.equal n 0i32) do return rest
+      else return (grow (I32.sub n 1i32) (Chain.link rest = [rest])) endif endfn
+    fn linked {chain: Chain} r: Bool do
       return match chain
-        case Chain.link(rest: _) Bool.true()
-        case Chain.end() Bool.false() endmatch endfn
-    proc main returns code: ExitCode do
-      if Bool.not(linked(kept)) then return ExitCode(1u8) endif
-      if linked(grow(DEPTH Chain.end()))
-      then return ExitCode(0u8) else return ExitCode(2u8) endif
+        case (Chain.link rest = _) do (Bool.true) endcase
+        case (Chain.end) do (Bool.false) endcase endmatch endfn
+    proc main {} code: ExitCode do
+      if (Bool.not (linked kept)) do return (ExitCode 1u8) endif
+      if (linked (grow DEPTH (Chain.end)))
+      do return (ExitCode 0u8) else return (ExitCode 2u8) endif
     endproc",
 )];
 
@@ -112,7 +112,7 @@ fn a_control_the_harness_cannot_take_runs_nothing_natively() {
         return;
     };
     let source = SUM[0].1.replace("DEPTH", "1i32");
-    let prepared = target_of(&project("", "[:]"), &[("main", &source)]);
+    let prepared = target_of(&project("", "[=]"), &[("main", &source)]);
     let built =
         build_root(&prepared.program, RootKind::Expression, "root", &options).unwrap();
     let runs = |arguments: &[&str]| run(&built.executable, arguments, b"");

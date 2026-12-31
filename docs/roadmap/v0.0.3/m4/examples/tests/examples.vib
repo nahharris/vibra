@@ -1,0 +1,415 @@
+use @std.policy.GrantLimits
+
+use @std.assert
+
+use @std.test.TestWorld
+
+use @std.io.IoError
+
+use @std.io.StdinText as Reader enduse
+
+use @std.io.StdoutText
+
+use @draft.math.adjust
+
+fn samples
+  {} pair: {I32 I32}
+  do
+    let base = (adjust 8i32)
+    let high = (adjust 8i32 scale = 5i32)
+    return {base high}
+endfn
+
+fn transform
+  {x: I32 f: (Fn {I32} I32)} result: I32
+  do
+    return (f x)
+endfn
+
+fn firstAdjusted
+  {items: (List I32)} result: I32
+  do
+    let (Option.some value = head) = (items 0u64) otherwise return 0i32 endlet
+    return (transform
+      head
+      lambda
+        {u: I32} z: I32
+        do
+          return (adjust u)
+      endlambda
+    )
+endfn
+
+fn label
+  {hot: Bool warm: Bool} text: Str
+  do
+    return if hot do "hot" else if warm do "warm" else "cold" endif endif
+endfn
+
+fn prepare
+  {} plan: (Intent Void {})
+  do
+    let idle =
+      procLambda
+        {} result: Void
+        do
+          return void
+      endprocLambda
+    return (idle)
+endfn
+
+proc readSize
+  {source: Reader enabled: Bool} outcome: (Result U64 IoError)
+  performs {Reader}
+  do
+    if enabled do
+      let text = try await (Reader.read source 4096u64)
+      return (Result.ok value = (Str.length text))
+    endif
+    return (Result.ok value = 0u64)
+endproc
+
+fn applyNext
+  {next: (Fn {} I32) step: (Fn {I32} I32)} result: I32
+  do
+    let f = next
+    return (step (f))
+endfn
+
+fn pick
+  {up: Bool} op: (Fn {I32 I32} I32)
+  do
+    return if up do I32.add else I32.sub endif
+endfn
+
+fn shift
+  {up: Bool x: I32} result: I32
+  do
+    return ((pick up) x 2i32)
+endfn
+
+// Today the successful pattern needs an explicit test of the guard.
+fn adjustPositive
+  {item: (Option I32)} result: I32
+  do
+    match item
+      case (Option.some value = n) do
+        if (Ordered.greater n 0i32) do return (adjust n) endif
+        return 0i32 endcase
+      case (Option.none) do
+        return 0i32 endcase
+    endmatch
+endfn
+
+fn larger
+  {a: T b: T} selected: T generic {T}
+  where T: Ordered
+  do
+    return if (Ordered.greater a b) do a else b endif
+endfn
+
+proc visit
+  {input: Str write: (Proc {Str} (Result Void IoError) {StdoutText})} outcome: (Result Void IoError)
+  performs {StdoutText}
+  do
+    return await (write input)
+endproc
+
+proc run
+  {out: StdoutText input: Str} outcome: (Result Void IoError)
+  performs {StdoutText}
+  do
+    let write =
+      procLambda
+        {text: Str} sent: (Result Void IoError)
+        performs {StdoutText}
+        do
+          return await (StdoutText.write out text)
+      endprocLambda
+    return await (visit input write)
+endproc
+
+type Batch = {item: T count: U32} generic {T}
+  where T: Ordered
+  invariant lambda
+    {raw: {item: T count: U32}} ok: Bool
+    do
+      return (Ordered.greater raw.count 0u32)
+  endlambda
+endtype
+
+// Current cases use named fields. Response models the proposed anonymous sum.
+type Shape
+  = enum {circle: {radius: I32}
+  rectangle: {x: I32 y: I32}
+  empty: {}}
+
+fn measure
+  {shape: Shape} result: I32
+  do
+    match shape
+      case (Shape.circle radius = r) do
+        return r endcase
+      case (Shape.rectangle x = w y = h) do
+        return (I32.mul w h) endcase
+      case (Shape.empty) do
+        return 0i32 endcase
+    endmatch
+endfn
+
+type Response
+  = enum {hit: {value: I32}
+  miss: {}}
+
+fn readResponse
+  {response: Response} result: I32
+  do
+    match response
+      case (Response.hit value = n) do
+        return n endcase
+      case (Response.miss) do
+        return 0i32 endcase
+    endmatch
+endfn
+
+proc unwrap
+  {e: (Intent (Option (Option I32)) {})} result: (Option I32)
+  do
+    return try await e
+endproc
+
+proc nested
+  {value: (Option (Option I32))} result: (Option (Option I32))
+  do
+    return value
+endproc
+
+test "defaults and fallbacks"
+  {} do
+    (assert.equal {18i32 30i32} (samples))
+    (assert.equal 0i32 (firstAdjusted []))
+    (assert.equal 18i32 (firstAdjusted [8i32]))
+    (assert.equal "hot" (label true true))
+    (assert.equal "warm" (label false true))
+    (assert.equal "cold" (label false false))
+    (assert.equal
+      (Option.some value = 3i32)
+      await (unwrap (nested (Option.some value = (Option.some value = 3i32))))
+    )
+    (assert.equal (Option.none) await (unwrap (nested (Option.none))))
+    await (prepare)
+endtest
+
+// The proposed associated constant has no counterpart in the current grammar.
+interface Packet
+  do type Item
+  fn read
+    {packet: Self} result: Item
+endinterface
+
+type Octet = U8
+  do impl Packet
+    do type Item = U8
+    fn read
+      {packet: Self} result: Item
+      do
+        let (Octet value) = packet
+        return value
+    endfn
+  endimpl
+endtype
+
+test "calls and matches"
+  {} do
+    (assert.equal 7u8 (Packet.read (Octet 7u8)))
+    (assert.equal 3i32 (shift false 5i32))
+    (assert.equal 7i32 (shift true 5i32))
+    (assert.equal 7i32 (I32.sub 5i32 -2i32))
+    (assert.equal
+      18i32
+      (applyNext
+        lambda
+          {} r: I32
+          do
+            return 8i32
+        endlambda
+        lambda
+          {n: I32} r: I32
+          do
+            return (adjust n)
+        endlambda
+      )
+    )
+    (assert.equal 18i32 (adjustPositive (Option.some value = 8i32)))
+    (assert.equal 0i32 (adjustPositive (Option.some value = 0i32)))
+    (assert.equal 0i32 (adjustPositive (Option.some value = -1i32)))
+    (assert.equal 0i32 (adjustPositive (Option.none)))
+    (assert.equal 5i32 (larger 5i32 3i32))
+    let batch = (Batch item = "tea" count = 2u32)
+    (assert.equal 2u32 batch.count)
+endtest
+
+test "shapes"
+  {} do
+    (assert.equal {4i32 21i32 0i32} (measurements))
+    (assert.equal 3i32 (recordTest (Shape.rectangle x = 3i32 y = 7i32)))
+    let response: Response = (Response.hit value = 6i32)
+    (assert.equal 6i32 (readResponse response))
+    (assert.equal 0i32 (readResponse (Response.miss)))
+endtest
+
+test "streams"
+  {world: TestWorld}
+  performs {TestWorld Reader StdoutText}
+  do
+    let streams = await (TestWorld.streams world stdin = "éx")
+    (assert.equal (Result.ok value = 0u64) await (readSize streams.stdinText false))
+    (assert.equal (Result.ok value = 2u64) await (readSize streams.stdinText true))
+    (assert.equal (Result.ok value = void) await (run streams.stdoutText "hello"))
+    let output = await (TestWorld.output world)
+    (assert.equal (Str.toUtf8 "hello") output.stdout)
+endtest
+
+type Celsius = I32
+
+fn boundary
+  {p: Bool v: I32} result: Void
+  do
+    if p do
+      let x = v
+    else
+      void
+    endif
+    return void
+endfn
+
+fn hooksTest
+  {hooks: {run: (Fn {I32} I32)}} result: I32
+  do
+    return (hooks.run 5i32)
+endfn
+
+fn measurements
+  {} values: {I32 I32 I32}
+  do
+    let disk = (Shape.circle radius = 4i32)
+    let box = (Shape.rectangle x = 3i32 y = 7i32)
+    let blank = (Shape.empty)
+    return {(measure disk) (measure box) (measure blank)}
+endfn
+
+fn recordTest
+  {shape: Shape} result: I32
+  do
+    match shape case (Shape.rectangle x = w) do return w endcase case _ do return 0i32 endcase endmatch
+endfn
+
+type Score = I32
+
+type Pair = {left: T right: T} generic {T} endtype
+
+fn scores
+  {x: I32 y: I32} result: (Pair Score)
+  do
+    return (Pair left = (Score x) right = (Score y))
+endfn
+
+fn readFirst
+  {items: I} value: (Option T) generic {T I}
+  where I: (Iter Item = T)
+  do
+    let (Option.some value = {item _}) = (Iter.next items) otherwise
+      return (Option.none)
+    endlet
+    return (Option.some value = item)
+endfn
+
+// Today's grammar selects these keys through a method with a typed operand.
+interface Encoding generic {Unit}
+  do fn width
+    {wire: Self sample: Unit} bits: U64
+endinterface
+
+type Wire = U32
+  do impl (Encoding U8)
+    do fn width
+      {wire: Self sample: U8} bits: U64
+      do
+        return 8u64
+    endfn
+  endimpl
+  impl (Encoding U16)
+    do fn width
+      {wire: Self sample: U16} bits: U64
+      do
+        return 16u64
+    endfn
+  endimpl
+endtype
+
+test "type assignments"
+  {} do
+    let wire = (Wire 0u32)
+    (assert.equal 8u64 (Encoding.width wire 0u8))
+    (assert.equal 16u64 (Encoding.width wire 0u16))
+    let pair = (scores 7i32 9i32)
+    let (Score n) = pair.left
+    (assert.equal 7i32 n)
+    let it: (Iter Item = U8) = [2u8]
+    let first =
+      match (Iter.next it)
+        case (Option.some value = {value _}) do
+          value endcase
+        case (Option.none) do
+          0u8 endcase
+      endmatch
+    (assert.equal 2u8 first)
+    (assert.equal (Option.some value = 2u8) (readFirst [2u8]))
+endtest
+
+test "data and boundaries"
+  {} do
+    let when = 1i32
+    let options: {ids: (List I32) sizes: (Dict Str I32) rest: (Dict Str I32)} =
+      {ids = [3i32 8i32] sizes = ["s" = 4i32 "m" = 9i32] rest = [=]}
+    (assert.equal (Option.some value = 9i32) (options.sizes "m"))
+    (assert.equal (Option.none) (options.rest "m"))
+    let convert: (Fn {I32 scale: I32} I32) = adjust
+    (assert.equal 30i32 (convert 8i32 scale = 5i32))
+    let (Celsius x) = (Celsius when)
+    (assert.equal 1i32 x)
+    (assert.equal
+      5i32
+      (hooksTest
+        {
+          run = lambda
+            {i: I32} r: I32
+            do
+              return i
+          endlambda
+        }
+      )
+    )
+    (boundary true x)
+endtest
+
+test "I/O errors"
+  {world: TestWorld}
+  performs {TestWorld Reader StdoutText}
+  do
+    let streams = await (TestWorld.streams world stdin = "hello")
+    let limits =
+      (GrantLimits
+        invocations = (Option.some value = 0u64)
+        inputBytes = (Option.none)
+        outputBytes = (Option.none)
+      )
+    (assert.equal
+      (Result.err error = (IoError.limitExceeded))
+      await (readSize (Reader.limit streams.stdinText limits) true)
+    )
+    (assert.equal
+      (Result.err error = (IoError.limitExceeded))
+      await (run (StdoutText.limit streams.stdoutText limits) "hello")
+    )
+endtest

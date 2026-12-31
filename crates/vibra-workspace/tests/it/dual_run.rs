@@ -192,14 +192,14 @@ pub(crate) fn materialize(
 /// `document` with every `@fixedPath` re-rooted under `root`: the path is a
 /// virtual path of the world, relative ones taken under `/`.
 pub(crate) fn reroot_fixed_paths(document: &str, root: &Path) -> String {
-    const OPEN: &str = "{kind: @fixedPath path: \"";
+    const OPEN: &str = "{kind = @fixedPath path = \"";
     let mut out = String::new();
     let mut rest = document;
     while let Some(at) = rest.find(OPEN) {
         let (before, after) = rest.split_at(at + OPEN.len());
         let Some(end) = after.find('"') else { break };
         out.push_str(&before[..at]);
-        out.push_str("{kind: @fixedPath path: ");
+        out.push_str("{kind = @fixedPath path = ");
         let path = under(root, &virtual_names(&after[..end]));
         out.push_str(&canonical_string(&path.display().to_string()));
         rest = &after[end + 1..];
@@ -442,11 +442,11 @@ pub(crate) fn compare(world: &Observed, system: &Observed) -> Result<(), String>
         difference.get_or_insert(what);
     };
     if world.result != system.result {
-        note(format!("result: {} / {}", world.result, system.result));
+        note(format!("result = {} / {}", world.result, system.result));
     }
     if world.application_code != system.application_code {
         note(format!(
-            "applicationCode: {:?} / {:?}",
+            "applicationCode = {:?} / {:?}",
             world.application_code, system.application_code
         ));
     }
@@ -464,13 +464,13 @@ pub(crate) fn compare(world: &Observed, system: &Observed) -> Result<(), String>
     }
     if world.bindings != system.bindings {
         note(format!(
-            "bindings: {:?} / {:?}",
+            "bindings = {:?} / {:?}",
             world.bindings, system.bindings
         ));
     }
     if world.events.len() != system.events.len() {
         note(format!(
-            "events: {} / {}",
+            "events = {} / {}",
             world.events.len(),
             system.events.len()
         ));
@@ -543,14 +543,14 @@ pub(crate) fn agree(
 
 /// The stdout recipe.
 pub(crate) const STDOUT: &str =
-    "{provider: @host.io.stdout resource: {kind: @processStream} after: []}";
+    "{provider = @host.io.stdout resource = {kind = @processStream} after = []}";
 
 /// A project of one binary target `@app` rooted at `src/app`.
 pub(crate) fn project(effects: &str, grants: &str) -> String {
     format!(
-        "{{format: @project.v2 package: {{name: \"dual\" version: \"0.1.0\"}} \
-         targets: [{{name: @app kind: @bin root: \"src/app\" entry: @app.main.main \
-         effects: [{effects}] grants: [{grants}]}}] dependencies: [:]}}"
+        "{{format = @project.v2 package = {{name = \"dual\" version = \"0.1.0\"}} \
+         targets = [{{name = @app kind = @bin root = \"src/app\" entry = @app.main.main \
+         effects = [{effects}] grants = [{grants}]}}] dependencies = [=]}}"
     )
 }
 
@@ -564,18 +564,18 @@ pub(crate) fn file_rule(
     tail: &str,
 ) -> String {
     format!(
-        "{leaf}: {{provider: @host.fs.directory resource: {resource} policy: \
-         {{format: @scopePolicy.v1 family: @filesystem expression: {{kind: @fileRule \
-         root: {leaf} prefix: [{prefix}] depth: @tree actions: [{actions}] names: \
+        "{leaf} = {{provider = @host.fs.directory resource = {resource} policy = \
+         {{format = @scopePolicy.v1 family = @filesystem expression = {{kind = @fileRule \
+         root = {leaf} prefix = [{prefix}] depth = @tree actions = [{actions}] names = \
          {names}}}}} {tail}}}"
     )
 }
 
 /// The suffix name test `.txt`.
-pub(crate) const TXT: &str = "{kind: @suffix value: \".txt\"}";
+pub(crate) const TXT: &str = "{kind = @suffix value = \".txt\"}";
 
 /// The name test that accepts every name.
-pub(crate) const ANY_NAME: &str = "{kind: @anyName}";
+pub(crate) const ANY_NAME: &str = "{kind = @anyName}";
 
 /// The project of `C`: `@args`; `@source` an `@argumentPath` of argument 0
 /// with a read rule of `source_prefix` and `source_names`, and
@@ -588,26 +588,26 @@ pub(crate) fn copy_project(
     dest_path: &str,
     dest_actions: &str,
 ) -> String {
-    let args = "@args: {provider: @host.env.args resource: {kind: @processArguments} after: []}";
+    let args = "@args = {provider = @host.env.args resource = {kind = @processArguments} after = []}";
     let source = file_rule(
         "@source",
-        "{kind: @argumentPath index: 0u64 source: @args}",
+        "{kind = @argumentPath index = 0u64 source = @args}",
         source_prefix,
         "@read",
         source_names,
-        &format!("{source_limits} after: [@args]"),
+        &format!("{source_limits} after = [@args]"),
     );
     let dest = file_rule(
         "@dest",
-        &format!("{{kind: @fixedPath path: \"{dest_path}\"}}"),
+        &format!("{{kind = @fixedPath path = \"{dest_path}\"}}"),
         "",
         dest_actions,
         ANY_NAME,
-        "after: []",
+        "after = []",
     );
     project(
         "@std.env.EnvReadArgs @std.fs.DirReadText @std.fs.DirWriteText @std.io.StdoutText",
-        &format!("{args} {dest} @out: {STDOUT} {source}"),
+        &format!("{args} {dest} @out = {STDOUT} {source}"),
     )
 }
 
@@ -621,22 +621,27 @@ pub(crate) fn copy_default() -> String {
 /// `notFound` 31, `denied` 32, `limitExceeded` 33, `invalidText` 34,
 /// `invalidPath` 35, any other 39. A write adds 10.
 const READ_CODE: &str = "fn readCode
-  takes {error: FsError}
-  returns code: U8
+  {error: FsError} code: U8
   do
     match error
-      case FsError.notFound()
+      case (FsError.notFound) do
         return 31u8
-      case FsError.denied()
+      endcase
+      case (FsError.denied) do
         return 32u8
-      case FsError.limitExceeded()
+      endcase
+      case (FsError.limitExceeded) do
         return 33u8
-      case FsError.invalidText()
+      endcase
+      case (FsError.invalidText) do
         return 34u8
-      case FsError.invalidPath()
+      endcase
+      case (FsError.invalidPath) do
         return 35u8
-      case _
+      endcase
+      case _ do
         return 39u8
+      endcase
     endmatch
 endfn
 ";
@@ -649,66 +654,70 @@ endfn
 /// 10 more.
 pub(crate) fn copy_program() -> String {
     format!(
-        "use @std.env.EnvReadArgs enduse
+        "use @std.env.EnvReadArgs
 
-use @std.fs.DirReadText enduse
+use @std.fs.DirReadText
 
-use @std.fs.DirWriteText enduse
+use @std.fs.DirWriteText
 
-use @std.fs.FsError enduse
+use @std.fs.FsError
 
-use @std.fs.RelativePath enduse
+use @std.fs.RelativePath
 
-use @std.io.StdoutText enduse
+use @std.io.StdoutText
 
-use @std.process.ExitCode enduse
+use @std.process.ExitCode
 
 {READ_CODE}
 proc deliver
-  takes {{dest: DirWriteText out: StdoutText path: RelativePath text: Str}}
-  returns code: ExitCode
+  {{dest: DirWriteText out: StdoutText path: RelativePath text: Str}} code: ExitCode
   performs {{DirWriteText StdoutText}}
   do
-    match await DirWriteText.write(dest path text)
-      case Result.err(error: error)
-        return ExitCode(U8.add(10u8 readCode(error)))
-      case _
-        let _ be await StdoutText.write(out text) endlet
-        return ExitCode(0u8)
+    match await (DirWriteText.write dest path text)
+      case (Result.err error = error) do
+        return (ExitCode (U8.add 10u8 (readCode error)))
+      endcase
+      case _ do
+        let _ = await (StdoutText.write out text)
+        return (ExitCode 0u8)
+      endcase
     endmatch
 endproc
 
 proc copy
-  takes {{source: DirReadText dest: DirWriteText out: StdoutText names: List(Str)}}
-  returns code: ExitCode
+  {{source: DirReadText dest: DirWriteText out: StdoutText names: (List Str)}} code: ExitCode
   performs {{DirReadText DirWriteText StdoutText}}
   do
-    let Result.ok(value: path) be RelativePath(names) else
-      return ExitCode(21u8)
+    let (Result.ok value = path) = (RelativePath names) otherwise
+      return (ExitCode 21u8)
     endlet
-    match await DirReadText.read(source path)
-      case Result.err(error: error)
-        return ExitCode(readCode(error))
-      case Result.ok(value: text)
-        return await deliver(dest out path text)
+    match await (DirReadText.read source path)
+      case (Result.err error = error) do
+        return (ExitCode (readCode error))
+      endcase
+      case (Result.ok value = text) do
+        return await (deliver dest out path text)
+      endcase
     endmatch
 endproc
 
 proc main
-  takes {{args: EnvReadArgs source: DirReadText dest: DirWriteText out: StdoutText}}
-  returns code: ExitCode
+  {{args: EnvReadArgs source: DirReadText dest: DirWriteText out: StdoutText}} code: ExitCode
   performs {{EnvReadArgs DirReadText DirWriteText StdoutText}}
   do
-    let Result.ok(value: arguments) be await EnvReadArgs.read(args) else
-      return ExitCode(22u8)
+    let (Result.ok value = arguments) = await (EnvReadArgs.read args) otherwise
+      return (ExitCode 22u8)
     endlet
     match arguments
-      case [_ first]
-        return await copy(source dest out [first])
-      case [_ first second]
-        return await copy(source dest out [first second])
-      case _
-        return ExitCode(20u8)
+      case [_ first] do
+        return await (copy source dest out [first])
+      endcase
+      case [_ first second] do
+        return await (copy source dest out [first second])
+      endcase
+      case _ do
+        return (ExitCode 20u8)
+      endcase
     endmatch
 endproc
 "
@@ -719,7 +728,7 @@ endproc
 pub(crate) fn uses(paths: &[&str]) -> String {
     let mut text = String::new();
     for path in paths.iter().chain(&["@std.process.ExitCode"]) {
-        let _ = write!(text, "use {path} enduse\n\n");
+        let _ = write!(text, "use {path}\n\n");
     }
     text
 }
@@ -738,9 +747,9 @@ pub(crate) fn read_code() -> &'static str {
 /// arguments `args`.
 fn copy_world(args: &str) -> String {
     format!(
-        "{{format: @hostWorld.v2 directories: [\"/out\"] files: [\"/in/a.bin\": \
-         \"binary\" \"/in/a.txt\": \"hello from a\" \"/in/bad.txt\": {{kind: @bytes \
-         values: [255u8]}} \"/in/five.txt\": \"12345\"] args: [{args}]}}"
+        "{{format = @hostWorld.v2 directories = [\"/out\"] files = [\"/in/a.bin\" = \
+         \"binary\" \"/in/a.txt\" = \"hello from a\" \"/in/bad.txt\" = {{kind = @bytes \
+         values = [255u8]}} \"/in/five.txt\" = \"12345\"] args = [{args}]}}"
     )
 }
 
@@ -818,27 +827,30 @@ fn dual_required_refused() {
 fn dual_listing() {
     let document = project(
         "@std.fs.DirList",
-        "@list: {provider: @host.fs.directory resource: {kind: @fixedPath path: \"in\"} \
-         policy: {format: @scopePolicy.v1 family: @filesystem expression: {kind: \
-         @directoryRule root: @list prefix: [\"d\"] depth: @self actions: [@list]}} \
-         after: []}",
+        "@list = {provider = @host.fs.directory resource = {kind = @fixedPath path = \"in\"} \
+         policy = {format = @scopePolicy.v1 family = @filesystem expression = {kind = \
+         @directoryRule root = @list prefix = [\"d\"] depth = @self actions = [@list]}} \
+         after = []}",
     );
     let main = format!(
         "{}proc main
-  takes {{list: DirList}}
-  returns code: ExitCode
+  {{list: DirList}} code: ExitCode
   performs {{DirList}}
   do
-    let Result.ok(value: path) be RelativePath([\"d\"]) endlet
-    match await DirList.entries(list path)
-      case Result.ok(value: [\"A\" \"a\" \"b\"])
-        return ExitCode(0u8)
-      case Result.ok(value: _)
-        return ExitCode(1u8)
-      case Result.err(error: FsError.denied())
-        return ExitCode(32u8)
-      case _
-        return ExitCode(39u8)
+    let (Result.ok value = path) = (RelativePath [\"d\"])
+    match await (DirList.entries list path)
+      case (Result.ok value = [\"A\" \"a\" \"b\"]) do
+        return (ExitCode 0u8)
+      endcase
+      case (Result.ok value = _) do
+        return (ExitCode 1u8)
+      endcase
+      case (Result.err error = (FsError.denied)) do
+        return (ExitCode 32u8)
+      endcase
+      case _ do
+        return (ExitCode 39u8)
+      endcase
     endmatch
 endproc
 ",
@@ -848,7 +860,7 @@ endproc
         "dual: listing",
         &document,
         &main,
-        "{format: @hostWorld.v2 files: [\"/in/d/A\": \"1\" \"/in/d/a\": \"2\" \"/in/d/b\": \"3\"]}",
+        "{format = @hostWorld.v2 files = [\"/in/d/A\" = \"1\" \"/in/d/a\" = \"2\" \"/in/d/b\" = \"3\"]}",
     );
     assert_eq!(world.application_code, Some(0), "[\"A\" \"a\" \"b\"]");
 }
@@ -860,7 +872,7 @@ fn dual_limits() {
         &copy_project(
             "",
             TXT,
-            "limits: {inputBytes: 3u64}",
+            "limits = {inputBytes = 3u64}",
             "out",
             "@create @replace",
         ),
@@ -872,40 +884,39 @@ fn dual_limits() {
 
 #[test]
 fn dual_replace_then_read() {
-    let out = "{kind: @fixedPath path: \"out\"}";
+    let out = "{kind = @fixedPath path = \"out\"}";
     let document = project(
         "@std.fs.DirReadText @std.fs.DirWriteText @std.io.StdoutText",
         &format!(
-            "@out: {STDOUT} {} {}",
-            file_rule("@reader", out, "", "@read", ANY_NAME, "after: []"),
+            "@out = {STDOUT} {} {}",
+            file_rule("@reader", out, "", "@read", ANY_NAME, "after = []"),
             file_rule(
                 "@writer",
                 out,
                 "",
                 "@create @replace",
                 ANY_NAME,
-                "after: []"
+                "after = []"
             ),
         ),
     );
     let main = format!(
         "{}proc main
-  takes {{reader: DirReadText writer: DirWriteText out: StdoutText}}
-  returns code: ExitCode
+  {{reader: DirReadText writer: DirWriteText out: StdoutText}} code: ExitCode
   performs {{DirReadText DirWriteText StdoutText}}
   do
-    let Result.ok(value: path) be RelativePath([\"n.txt\"]) endlet
-    let Result.ok(value: _) be await DirWriteText.write(writer path \"one\") else
-      return ExitCode(41u8)
+    let (Result.ok value = path) = (RelativePath [\"n.txt\"])
+    let (Result.ok value = _) = await (DirWriteText.write writer path \"one\") otherwise
+      return (ExitCode 41u8)
     endlet
-    let Result.ok(value: _) be await DirWriteText.write(writer path \"two\") else
-      return ExitCode(42u8)
+    let (Result.ok value = _) = await (DirWriteText.write writer path \"two\") otherwise
+      return (ExitCode 42u8)
     endlet
-    let Result.ok(value: text) be await DirReadText.read(reader path) else
-      return ExitCode(43u8)
+    let (Result.ok value = text) = await (DirReadText.read reader path) otherwise
+      return (ExitCode 43u8)
     endlet
-    let _ be await StdoutText.write(out text) endlet
-    return ExitCode(0u8)
+    let _ = await (StdoutText.write out text)
+    return (ExitCode 0u8)
 endproc
 ",
         uses(&[
@@ -919,7 +930,7 @@ endproc
         "dual: replace then read",
         &document,
         &main,
-        "{format: @hostWorld.v2 directories: [\"/out\"]}",
+        "{format = @hostWorld.v2 directories = [\"/out\"]}",
     );
     assert_eq!(world.application_code, Some(0));
     assert_eq!(world.stdout, b"two");

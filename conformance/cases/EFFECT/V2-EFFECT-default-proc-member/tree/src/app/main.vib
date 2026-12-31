@@ -1,15 +1,13 @@
 interface Log
-  proc append
-    takes {log: Self entry: Str}
-    returns done: Void
-  endproc
-  proc appendTwice takes {log: Self entry: Str} returns done: Void do let _ be Log.append(log entry) endlet return void endproc
+  do proc append
+    {log: Self entry: Str} done: Void
+  proc appendTwice {log: Self entry: Str} done: Void do let _ = (Log.append log entry) return void endproc
 endinterface
 
 interface Clock
-  proc now takes {clock: Self} returns at: I64 endproc
+  do proc now {clock: Self} at: I64
 endinterface
 
 interface Shown
-  fn show takes {value: Self} returns text: Str endfn
+  do fn show {value: Self} text: Str
 endinterface

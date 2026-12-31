@@ -1,1 +1,1 @@
-interface Iter type Item endtype endinterface
+interface Iter do type Item endinterface

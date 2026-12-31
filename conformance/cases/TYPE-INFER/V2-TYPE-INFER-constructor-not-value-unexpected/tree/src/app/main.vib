@@ -1,2 +1,2 @@
-type Celsius of F64 endtype
-fn f returns r: I32 do let g be Celsius endlet return 1i32 endfn
+type Celsius = F64
+fn f {} r: I32 do let g = Celsius return 1i32 endfn

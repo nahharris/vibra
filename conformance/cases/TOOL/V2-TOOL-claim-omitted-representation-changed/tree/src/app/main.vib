@@ -1,1 +1,1 @@
-type Celsius of F64 visibility @public endtype
+type Celsius = F64 visibility @public endtype

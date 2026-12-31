@@ -1,1 +1,1 @@
-type User of U8 endtype
+type User = U8

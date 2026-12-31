@@ -73,7 +73,7 @@ fn as_edit_case(root: &Path) {
     write(
         &directory,
         "ops.vibon",
-        "[{kind: @format path: \"src/app/main.vib\"}]",
+        "[{kind = @format path = \"src/app/main.vib\"}]",
     );
 }
 
@@ -148,7 +148,7 @@ fn a_malformed_world_fails_its_case_and_no_other() {
     let corpus = runtime_cases(
         &[good, bad, default, test],
         bad,
-        "{format: @hostWorld.v2 stdin: 7u8}\n",
+        "{format = @hostWorld.v2 stdin = 7u8}\n",
     );
     let report = ConformanceRunner::new(standard_dispatcher()).run(&corpus);
     assert_eq!(report.cases().len(), 4);
@@ -174,7 +174,7 @@ fn a_malformed_world_fails_its_case_and_no_other() {
 #[test]
 fn each_fault_of_a_malformed_world_is_reported_once_at_its_document() {
     let world =
-        "{format: @hostWorld.v2 stdin: 7u8 random: {seed: \"x\"} network: []}\n";
+        "{format = @hostWorld.v2 stdin = 7u8 random = {seed = \"x\"} network = []}\n";
     let diagnostics =
         vibra_workspace::decode_world(Some("world.vibon"), world.as_bytes())
             .expect_err("no world");
@@ -259,9 +259,9 @@ fn the_standard_dispatcher_runs_each_case_by_its_operation() {
     write(
         &root,
         "SRC-READER/V2-SRC-READER-x/tree.vibon",
-        "{\n  root: {kind: @data children: [{kind: @tuple children: [\
-         {kind: @punctuation text: \"{\"} {kind: @punctuation text: \"}\"}]}]}\n  \
-         format: @tree.v2\n}\n",
+        "{\n  root = {kind = @data children = [{kind = @tuple children = [\
+         {kind = @punctuation text = \"{\"} {kind = @punctuation text = \"}\"}]}]}\n  \
+         format = @tree.v2\n}\n",
     );
     write(&root, "SRC-READER/V2-SRC-READER-x/formatted.vibon", "{}\n");
     let corpus = Corpus::discover(&root).expect("the corpus loads");
@@ -292,24 +292,24 @@ fn a_tree_snapshot_is_compared_as_a_decoded_value() {
     write(
         &root,
         "SRC-READER/V2-SRC-READER-x/tree.vibon",
-        "// written by hand\n{root: [\"a\": 1u8 \"b\": 2u8] format: @tree.v2}\n",
+        "// written by hand\n{root = [\"a\" = 1u8 \"b\" = 2u8] format = @tree.v2}\n",
     );
     let mut observation = CaseObservation::new(Verdict::Accepted);
     observation.tree =
-        Some("{format: @tree.v2 root: [\"b\": 2u8 \"a\": 1u8]}".to_owned());
+        Some("{format = @tree.v2 root = [\"b\" = 2u8 \"a\" = 1u8]}".to_owned());
     assert_eq!(
         status_under(&root, ConformanceProfile::ReaderV2, observation.clone()),
         CaseStatus::Passed,
         "fields and entries in another order and another layout are one value"
     );
     observation.tree =
-        Some("{format: @tree.v2 root: [\"b\": 2u16 \"a\": 1u8]}".to_owned());
+        Some("{format = @tree.v2 root = [\"b\" = 2u16 \"a\" = 1u8]}".to_owned());
     let status = status_under(&root, ConformanceProfile::ReaderV2, observation.clone());
     assert!(
         matches!(&status, CaseStatus::Failed { reason } if reason.contains("tree snapshot mismatch")),
         "{status:?}"
     );
-    observation.tree = Some("{format: @tree.v2".to_owned());
+    observation.tree = Some("{format = @tree.v2".to_owned());
     let status = status_under(&root, ConformanceProfile::ReaderV2, observation);
     assert!(
         matches!(&status, CaseStatus::Failed { reason } if reason.contains("not a valid VIBON document")),

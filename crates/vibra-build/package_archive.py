@@ -35,9 +35,9 @@ def package(system: Path, destination: Path) -> None:
     identity = f"sha256:{digest.hexdigest()}"
     record = (
         "{\n"
-        "  format: @archivePin.v1\n"
-        f'  triple: "{triple}"\n'
-        f'  digest: "{identity}"\n'
+        "  format = @archivePin.v1\n"
+        f'  triple = "{triple}"\n'
+        f'  digest = "{identity}"\n'
         "}\n"
     )
     with (directory / "archive.vibon").open("xb") as pin:

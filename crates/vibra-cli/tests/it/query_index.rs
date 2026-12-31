@@ -10,12 +10,12 @@ use serde_json::{Value, json};
 
 use crate::support::{LIBRARY, TempDir, codes, envelope_in, run_in, single_document};
 
-const MODEL: &str = "interface Log\n  proc append takes {log: Self entry: Str} returns done: Void endproc\nendinterface\n\n\
-type Memory of {lines: List(Str)}\n  impl Log\n    proc append takes {log: Self entry: Str} returns done: Void do\n      return void\n    endproc\n  endimpl\nendtype\n\n\
-fn safe\n  takes {x: I32}\n  returns r: Result(I32 Str)\n  requires Ordered.greater(x 0i32)\n  do\n    return Result.ok(value: I32.add(x 1i32))\nendfn\n\n\
-proc note takes {m: Memory} returns done: Void performs {Log} do\n  return await Log.append(m \"x\")\nendproc\n";
+const MODEL: &str = "interface Log\n  do\n  proc append {log: Self entry: Str} done: Void\nendinterface\n\n\
+type Memory = {lines: (List Str)} do\n  impl Log do\n    proc append {log: Self entry: Str} done: Void do\n      return void\n    endproc\n  endimpl\nendtype\n\n\
+fn safe\n  {x: I32} r: (Result I32 Str)\n  requires (Ordered.greater x 0i32)\n  do\n    return (Result.ok value = (I32.add x 1i32))\nendfn\n\n\
+proc note {m: Memory} done: Void performs {Log} do\n  return await (Log.append m \"x\")\nendproc\n";
 
-const BROKEN: &str = "fn bad returns r: I32 do\n  return I32.add(\"x\" 1i32)\nendfn\n";
+const BROKEN: &str = "fn bad {} r: I32 do\n  return (I32.add \"x\" 1i32)\nendfn\n";
 
 /// "JSON validates": with and without `--expand declarations`, the
 /// envelope of `@workspace --include index` exits 0 and validates
@@ -87,7 +87,7 @@ fn an_index_past_the_bound_is_the_exhausted_envelope() {
         .map(|module| {
             let text = (0..FUNCTIONS)
                 .map(|function| {
-                    format!("fn f{module}x{function:03}{pad} returns r: I32 do return 1i32 endfn\n")
+                    format!("fn f{module}x{function:03}{pad} {{}} r: I32 do return 1i32 endfn\n")
                 })
                 .collect::<Vec<_>>()
                 .join("\n");
@@ -139,12 +139,12 @@ fn an_index_past_the_bound_is_the_exhausted_envelope() {
 /// The sound module of the RB-07 and RB-08 probes of
 /// `evidence/review-breadth.md`: an interface whose member `helper` applies
 /// through the contract, and `caller`, which calls `helper`.
-const SOUND: &str = "interface Source\n  visibility @public\n  fn first\n    takes {value: Self}\n    returns item: I32\n  endfn\n  impl I32\n    fn first\n      takes {value: Self}\n      returns item: I32\n      do\n        return value\n    endfn\n  endimpl\nendinterface\n\n\
-fn helper\n  returns n: I32\n  visibility @public\n  do\n    return Source.first(7i32)\nendfn\n\n\
-fn caller\n  returns n: I32\n  visibility @public\n  do\n    return helper()\nendfn\n";
+const SOUND: &str = "interface Source\n  visibility @public\n  do\n  fn first\n    {value: Self} item: I32\n  impl I32 do\n    fn first\n      {value: Self} item: I32\n      do\n        return value\n    endfn\n  endimpl\nendinterface\n\n\
+fn helper {} n: I32\n  visibility @public\n  do\n    return (Source.first 7i32)\nendfn\n\n\
+fn caller {} n: I32\n  visibility @public\n  do\n    return (helper)\nendfn\n";
 
 /// The module of the RB-08 and RB-19 probes that the reader rejects.
-const UNPARSED: &str = "fn bad\n  returns n: I32\n  do\n    return (1i32\nendfn\n";
+const UNPARSED: &str = "fn bad {} n: I32\n  do\n    return (1i32\nendfn\n";
 
 /// RB-08, `V2-TOOL-fix-index-unparsed-module`: beside a module that does
 /// not parse, `query @app.m.helper --include index --expand
@@ -194,7 +194,7 @@ fn beside_a_module_that_does_not_parse_no_list_is_stated() {
             "{expand}: {document}"
         );
     }
-    let call = SOUND.find("helper()").expect("the call");
+    let call = SOUND.find("(helper)").expect("the call") + 1;
     let (code, position) = envelope_in(
         tree.path(),
         &[
@@ -237,10 +237,10 @@ fn beside_a_module_that_does_not_parse_no_list_is_stated() {
 
 /// A binary project, `@app.main.main` its entry, `one` a function of the
 /// code under repair.
-const PINNED: &str = "{format: @project.v2 package: {name: \"hello\" version: \"0.1.0\"} targets: [{name: @app kind: @bin root: \"src/app\" entry: @app.main.main effects: [] grants: [:]}] dependencies: [:]}";
+const PINNED: &str = "{format = @project.v2 package = {name = \"hello\" version = \"0.1.0\"} targets = [{name = @app kind = @bin root = \"src/app\" entry = @app.main.main effects = [] grants = [=]}] dependencies = [=]}";
 
 /// The entry module of [`PINNED`].
-const PINNED_MAIN: &str = "use @std.process.ExitCode enduse\n\nfn one returns n: I32 do return 1i32 endfn\n\nproc main returns code: ExitCode do return ExitCode(0u8) endproc\n";
+const PINNED_MAIN: &str = "use @std.process.ExitCode\n\nfn one {} n: I32 do return 1i32 endfn\n\nproc main {} code: ExitCode do return (ExitCode 0u8) endproc\n";
 
 /// RB-19, `V2-TOOL-fix-index-plan-unparsed-module`: a plan over a snapshot
 /// with a module that does not parse is `complete: false`, with empty
@@ -319,11 +319,11 @@ fn a_plan_beside_a_module_that_does_not_parse_is_incomplete() {
 /// A module of [`PINNED`] that `@app.main` imports, directly or through
 /// `@app.mid`.
 const LEAF: &str =
-    "fn f\n  returns n: I32\n  visibility @public\n  do\n    return 1i32\nendfn\n";
+    "fn f {} n: I32\n  visibility @public\n  do\n    return 1i32\nendfn\n";
 
 /// [`LEAF`] as the reader rejects it.
 const LEAF_UNPARSED: &str =
-    "fn f\n  returns n: I32\n  visibility @public\n  do\n    return (1i32\nendfn\n";
+    "fn f {} n: I32\n  visibility @public\n  do\n    return (1i32\nendfn\n";
 
 /// Q67, the entry's claim beside a module that does not parse. The claim is
 /// a function of the entry's closure, so it is stated "where its closure
@@ -337,9 +337,9 @@ const LEAF_UNPARSED: &str =
 /// and an edit pinned to the approval is refused.
 #[test]
 fn an_entry_whose_closure_does_not_parse_has_no_claim() {
-    let main_direct = "use @std.process.ExitCode enduse\n\nuse @app.bad enduse\n\nproc main returns code: ExitCode do let k be bad.f() endlet return ExitCode(0u8) endproc\n";
-    let main_through = "use @std.process.ExitCode enduse\n\nuse @app.mid enduse\n\nproc main returns code: ExitCode do let k be mid.g() endlet return ExitCode(0u8) endproc\n";
-    let mid = "use @app.bad enduse\n\nfn g\n  returns n: I32\n  visibility @public\n  do\n    return bad.f()\nendfn\n";
+    let main_direct = "use @std.process.ExitCode\n\nuse @app.bad\n\nproc main {} code: ExitCode do let k = (bad.f) return (ExitCode 0u8) endproc\n";
+    let main_through = "use @std.process.ExitCode\n\nuse @app.mid\n\nproc main {} code: ExitCode do let k = (mid.g) return (ExitCode 0u8) endproc\n";
+    let mid = "use @app.bad\n\nfn g {} n: I32\n  visibility @public\n  do\n    return (bad.f)\nendfn\n";
     let approvals = |document: &serde_json::Value| {
         document["approvals"]
             .as_array()
@@ -444,9 +444,9 @@ fn an_entry_whose_closure_does_not_parse_has_no_claim() {
 /// `@current` and the claim stated.
 #[test]
 fn an_entry_whose_effects_do_not_parse_has_no_claim() {
-    let ops = "interface Log\n  visibility @public\n  proc append\n    takes {log: Self entry: Str}\n    returns done: Void\n  endproc\nendinterface\n";
-    let ops_unparsed = "interface Log\n  visibility @public\n  proc append\n    takes {log: Self entry: Str}\n    returns done: Void\n    do\n      return (void\n  endproc\nendinterface\n";
-    let main = "use @std.process.ExitCode enduse\n\nproc main returns code: ExitCode do return ExitCode(0u8) endproc\n";
+    let ops = "interface Log\n  visibility @public\n  do\n  proc append\n    {log: Self entry: Str} done: Void\nendinterface\n";
+    let ops_unparsed = "interface Log\n  visibility @public\n  do\n  proc append\n    {log: Self entry: Str} done: Void\n    do\n      return (void\n  endproc\nendinterface\n";
+    let main = "use @std.process.ExitCode\n\nproc main {} code: ExitCode do return (ExitCode 0u8) endproc\n";
     let json = |tree: &TempDir, arguments: &[&str]| {
         let mut line = vec!["--format", "json"];
         line.extend_from_slice(arguments);
@@ -476,7 +476,7 @@ fn an_entry_whose_effects_do_not_parse_has_no_claim() {
     };
     let effects = TempDir::project(
         "cli-claim-effects",
-        "{format: @project.v2 package: {name: \"hello\" version: \"0.1.0\"} targets: [{name: @app kind: @bin root: \"src/app\" entry: @app.main.main effects: [@app.ops.Log] grants: [:]}] dependencies: [:]}",
+        "{format = @project.v2 package = {name = \"hello\" version = \"0.1.0\"} targets = [{name = @app kind = @bin root = \"src/app\" entry = @app.main.main effects = [@app.ops.Log] grants = [=]}] dependencies = [=]}",
         &[("src/app/main.vib", main), ("src/app/ops.vib", ops)],
     );
     let (code, written) = json(&effects, &["approve", "@app", "--write"]);
@@ -497,7 +497,7 @@ fn an_entry_whose_effects_do_not_parse_has_no_claim() {
     }
     let library = TempDir::project(
         "cli-claim-library",
-        "{format: @project.v2 package: {name: \"hello\" version: \"0.1.0\"} targets: [{name: @app kind: @bin root: \"src/app\" entry: @app.main.main effects: [] grants: [:]} {name: @lib kind: @lib root: \"src/lib\"}] dependencies: [:]}",
+        "{format = @project.v2 package = {name = \"hello\" version = \"0.1.0\"} targets = [{name = @app kind = @bin root = \"src/app\" entry = @app.main.main effects = [] grants = [=]} {name = @lib kind = @lib root = \"src/lib\"}] dependencies = [=]}",
         &[("src/app/main.vib", main), ("src/lib/x.vib", LEAF)],
     );
     let (code, written) = json(&library, &["approve", "@app", "--write"]);

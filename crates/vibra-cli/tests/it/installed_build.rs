@@ -16,8 +16,8 @@ use crate::support::{
 };
 
 const MAIN: &str = "src/app/main.vib";
-const ENTRY: &str = "use @std.process.ExitCode enduse\n\n\
-    proc main returns code: ExitCode performs {} do return ExitCode(0u8) endproc\n";
+const ENTRY: &str = "use @std.process.ExitCode\n\n\
+    proc main {} code: ExitCode performs {} do return (ExitCode 0u8) endproc\n";
 
 fn install(tree: &TempDir, profile: &Profile) -> PathBuf {
     let bin = tree.join("tools");
@@ -65,7 +65,7 @@ fn invoke(cli: &Path, tree: &TempDir, args: &[&str], exit: i32) -> Value {
     let document = command(cli, tree.path(), &line, exit);
     assert_eq!(
         document["workspaceRevision"],
-        "sha256:544b3285530d92ca322719bbc7f57f9bd146c67e93f459c1b6337b21ebafb56b"
+        "sha256:231d0f2c760c67ae9ff8801139038bffd9777ecf8ad2b1ef932b3f92a1635ddc"
     );
     document
 }
@@ -150,7 +150,7 @@ fn relocate_the_inferred_binary() {
     let response = command(&cli, &root, &["build"], 0);
     assert_eq!(
         response["workspaceRevision"],
-        "sha256:f7cad10c9fad51cf7417c9fbafaaa15579a1271ca5fdb42a11794918af5b885c"
+        "sha256:24877a5e6714ac8650da1e44345d6680463cf12126854abd8cd3fd245e7d8615"
     );
     let slot = build_slot(&project, "@app", triple);
     let held = selected(
@@ -159,7 +159,7 @@ fn relocate_the_inferred_binary() {
         &response,
         "@app",
         triple,
-        "sha256:ada6bd453d591a121d83f2588d5348fb56ec71fb8eeccbd4f89c6d1fe3dae8e1",
+        "sha256:6d8dcb2327a98824018dfcca7970e7d3c36e615aab7bc8f7145bb871dcc5ed51",
     );
     let destination = TempDir::new("inferred-copy");
     let program = relocate(&destination, &held, "inferred");
@@ -198,7 +198,7 @@ fn development_run_never_changes_the_published_pair() {
             7,
         ),
         (
-            "use @std.process.ExitCode enduse\nproc main returns code: ExitCode performs {} do return ExitCode(false) endproc\n",
+            "use @std.process.ExitCode\nproc main {} code: ExitCode performs {} do return (ExitCode false) endproc\n",
             1,
         ),
     ] {
@@ -272,7 +272,7 @@ fn refuse_output_overlap_even_for_an_unselected_target_or_unused_dependency() {
     let cli = install(&installation, profile);
     let triple = profile.target.triple();
     let main = ENTRY;
-    let function = "fn value returns n: U8 visibility @public do return 0u8 endfn\n";
+    let function = "fn value {} n: U8 visibility @public do return 0u8 endfn\n";
     let app = |root: &str| {
         TempDir::project(
             "input-root",
@@ -284,8 +284,8 @@ fn refuse_output_overlap_even_for_an_unselected_target_or_unused_dependency() {
         overlapping(&app(root), &cli, triple);
     }
     let library = BINARY.replace(
-        "] dependencies:",
-        " {name: @helper kind: @lib root: \".vibra-build/auxiliary\"}] dependencies:",
+        "] dependencies =",
+        " {name = @helper kind = @lib root = \".vibra-build/auxiliary\"}] dependencies =",
     );
     let local = TempDir::project(
         "unselected",
@@ -297,10 +297,10 @@ fn refuse_output_overlap_even_for_an_unselected_target_or_unused_dependency() {
     );
     overlapping(&local, &cli, triple);
     let dependency = BINARY.replace(
-        "dependencies: [:]",
-        "dependencies: [\"helper\": {kind: @path path: \".vibra-build/helper\"}]",
+        "dependencies = [=]",
+        "dependencies = [\"helper\" = {kind = @path path = \".vibra-build/helper\"}]",
     );
-    let helper = r#"{format: @project.v2 package: {name: "helper" version: "0.1.0"} targets: [{name: @helper kind: @lib root: "src"}] dependencies: [:]}"#;
+    let helper = r#"{format = @project.v2 package = {name = "helper" version = "0.1.0"} targets = [{name = @helper kind = @lib root = "src"}] dependencies = [=]}"#;
     let external = TempDir::project(
         "unused-dependency",
         &dependency,
@@ -353,7 +353,7 @@ fn installed_build_selects_both_entries_and_retires_after_release() {
     assert_ne!(app.path(), other.path());
     let args = ["@app", "--target", triple];
     let identity =
-        "sha256:1129c074320559204e70ce450c8f5b2215f83dec84dfa1a4b6cdb303a7ace132";
+        "sha256:17d3cec22fc458c9259330643f053b4158d3f9b42d16d85ba50afbd4d9e48934";
     let build = || {
         let response = invoke(&cli, &tree, &args, 0);
         selected(&app, &root, &response, "@app", triple, identity)
@@ -383,7 +383,7 @@ fn installed_build_selects_both_entries_and_retires_after_release() {
         &second,
         "@other",
         triple,
-        "sha256:dc9ec755ca4a27b057925f8ba4f845f2c7eff74e20a8116835d9945d6c2f6044",
+        "sha256:485de961d8d234ae274fc9db0b3273c06cc7e5d5029aa07481fdc771c4f386bc",
     );
     assert_eq!(fs::read(&current).unwrap(), selection);
     assert_eq!(fs::read(first.executable()).unwrap(), original);
@@ -555,7 +555,7 @@ fn installed_build_keeps_current_and_stale_approval_facts() {
         if state == "@stale" {
             tree.write(
                 "tests/support.vib",
-                "fn value returns n: U8 visibility @public do return 0u8 endfn\n",
+                "fn value {} n: U8 visibility @public do return 0u8 endfn\n",
             );
         }
         let reference = invoke(&["check", "@app"]);
@@ -619,8 +619,8 @@ fn frame_excess(triple: &str) {
     // atom leaves room for a second diagnostic when the payload is cleared.
     let target = format!("@app{}", "x".repeat(1024));
     let project = BINARY.replace("@app", &target);
-    let list = format!("let _ be [{}] endlet return", "0u8 ".repeat(65_537));
-    let source = ENTRY.replace("return ExitCode", &format!("{list} ExitCode"));
+    let list = format!("let _ = [{}] return", "0u8 ".repeat(65_537));
+    let source = ENTRY.replace("return (ExitCode", &format!("{list} (ExitCode"));
     let tree = TempDir::project("frame-limit", &project, &[(MAIN, &source)]);
     let (code, checked) = envelope_in(tree.path(), &["--format", "json", "check"]);
     assert_eq!(code, 0, "{checked}");

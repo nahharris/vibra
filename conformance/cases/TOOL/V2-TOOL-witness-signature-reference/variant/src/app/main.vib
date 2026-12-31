@@ -1,9 +1,7 @@
-type User of {name: Str age: I32}
-endtype
+type User = {name: Str age: I32}
 
 fn f
-  takes {u: User}
-  returns n: I32
+  {u: User} n: I32
   do
     return 1i32
 endfn

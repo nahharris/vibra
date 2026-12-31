@@ -1,30 +1,26 @@
 fn main
-  returns r: I32
+  {} r: I32
   do
-    let unread be Read.read(Box(0u8)) endlet
+    let unread = (Read.read (Box 0u8))
     return 1i32
 endfn
 
-interface Read(T)
-  fn read
-    takes {x: Self}
-    returns r: T
-  endfn
+interface Read generic {T}
+  do fn read
+    {x: Self} r: T
 endinterface
 
-type Box of U8
-  impl Read(U8)
-    fn read
-      takes {x: Self}
-      returns r: U8
+type Box = U8
+  do impl (Read U8)
+    do fn read
+      {x: Self} r: U8
       do
         return 8u8
     endfn
   endimpl
-  impl Read(U16)
-    fn read
-      takes {x: Self}
-      returns r: U16
+  impl (Read U16)
+    do fn read
+      {x: Self} r: U16
       do
         return 16u16
     endfn

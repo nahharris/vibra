@@ -1038,25 +1038,25 @@ mod tests {
         }
     }
 
-    const PROJECT: &str = "{format: @project.v2 package: {name: \"hello\" version: \"0.1.0\"} \
-        targets: [{name: @hello kind: @bin root: \"src/hello\" entry: @hello.main.main \
-        effects: [@std.io.StderrText @std.io.StdoutText] grants: [\
-        @err: {provider: @host.io.stderr resource: {kind: @processStream} after: []} \
-        @out: {provider: @host.io.stdout resource: {kind: @processStream} after: []}]}] \
-        dependencies: [:]}";
+    const PROJECT: &str = "{format = @project.v2 package = {name = \"hello\" version = \"0.1.0\"} \
+        targets = [{name = @hello kind = @bin root = \"src/hello\" entry = @hello.main.main \
+        effects = [@std.io.StderrText @std.io.StdoutText] grants = [\
+        @err = {provider = @host.io.stderr resource = {kind = @processStream} after = []} \
+        @out = {provider = @host.io.stdout resource = {kind = @processStream} after = []}]}] \
+        dependencies = [=]}";
 
     /// Writes once to each stream, then `tail`.
     fn source(tail: &str) -> String {
         format!(
-            "use @std.io.StderrText enduse\n\nuse @std.io.StdoutText enduse\n\n\
-             use @std.process.ExitCode enduse\n\n\
-             fn loop\n  takes {{n: I32}}\n  returns r: I32\n  do\n    \
-             return I32.add(1i32 loop(n))\nendfn\n\n\
-             proc main\n  takes {{err: StderrText out: StdoutText}}\n  \
-             returns code: ExitCode\n  performs {{StderrText StdoutText}}\n  do\n    \
-             let _ be await StdoutText.write(out \"hello\\n\") endlet\n    \
-             let _ be await StderrText.write(err \"x\") endlet\n{tail}    \
-             return ExitCode(0u8)\nendproc\n"
+            "use @std.io.StderrText\n\nuse @std.io.StdoutText\n\n\
+             use @std.process.ExitCode\n\n\
+             fn loop\n  {{n: I32}}\n  r: I32\n  do\n    \
+             return (I32.add 1i32 (loop n))\nendfn\n\n\
+             proc main\n  {{err: StderrText out: StdoutText}}\n  \
+             code: ExitCode\n  performs {{StderrText StdoutText}}\n  do\n    \
+             let _ = await (StdoutText.write out \"hello\\n\")\n    \
+             let _ = await (StderrText.write err \"x\")\n{tail}    \
+             return (ExitCode 0u8)\nendproc\n"
         )
     }
 
@@ -1223,7 +1223,7 @@ mod tests {
         assert_eq!(trap.trap.code(), DiagnosticCode::RuntimeInvalidHostValue);
         // The span record of the trapping `await`, by hand from the source.
         let text = source("");
-        let needle = "await StderrText.write(err \"x\")";
+        let needle = "await (StderrText.write err \"x\")";
         let start = text.find(needle).expect("the await");
         let origin = trap.origin.as_ref().expect("a source origin");
         assert_eq!(origin.source_id(), MAIN);
@@ -1234,7 +1234,7 @@ mod tests {
         assert!(
             outcome
                 .document()
-                .contains("trap: {trapCode: @runtime.invalidHostValue origin: {sourceId: \"src/hello/main.vib\""),
+                .contains("trap = {trapCode = @runtime.invalidHostValue origin = {sourceId = \"src/hello/main.vib\""),
             "{}",
             outcome.document()
         );
@@ -1250,7 +1250,7 @@ mod tests {
     #[test]
     fn atk_release_on_exhaustion() {
         let (outcome, driver) = run(
-            "    let _ be loop(0i32) endlet\n",
+            "    let _ = (loop 0i32)\n",
             None,
             MemoryBudget::new(1 << 20),
         );
@@ -1309,12 +1309,12 @@ mod tests {
         };
         assert_eq!(exit_code.path(), "std.process.ExitCode");
         let exit_type = format!(
-            "{{kind: @declared path: @std.process.ExitCode seed: \"{}\" arguments: []}}",
+            "{{kind = @declared path = @std.process.ExitCode seed = \"{}\" arguments = []}}",
             exit_code.seed()
         );
         let returned = |code: u8| {
             format!(
-                "{{format: @value.v2 typeInfo: {exit_type} value: {{kind: @wrapper typeInfo: {exit_type} value: {code}u8}}}}"
+                "{{format = @value.v2 typeInfo = {exit_type} value = {{kind = @wrapper typeInfo = {exit_type} value = {code}u8}}}}"
             )
         };
         let assert_row = |outcome: RunOutcome,
@@ -1335,16 +1335,16 @@ mod tests {
             assert_eq!(
                 outcome.document(),
                 format!(
-                    "{{format: {} result: @command.{result}{code} stdout: {{kind: @bytes values: []}} stderr: {{kind: @bytes values: []}} startup: []{trap} auditTrace: {}}}",
+                    "{{format = {} result = @command.{result}{code} stdout = {{kind = @bytes values = []}} stderr = {{kind = @bytes values = []}} startup = []{trap} auditTrace = {}}}",
                     "@targetRun.v2",
                     trace::encode(&empty())
                 )
             );
         };
         let start = ByteSpan::empty_at(0);
-        let invalid = " trap: {trapCode: @runtime.invalidCheckedProgram}";
-        let host = " trap: {trapCode: @runtime.invalidHostValue}";
-        let located = " trap: {trapCode: @runtime.invalidHostValue origin: {sourceId: \"src/hello/main.vib\" start: 2u64 end: 5u64}}";
+        let invalid = " trap = {trapCode = @runtime.invalidCheckedProgram}";
+        let host = " trap = {trapCode = @runtime.invalidHostValue}";
+        let located = " trap = {trapCode = @runtime.invalidHostValue origin = {sourceId = \"src/hello/main.vib\" start = 2u64 end = 5u64}}";
         let origin = Some(SourceOrigin::new(MAIN, ByteSpan::new(2, 5)));
         let value = |value| {
             Ok(Execution {
@@ -1357,7 +1357,7 @@ mod tests {
             assert_row(
                 execute(value(Value::Wrapper(Box::new(Value::U8(byte))))),
                 result,
-                &format!(" applicationCode: {byte}u8"),
+                &format!(" applicationCode = {byte}u8"),
                 "",
                 vec![],
                 &[],
@@ -1562,8 +1562,7 @@ mod tests {
                 (output.stdout.to_vec(), output.stderr.to_vec())
             },
         );
-        let recipe =
-            "{provider: @host.io.stdout resource: {kind: @processStream} after: []}";
+        let recipe = "{provider = @host.io.stdout resource = {kind = @processStream} after = []}";
         let at = PROJECT.find(recipe).expect("the recipe of `@out`");
         assert_eq!(
             stopped.diagnostics,
@@ -1619,7 +1618,7 @@ mod tests {
         assert_eq!(
             stopped.document(),
             format!(
-                "{{format: {} result: @command.operationalFailure stdout: {{kind: @bytes values: []}} stderr: {{kind: @bytes values: []}} startup: [{{binding: @err status: @released}} {{binding: @out status: @refused failure: @grant.requiredUnavailable}}] auditTrace: {}}}",
+                "{{format = {} result = @command.operationalFailure stdout = {{kind = @bytes values = []}} stderr = {{kind = @bytes values = []}} startup = [{{binding = @err status = @released}} {{binding = @out status = @refused failure = @grant.requiredUnavailable}}] auditTrace = {}}}",
                 "@targetRun.v2",
                 trace::encode(&stopped.trace)
             )

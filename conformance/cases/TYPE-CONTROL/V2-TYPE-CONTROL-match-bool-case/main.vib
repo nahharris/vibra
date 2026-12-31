@@ -1,13 +1,13 @@
-fn main returns r: U8 do
-  match flag()
-    case Bool.true()
-      return again(1u8)
-    case Bool.false()
-      return 2u8
+fn main {} r: U8 do
+  match (flag)
+    case (Bool.true) do
+      return (again 1u8) endcase
+    case (Bool.false) do
+      return 2u8 endcase
   endmatch
 endfn
-fn flag returns r: Bool do return Bool.false() endfn
-fn again takes {n: U8} returns r: U8 do
-  let x be again(n) endlet
+fn flag {} r: Bool do return (Bool.false) endfn
+fn again {n: U8} r: U8 do
+  let x = (again n)
   return x
 endfn

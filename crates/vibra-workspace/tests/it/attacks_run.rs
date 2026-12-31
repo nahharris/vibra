@@ -287,8 +287,8 @@ mod on_disk {
     /// The world of the copy rows: `/in` and `/out`, and `extra` files.
     fn copy_world(files: &str, args: &str) -> String {
         format!(
-            "{{format: @hostWorld.v2 directories: [\"/in\" \"/out\"] files: [{files}] \
-             args: [{args}]}}"
+            "{{format = @hostWorld.v2 directories = [\"/in\" \"/out\"] files = [{files}] \
+             args = [{args}]}}"
         )
     }
 
@@ -298,7 +298,7 @@ mod on_disk {
         if !driver_here(row) {
             return;
         }
-        let attack = Attack::new(&copy_world(":", "\"/in\" \"l.txt\""));
+        let attack = Attack::new(&copy_world("=", "\"/in\" \"l.txt\""));
         let secret = attack.outside.join("secret.txt");
         fs::write(&secret, SECRET).expect("the outside file");
         if let Err(reason) =
@@ -336,7 +336,7 @@ mod on_disk {
         if !driver_here(row) {
             return;
         }
-        let attack = Attack::new(&copy_world(":", "\"/in\" \"sub\" \"a.txt\""));
+        let attack = Attack::new(&copy_world("=", "\"/in\" \"sub\" \"a.txt\""));
         let target = attack.outside.join("sub");
         fs::create_dir(&target).expect("the outside directory");
         fs::write(target.join("a.txt"), SECRET).expect("the outside file");
@@ -360,7 +360,7 @@ mod on_disk {
             return;
         }
         let mut attack = Attack::new(&copy_world(
-            &format!("\"/in/longsecretname.dat\": \"{SECRET}\""),
+            &format!("\"/in/longsecretname.dat\" = \"{SECRET}\""),
             "\"/in\"",
         ));
         let short = match short_name(&attack.root.join("in").join("longsecretname.dat"))
@@ -374,7 +374,7 @@ mod on_disk {
         attack.materialized.arguments.push(short.clone().into());
         let document = copy_project(
             "",
-            &format!("{{kind: @exact names: [\"{short}\"]}}"),
+            &format!("{{kind = @exact names = [\"{short}\"]}}"),
             "",
             "out",
             "@create @replace",
@@ -401,7 +401,7 @@ mod on_disk {
         if !driver_here(row) {
             return;
         }
-        let attack = Attack::new(&copy_world(":", "\"/in\" \"a.txt\""));
+        let attack = Attack::new(&copy_world("=", "\"/in\" \"a.txt\""));
         let secret = attack.outside.join("data.txt");
         fs::write(&secret, "linked data").expect("the outside file");
         fs::hard_link(&secret, attack.root.join("in").join("a.txt"))
@@ -421,7 +421,7 @@ mod on_disk {
             return;
         }
         let attack = Attack::new(&copy_world(
-            "\"/in/a.txt\": \"new text\"",
+            "\"/in/a.txt\" = \"new text\"",
             "\"/in\" \"a.txt\"",
         ));
         let target = attack.outside.join("target.txt");
@@ -450,7 +450,7 @@ mod on_disk {
             return;
         }
         let attack = Attack::new(&copy_world(
-            "\"/in/a.txt\": \"new text\" \"/out/a.txt\": \"old text\"",
+            "\"/in/a.txt\" = \"new text\" \"/out/a.txt\" = \"old text\"",
             "\"/in\" \"a.txt\"",
         ));
         let document = copy_project("", TXT, "", "out", "@create");
@@ -471,7 +471,7 @@ mod on_disk {
             return;
         }
         let attack =
-            Attack::new("{format: @hostWorld.v2 directories: [\"/dest/out\"]}");
+            Attack::new("{format = @hostWorld.v2 directories = [\"/dest/out\"]}");
         if let Err(reason) = case_insensitive(&attack.root.join("dest")) {
             say!("NOT RUN {row}: {reason}");
             return;
@@ -480,26 +480,27 @@ mod on_disk {
             "@std.fs.DirWriteText",
             &file_rule(
                 "@dest",
-                "{kind: @fixedPath path: \"dest\"}",
+                "{kind = @fixedPath path = \"dest\"}",
                 "\"OUT\"",
                 "@create",
                 ANY_NAME,
-                "after: []",
+                "after = []",
             ),
         );
         let main = format!(
             "{}{}
 proc main
-  takes {{dest: DirWriteText}}
-  returns code: ExitCode
+  {{dest: DirWriteText}} code: ExitCode
   performs {{DirWriteText}}
   do
-    let Result.ok(value: path) be RelativePath([\"OUT\" \"n.txt\"]) endlet
-    match await DirWriteText.write(dest path \"x\")
-      case Result.err(error: error)
-        return ExitCode(U8.add(10u8 readCode(error)))
-      case _
-        return ExitCode(0u8)
+    let (Result.ok value = path) = (RelativePath [\"OUT\" \"n.txt\"])
+    match await (DirWriteText.write dest path \"x\")
+      case (Result.err error = error) do
+        return (ExitCode (U8.add 10u8 (readCode error)))
+      endcase
+      case _ do
+        return (ExitCode 0u8)
+      endcase
     endmatch
 endproc
 ",
@@ -530,65 +531,71 @@ endproc
     /// it. Codes: 0 read; 3 no `go`; 4 `ready` not written; a read error its
     /// `readCode`.
     fn read_after_handshake() -> (String, String) {
-        let ctl = "{kind: @fixedPath path: \"ctl\"}";
+        let ctl = "{kind = @fixedPath path = \"ctl\"}";
         let document = project(
             "@std.fs.DirReadText @std.fs.DirWriteText @std.io.StdoutText",
             &format!(
-                "{} {} @out: {STDOUT} {}",
-                file_rule("@ctlRead", ctl, "", "@read", ANY_NAME, "after: []"),
-                file_rule("@ctlWrite", ctl, "", "@create", ANY_NAME, "after: []"),
+                "{} {} @out = {STDOUT} {}",
+                file_rule("@ctlRead", ctl, "", "@read", ANY_NAME, "after = []"),
+                file_rule("@ctlWrite", ctl, "", "@create", ANY_NAME, "after = []"),
                 file_rule(
                     "@source",
-                    "{kind: @fixedPath path: \"in\"}",
+                    "{kind = @fixedPath path = \"in\"}",
                     "",
                     "@read",
                     ANY_NAME,
-                    "after: []"
+                    "after = []"
                 )
             ),
         );
         let main = format!(
             "{}{}
 proc wait
-  takes {{ctlRead: DirReadText go: RelativePath left: U32}}
-  returns seen: Bool
+  {{ctlRead: DirReadText go: RelativePath left: U32}} seen: Bool
   performs {{DirReadText}}
   do
-    match await DirReadText.read(ctlRead go)
-      case Result.ok(value: _)
+    match await (DirReadText.read ctlRead go)
+      case (Result.ok value = _) do
         return true
-      case _
+      endcase
+      case _ do
         match left
-          case 0u32
+          case 0u32 do
             return false
-          case _
-            return await wait(ctlRead go U32.sub(left 1u32))
+          endcase
+          case _ do
+            return await (wait ctlRead go (U32.sub left 1u32))
+          endcase
         endmatch
+      endcase
     endmatch
 endproc
 
 proc main
-  takes {{ctlRead: DirReadText ctlWrite: DirWriteText out: StdoutText source: DirReadText}}
-  returns code: ExitCode
+  {{ctlRead: DirReadText ctlWrite: DirWriteText out: StdoutText source: DirReadText}} code: ExitCode
   performs {{DirReadText DirWriteText StdoutText}}
   do
-    let Result.ok(value: ready) be RelativePath([\"ready\"]) endlet
-    let Result.ok(value: go) be RelativePath([\"go\"]) endlet
-    let Result.ok(value: path) be RelativePath([\"a.txt\"]) endlet
-    let Result.ok(value: _) be await DirWriteText.write(ctlWrite ready \"1\") else
-      return ExitCode(4u8)
+    let (Result.ok value = ready) = (RelativePath [\"ready\"])
+    let (Result.ok value = go) = (RelativePath [\"go\"])
+    let (Result.ok value = path) = (RelativePath [\"a.txt\"])
+    let (Result.ok value = _) = await (DirWriteText.write ctlWrite ready \"1\") otherwise
+      return (ExitCode 4u8)
     endlet
-    match await wait(ctlRead go 20000u32)
-      case false
-        return ExitCode(3u8)
-      case _
-        match await DirReadText.read(source path)
-          case Result.ok(value: text)
-            let _ be await StdoutText.write(out text) endlet
-            return ExitCode(0u8)
-          case Result.err(error: error)
-            return ExitCode(readCode(error))
+    match await (wait ctlRead go 20000u32)
+      case false do
+        return (ExitCode 3u8)
+      endcase
+      case _ do
+        match await (DirReadText.read source path)
+          case (Result.ok value = text) do
+            let _ = await (StdoutText.write out text)
+            return (ExitCode 0u8)
+          endcase
+          case (Result.err error = error) do
+            return (ExitCode (readCode error))
+          endcase
         endmatch
+      endcase
     endmatch
 endproc
 ",
@@ -611,7 +618,7 @@ endproc
             return;
         }
         let attack = Attack::new(
-            "{format: @hostWorld.v2 directories: [\"/ctl\"] files: [\"/in/a.txt\": \"original\"]}",
+            "{format = @hostWorld.v2 directories = [\"/ctl\"] files = [\"/in/a.txt\" = \"original\"]}",
         );
         let root = attack.root.clone();
         let replaced = std::sync::Mutex::new(None);
@@ -654,7 +661,7 @@ endproc
         }
         let attack = Attack::new(&copy_world(
             &format!(
-                "\"/in/reports/a.txt\": \"report\" \"/in/reportsOld/a.txt\": \"{SECRET}\""
+                "\"/in/reports/a.txt\" = \"report\" \"/in/reportsOld/a.txt\" = \"{SECRET}\""
             ),
             "\"/in\" \"reportsOld\" \"a.txt\"",
         ));
@@ -678,56 +685,63 @@ endproc
         let document = project(
             "@std.fs.DirReadText @std.io.StdoutText",
             &format!(
-                "@out: {STDOUT} {}",
+                "@out = {STDOUT} {}",
                 file_rule(
                     "@source",
-                    "{kind: @fixedPath path: \"in\"}",
+                    "{kind = @fixedPath path = \"in\"}",
                     "",
                     "@read",
                     ANY_NAME,
-                    "after: []"
+                    "after = []"
                 )
             ),
         );
         let main = format!(
             "{}proc reads
-  takes {{source: DirReadText path: RelativePath left: U32 seen: Str}}
-  returns all: Str
+  {{source: DirReadText path: RelativePath left: U32 seen: Str}} all: Str
   performs {{DirReadText}}
   do
     match left
-      case 0u32
+      case 0u32 do
         return seen
-      case _
-        let mark be match await DirReadText.read(source path)
-          case Result.ok(value: \"inside\")
+      endcase
+      case _ do
+        let mark = match await (DirReadText.read source path)
+          case (Result.ok value = \"inside\") do
             \"i\"
-          case Result.ok(value: _)
+          endcase
+          case (Result.ok value = _) do
             \"x\"
-          case Result.err(error: FsError.denied())
+          endcase
+          case (Result.err error = (FsError.denied)) do
             \"d\"
-          case Result.err(error: FsError.notFound())
+          endcase
+          case (Result.err error = (FsError.notFound)) do
             \"n\"
-          case Result.err(error: FsError.notADirectory())
+          endcase
+          case (Result.err error = (FsError.notADirectory)) do
             \"t\"
-          case Result.err(error: FsError.invalidPath())
+          endcase
+          case (Result.err error = (FsError.invalidPath)) do
             \"p\"
-          case _
+          endcase
+          case _ do
             \"e\"
-        endmatch endlet
-        return await reads(source path U32.sub(left 1u32) Str.concat(seen mark))
+          endcase
+        endmatch
+        return await (reads source path (U32.sub left 1u32) (Str.concat seen mark))
+      endcase
     endmatch
 endproc
 
 proc main
-  takes {{out: StdoutText source: DirReadText}}
-  returns code: ExitCode
+  {{out: StdoutText source: DirReadText}} code: ExitCode
   performs {{DirReadText StdoutText}}
   do
-    let Result.ok(value: path) be RelativePath([\"sub\" \"a.txt\"]) endlet
-    let marks be await reads(source path 1000u32 \"\") endlet
-    let _ be await StdoutText.write(out marks) endlet
-    return ExitCode(0u8)
+    let (Result.ok value = path) = (RelativePath [\"sub\" \"a.txt\"])
+    let marks = await (reads source path 1000u32 \"\")
+    let _ = await (StdoutText.write out marks)
+    return (ExitCode 0u8)
 endproc
 ",
             uses(&[
@@ -759,7 +773,7 @@ endproc
             return;
         }
         let attack = Attack::new(
-            "{format: @hostWorld.v2 files: [\"/in/sub/a.txt\": \"inside\"]}",
+            "{format = @hostWorld.v2 files = [\"/in/sub/a.txt\" = \"inside\"]}",
         );
         let target = attack.outside.join("sub");
         fs::create_dir(&target).expect("the outside directory");
@@ -818,7 +832,7 @@ endproc
         }
         for names in ["\"..\" \"x\"", "\"C:\\\\x\"", "\"\\\\\\\\?\\\\C:\\\\x\""] {
             let attack = Attack::new(&copy_world(
-                &format!("\"/in/x\": \"{SECRET}\""),
+                &format!("\"/in/x\" = \"{SECRET}\""),
                 &format!("\"/in\" {names}"),
             ));
             let ran = attack.run(&copy_default(), &copy_program());
@@ -911,27 +925,28 @@ endproc
             &file_rule(
                 "@source",
                 &format!(
-                    "{{kind: @fixedPath path: {}}}",
+                    "{{kind = @fixedPath path = {}}}",
                     vibra_syntax::canonical_string(&unc)
                 ),
                 "",
                 "@read",
                 ANY_NAME,
-                "after: []",
+                "after = []",
             ),
         );
         let main = format!(
             "{}proc main
-  takes {{source: DirReadText}}
-  returns code: ExitCode
+  {{source: DirReadText}} code: ExitCode
   performs {{DirReadText}}
   do
-    let Result.ok(value: path) be RelativePath([\"a.txt\"]) endlet
-    match await DirReadText.read(source path)
-      case Result.ok(value: _)
-        return ExitCode(0u8)
-      case _
-        return ExitCode(1u8)
+    let (Result.ok value = path) = (RelativePath [\"a.txt\"])
+    match await (DirReadText.read source path)
+      case (Result.ok value = _) do
+        return (ExitCode 0u8)
+      endcase
+      case _ do
+        return (ExitCode 1u8)
+      endcase
     endmatch
 endproc
 ",

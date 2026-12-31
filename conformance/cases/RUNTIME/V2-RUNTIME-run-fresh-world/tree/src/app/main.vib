@@ -1,25 +1,24 @@
-use @std.fs.DirReadText enduse
+use @std.fs.DirReadText
 
-use @std.fs.DirWriteText enduse
+use @std.fs.DirWriteText
 
-use @std.fs.FsError enduse
+use @std.fs.FsError
 
-use @std.fs.RelativePath enduse
+use @std.fs.RelativePath
 
-use @std.process.ExitCode enduse
+use @std.process.ExitCode
 
 proc main
-  takes {reader: DirReadText writer: DirWriteText}
-  returns code: ExitCode
+  {reader: DirReadText writer: DirWriteText} code: ExitCode
   performs {DirReadText DirWriteText}
   do
-    let Result.ok(value: path) be RelativePath(["f.txt"]) endlet
-    let before be await DirReadText.read(reader path) endlet
-    let _ be await DirWriteText.write(writer path "x") endlet
+    let (Result.ok value = path) = (RelativePath ["f.txt"])
+    let before = await (DirReadText.read reader path)
+    let _ = await (DirWriteText.write writer path "x")
     match before
-      case Result.err(error: FsError.notFound())
-        return ExitCode(0u8)
-      case _
-        return ExitCode(1u8)
+      case (Result.err error = (FsError.notFound)) do
+        return (ExitCode 0u8) endcase
+      case _ do
+        return (ExitCode 1u8) endcase
     endmatch
 endproc

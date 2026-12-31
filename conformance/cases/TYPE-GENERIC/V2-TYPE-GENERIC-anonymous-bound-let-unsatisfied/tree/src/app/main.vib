@@ -1,6 +1,6 @@
-type Box of I32 endtype
-fn main returns r: I32 do
-  let larger be fn(T) takes {a: T b: T} returns m: T given {T: Ordered} do if Ordered.greater(a b) then return a else return b endif endfn endlet
-  let Box(x) be larger(Box(1i32) Box(2i32)) endlet
+type Box = I32
+fn main {} r: I32 do
+  let larger = lambda {a: T b: T} m: T generic {T} where T: Ordered do if (Ordered.greater a b) do return a else return b endif endlambda
+  let (Box x) = (larger (Box 1i32) (Box 2i32))
   return x
 endfn

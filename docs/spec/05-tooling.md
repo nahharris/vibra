@@ -8,6 +8,19 @@ supports, as
 [Conformance profiles](07-diagnostics-and-conformance.md#conformance-profiles)
 requires.
 
+## M4 source and data identities
+
+Canonical token text MUST preserve a space before a new application after
+a word or closed form. Keep dots tight in applied interface selectors.
+Print one space on either side of `=` except in `[=]`. Preserve a colon
+on the preceding name followed by one space in a type or bound. For
+revision-bound edits use the span of the actual operand, including the
+callee as slot zero. Inserting the first dictionary entry replaces the
+empty marker. Reject stale revisions before mutation. Recompute hashes
+from the new canonical bytes, including nested atom parts. Never reuse
+approvals, traces or cached results for a changed identity. JSON field
+names and registered protocol tags retain their spelling.
+
 ## One workspace engine
 
 The CLI, the MCP server, editor integrations, and the compiler MUST use one
@@ -252,20 +265,20 @@ operation that returns a typed error is charged the call alone.
 encloses the tokens written inside it:
 
 - a bracket form `(…)`, `[…]`, or `{…}`, and a construct of an expression
-  or a statement (`do … enddo`, `if … endif`, `match … endmatch`, a
-  `let … endlet` statement, an anonymous `fn … endfn` or `proc … endproc`),
+  or a statement (`block … endblock`, `if … endif`, `match … endmatch`, a
+  `let … endlet` statement, a `lambda … endlambda` or `procLambda … endprocLambda`),
   the tokens between its opener and its closer;
 - `return`, `try`, and `await`, the tokens of the expression after them;
-- each application `(…)` and field read `.name` of a `postfix`, the tokens
-  of the form it applies to, so in `f(a)(b)` the second application
-  encloses `f(a)`.
+- each field read `.name` of a `postfix`, the tokens of the form it
+  selects from. In `((f a) b)` the outer call encloses `(f a)` by the
+  bracket rule alone.
 
 A declaration encloses nothing, and neither does its `do` section, which
 its own closer ends. A token is nested one level in each form that encloses
-it: in `let x: I32 be do [y] enddo endlet`, `y` is nested two levels. Each
+it: in `let x = block [y] endblock`, `y` is nested two levels. Each
 link of a chain is a form, so in `return try await y`, `y.a.b`, and
-`y()()`, `y` is nested three, two, and two levels, and in `if c then 1i32
-else if d then 2i32 else 3i32 endif endif` the second `if` is nested one
+`((y))`, `y` is nested three, two, and two levels, and in `if c do 1i32
+else if d do 2i32 else 3i32 endif endif` the second `if` is nested one
 level and `d` two. The limit is the tool's, not the language's: the source
 grammar nests without bound, and the reader and `fmt` read any depth. The
 length of a sequence, the statements of a body, the elements of a list, or
@@ -661,7 +674,7 @@ order.
 | `reservedWords` | list of `Str` | every reserved word of the source grammar |
 | `constructs` | list of `{opener: Str closer: Str}` | each opener keyword with its typed closer |
 | `sections` | list of `Str` | the section keywords in canonical order |
-| `admissibleSections` | list of `{kind: Str sections: list of Str}` | each declaration kind with the sections it admits, in canonical order; the anonymous `fn` and `proc` are `anonFn` and `anonProc` |
+| `admissibleSections` | list of `{kind: Str sections: list of Str}` | each declaration kind with the sections it admits, in canonical order; `lambda` and `procLambda` use the protocol tags `anonFn` and `anonProc` |
 | `tagSets` | list of `{section: Str tags: list of atoms}` | each section whose operand is a tag, with its closed tag set |
 | `typeHeads` | list of `Str` | the reserved type heads |
 | `expressionWords` | list of `Str` | the reserved words that are ordinary tokens of an expression |
@@ -714,9 +727,9 @@ recorded in startup evidence, not in the snapshot.
 
 Test vector (raw bytes, no trailing newline): `project/project.vibon` holds
 `project`; `source/src/main.vib` holds
-`fn f returns answer: Str do return "ok" endfn`; `toolchain/@toolchain`
+`fn f {} answer: Str do return "ok" endfn`; `toolchain/@toolchain`
 holds `toolchain`. The revision is
-`sha256:5fdc01744c45544c5765d4ec386b7a45bb990bc4b4c0ca415493546c7f36c8ec`.
+`sha256:36e700404d77769a9940f0df3587732b4443018678575618dd041da1afcfb7ff`.
 The vector tests the framing only; its contents are not a valid project.
 Host tests MUST cover it and an edit of equal length.
 
@@ -735,14 +748,14 @@ The `toolchain` record is a `@toolchain.v2` document:
 
 ```vibon
 {
-  format: @toolchain.v2
-  version: "0.0.3"
-  grammar: "sourceV2"
-  checker: "staticV2"
-  stdlib: "sha256:b0a01b9ed7965e19c20623df7700a40bbbfc397bcd89afbb80d432f9e27df3f7"
-  drivers: "systemV2"
-  policy: "scopePolicyV1"
-  registry: {major: 2u32 minor: 0u32}
+  format = @toolchain.v2
+  version = "0.0.3"
+  grammar = "sourceV2"
+  checker = "staticV2"
+  stdlib = "sha256:2d889f161507c96df825a62b37385cb1e4791aa628778a77454880941a8588aa"
+  drivers = "systemV2"
+  policy = "scopePolicyV1"
+  registry = {major = 2u32 minor = 0u32}
 }
 ```
 
@@ -792,7 +805,7 @@ A `@claim.v2` record has these fields, in this order:
 | `access` | atom | `@public` or `@private` |
 | `representationAccess` | optional atom | `@public` or `@private`, for a type: the access of its representation |
 | `signature` | optional [signature record](06-runtime.md#open-signatures) | for a callable, a type, an interface, or a module value: its binders with their bounds, its receiver slot, and its type when it has one |
-| `order` | optional list of `Str` | for a type, the names of the fields of the record written after `of`, or of its cases, in declaration order, empty for any other body; for a case, the names of its fields in declaration order, empty for a case without fields; absent for every other declaration |
+| `order` | optional list of `Str` | for a type, the names of the fields of the record written after `=`, or of its cases, in declaration order, empty for any other body; for a case, the names of its fields in declaration order, empty for a nullary or positional case; absent for every other declaration |
 | `defaults` | dict from `Str` label to `Str` | the canonical source text of the constant default of each labelled parameter; written even when empty |
 | `guards` | list of `{kind: Atom predicate: Str consequence: Str}` in written order | `consequence` optional; `kind` one of `@requires`, `@ensures`, `@where`; each text the canonical source of the expression |
 | `implementations` | list of [implementation records](06-runtime.md#open-signatures) | every implementation written in the declaration, sorted by the canonical bytes of `contract`, then of `receiver` |
@@ -805,16 +818,16 @@ rendering, and comparison order, so `order` states it while the signature record
 states the fields in canonical name order. An owner's claim holds each member's
 claim identity, so it changes whenever a member's claim does, a member's default
 included; no member's claim reads its owner's. A bound is written on its binder,
-so the order of `given` entries is in no claim and the order of the header's
+so the order of `where` entries is in no claim and the order of the header's
 type parameters is. A result's name is in no claim: no caller can name it, so a
 claim is the same under its renaming, as under the renaming of a positional
 parameter; a guard that names it is canonical text in `guards`, so a rename
 changes a claim exactly when a guard says so. A test performs its row and the
 runner calls it, so its claim describes it as a procedure: `signature` is
-`{binders: [] typeInfo: {kind: @proc parameters: P labels: [:] result: @void
-effects: R}}`, where `P` is `[]`, or the type `@std.test.TestWorld` when `takes`
+`{binders: [] typeInfo: {kind: @proc parameters: P labels: [=] result: @void
+effects: R}}`, where `P` is `[]`, or the type `@std.test.TestWorld` when the parameter vector
 is written, and `R` is the written row, the empty row when `performs` is
-omitted; `defaults` is `[:]` and `guards` is empty.
+omitted; `defaults` is `[=]` and `guards` is empty.
 
 A **target fact** is `{target: Atom effects: E bindings: B}`: the target's
 name; its admission ceiling `E`, a list of entity reference records sorted
@@ -833,7 +846,7 @@ member has the group's witness identity.
 | Field | Type | Meaning |
 | --- | --- | --- |
 | `format` | `@witness.v2` | required |
-| `members` | list of `{path: Atom declaration: Str body: Str uses: List({token: U64 declaration: Str}) choices: List({site: U64 kind: Atom declaration: Str instantiation: Str})}` sorted by the UTF-8 bytes of the spelling of `path` | every member, by name: its canonical path, its identity, the canonical source text of the whole declaration, one `uses` entry per name token of that text that resolution binds, in token order, with the token's ordinal in the text and the identity it binds to, and one `choices` entry per site where the checker chose what the source does not spell, with the site's ordinal, the edge kind (`@implementationMember`, `@defaultMember`, `@conformance`, `@generatedMember`), the chosen identity, and the canonical text of the receiver and type arguments of the choice |
+| `members` | list of `{path: Atom declaration: Str body: Str uses: (List {token: U64 declaration: Str}) choices: (List {site: U64 kind: Atom declaration: Str instantiation: Str})}` sorted by the UTF-8 bytes of the spelling of `path` | every member, by name: its canonical path, its identity, the canonical source text of the whole declaration, one `uses` entry per name token of that text that resolution binds, in token order, with the token's ordinal in the text and the identity it binds to, and one `choices` entry per site where the checker chose what the source does not spell, with the site's ordinal, the edge kind (`@implementationMember`, `@defaultMember`, `@conformance`, `@generatedMember`), the chosen identity, and the canonical text of the receiver and type arguments of the choice |
 | `dependencies` | list of `{declaration: Str witness: Str}` sorted by `declaration` | one per declaration outside the group that a use or a choice of a member names, with the witness identity of that declaration's own group |
 
 An `impl` block is no declaration (the
@@ -857,55 +870,55 @@ Test vectors. Both hash the record's canonical bytes: one line, with no
 trailing newline. The records are shown laid out for reading. The vectors
 test the framing and the serialization only; their identities are
 placeholders and their lists are not those of a real program. The claim
-record below has 436 canonical bytes and hashes to
-`sha256:ee7305039b18bffa7745b5a96ed3790419bb8d26782a75558a3c5a354004302a`:
+record below has 457 canonical bytes and hashes to
+`sha256:cb751abac030a18afb8628a850b862ce120c4b3b75ff79fa05334a9e5430505d`:
 
 ```vibon
 {
-  format: @claim.v2
-  declaration: "sha256:213e3a01ef10d7c10032616f8ab0da9a97fb729b9f98d723f4beb3158a25e2ad"
-  kind: @proc
-  access: @public
-  signature: {
-    binders: []
-    typeInfo: {
-      kind: @proc
-      parameters: []
-      labels: [:]
-      result: {
-        kind: @declared
-        path: @std.process.ExitCode
-        seed: "sha256:213e3a01ef10d7c10032616f8ab0da9a97fb729b9f98d723f4beb3158a25e2ad"
-        arguments: []
+  format = @claim.v2
+  declaration = "sha256:213e3a01ef10d7c10032616f8ab0da9a97fb729b9f98d723f4beb3158a25e2ad"
+  kind = @proc
+  access = @public
+  signature = {
+    binders = []
+    typeInfo = {
+      kind = @proc
+      parameters = []
+      labels = [=]
+      result = {
+        kind = @declared
+        path = @std.process.ExitCode
+        seed = "sha256:213e3a01ef10d7c10032616f8ab0da9a97fb729b9f98d723f4beb3158a25e2ad"
+        arguments = []
       }
-      effects: {roots: []}
+      effects = {roots = []}
     }
   }
-  defaults: [:]
-  guards: []
-  implementations: []
-  targets: []
+  defaults = [=]
+  guards = []
+  implementations = []
+  targets = []
 }
 ```
 
-Its canonical bytes begin `{format: @claim.v2 declaration: "sha256:213e`
-and end `implementations: [] targets: []}`. The witness record below has
-255 canonical bytes and hashes to
-`sha256:9076ce3d767feabf024770671dd09ada2af942a348e3deea2e860f9e4728e326`:
+Its canonical bytes begin `{format = @claim.v2 declaration = "sha256:213e`
+and end `implementations = [] targets = []}`. The witness record below has
+259 canonical bytes and hashes to
+`sha256:b8bedac7c2ae9d70c407e2fc19208173263fa783d5388ab1713ccd211acd3194`:
 
 ```vibon
 {
-  format: @witness.v2
-  members: [
+  format = @witness.v2
+  members = [
     {
-      path: @hello.main.main
-      declaration: "sha256:213e3a01ef10d7c10032616f8ab0da9a97fb729b9f98d723f4beb3158a25e2ad"
-      body: "proc main returns code: ExitCode do return ExitCode(0u8) endproc"
-      uses: []
-      choices: []
+      path = @hello.main.main
+      declaration = "sha256:213e3a01ef10d7c10032616f8ab0da9a97fb729b9f98d723f4beb3158a25e2ad"
+      body = "proc main {} code: ExitCode do return (ExitCode 0u8) endproc"
+      uses = []
+      choices = []
     }
   ]
-  dependencies: []
+  dependencies = []
 }
 ```
 
@@ -954,28 +967,28 @@ digests are placeholders:
 
 ```vibon
 {
-  format: @approval.v2
-  target: @hello
-  entry: "sha256:213e3a01ef10d7c10032616f8ab0da9a97fb729b9f98d723f4beb3158a25e2ad"
-  claim: "sha256:ee7305039b18bffa7745b5a96ed3790419bb8d26782a75558a3c5a354004302a"
-  bindings: [
+  format = @approval.v2
+  target = @hello
+  entry = "sha256:213e3a01ef10d7c10032616f8ab0da9a97fb729b9f98d723f4beb3158a25e2ad"
+  claim = "sha256:cb751abac030a18afb8628a850b862ce120c4b3b75ff79fa05334a9e5430505d"
+  bindings = [
     {
-      leaf: @out
-      recipe: "sha256:65c20520d3bde9ee2d53288d20df389fec9bce119c15722e95628d3005cf220f"
+      leaf = @out
+      recipe = "sha256:65c20520d3bde9ee2d53288d20df389fec9bce119c15722e95628d3005cf220f"
     }
   ]
-  files: [
+  files = [
     {
-      sourceId: "project.vibon"
-      digest: "sha256:65c20520d3bde9ee2d53288d20df389fec9bce119c15722e95628d3005cf220f"
+      sourceId = "project.vibon"
+      digest = "sha256:65c20520d3bde9ee2d53288d20df389fec9bce119c15722e95628d3005cf220f"
     }
     {
-      sourceId: "tests/main.vib"
-      digest: "sha256:65c20520d3bde9ee2d53288d20df389fec9bce119c15722e95628d3005cf220f"
+      sourceId = "tests/main.vib"
+      digest = "sha256:65c20520d3bde9ee2d53288d20df389fec9bce119c15722e95628d3005cf220f"
     }
   ]
-  selection: [@tests.main."prints"]
-  toolchain: "sha256:65c20520d3bde9ee2d53288d20df389fec9bce119c15722e95628d3005cf220f"
+  selection = [@tests.main."prints"]
+  toolchain = "sha256:65c20520d3bde9ee2d53288d20df389fec9bce119c15722e95628d3005cf220f"
 }
 ```
 
@@ -992,7 +1005,11 @@ selects a child module (an existing one, or one to create, the words after
 the last existing container being the path of the module to create and its
 missing directories), a declaration or import of that name, a member, case,
 or associated type, a field of a record value, or a member or choice
-of an `impl` block; a reserved word selects the section it introduces, and
+of an `impl` block. A callable's `signature` selects its complete parameter
+vector and named result as one required slot. The quoted part `"="`
+selects the mandatory right-hand side of a module binding or a type
+declaration. For example, `@app.model.Shape."="` accepts `enum {dot: {}}`.
+A clause word selects the section it introduces, and
 `impl` the `impl` blocks of an owner; a string selects a test of a module
 (`@tests.main."counts"`), an `impl` block by the canonical text of its
 target (`@app.model.User.impl."Printable"`), or, as the first part, the
@@ -1106,7 +1123,7 @@ subject.
   reference in an import. A `performs` entry resolves a name to an
   interface. Name binding decides the role of a name, never typing. A
   binder (a `let` name, a parameter, a name a pattern binds, the name of
-  a `returns` entry, or a type parameter's name in a declaration's
+  a result binding, or a type parameter's name in a declaration's
   parameter list) is `@localBinding`, with the identity
   `binder:<sourceId>:<start>-<end>` of its own span, and a use that binds
   to a local or to a type parameter is `@localBinding` with that binder's
@@ -1118,7 +1135,7 @@ subject.
   in a member of the interface, the type in the type and in an `impl` the
   type holds, and in an `impl` an interface holds the type the block is
   for, as its target names it; a type with no declaration leaves the
-  identity `unavailable`. In a `given` entry the parameter is a use of the
+  identity `unavailable`. In a `where` entry the parameter is a use of the
   type parameter it names and the bound a use of its interface. An
   associated type's name where its interface declares it is
   `@declaration`, and its bare name in a member of the interface or of an
@@ -1132,7 +1149,7 @@ subject.
   `anonymousFunction`, `letValue`, `letElseFallback`, `returnOperand`,
   `branch`, `argument`, `result`, `contractPredicate`,
   `contractConsequence`, `trivia`, `recovery`. `result` is the context of a
-  signature's `returns` entry, as `parameter` is of a `takes` entry.
+  signature's result binding, as `parameter` is of a positional input.
 - **Locals.** A `let` opens no nested scope. The visible locals at a
   position are every local binder a name written there may bind to, as
   name binding scopes it: the parameters of the enclosing callables, the
@@ -1171,8 +1188,8 @@ resultType, dispatch}`.
   `@recordProjection`, or `@collectionLookup`.
 - Operands are in written order. `callee` is `null` without one resolved
   declaration.
-- A constructor's `resultType` is `T` for a bare `where` and
-  `Result(T E)` for `where … else`, whatever the checker can fold.
+- A constructor's `resultType` is `T` for a bare `invariant` and
+  `(Result T E)` for `invariant … else`, whatever the checker can fold.
 - `dispatch` is `null` or `{contract, member, receiver, selection,
   destination, selected}`. `selection` is `static`, `default`, `dynamic`, or
   `closed`: `static` for an implementation selected for a concrete receiver,
@@ -1214,7 +1231,7 @@ awaited}`, plus `witnesses` under `--expand effectWitnesses`.
 
 | Field | Content |
 | --- | --- |
-| `enclosing` | `null` or `{identity, kind, ceiling, performed}`; `kind` is `function`, `proc`, `operation`, `anonymousFunction`, or `test`. An operation's ceiling includes its owner. An anonymous `fn` or `proc` is a body of its own, with `identity` `null`; an anonymous `fn` has empty rows. |
+| `enclosing` | `null` or `{identity, kind, ceiling, performed}`; `kind` is `function`, `proc`, `operation`, `anonymousFunction`, or `test`. An operation's ceiling includes its owner. An anonymous `lambda` or `proc` is a body of its own, with `identity` `null`; an anonymous `lambda` has empty rows. |
 | `application` | `null` or `{immediate, latent, awaitSite}`. Building a plan performs none of its latent row. |
 | `target` | `null` or `{entry, bindings, possibleOperations, startupOperations}`: the reviewed recipes and drivers and the operations they allow, never a blanket permission. |
 | `authority` | the grant projections known at this position and, explicitly, what is unknown. It grants nothing. |
@@ -1287,8 +1304,8 @@ side, `effects` and `applications`, rests on the declaration's own body checked
 to its end and is absent otherwise, so an empty `applications` is a body checked
 whole that applies nothing. A body is the `do` section or the initializer that
 the witness covers as the declaration's own text: a `fn` or `proc` with a `do`
-section, a test, a module value, and a type whose `where` operand is an
-anonymous `fn` have one; an abstract member, an interface, any other type, a
+section, a test, a module value, and a type whose `invariant` operand is an
+anonymous `lambda` have one; an abstract member, an interface, any other type, a
 case, an associated type, and an external declaration have none, so their
 `facts` have no body side. The two conditions differ: a witness names a closure
 and the body side one body, so a sound body that reaches a declaration with no
@@ -1311,7 +1328,7 @@ A name token is a reference exactly when what it names has an identity, and a
 reference is recorded where resolution binds the name in a module, its `to` the
 declaration named; an atom of a project file is no reference record. A path,
 the bare name of an associated type, and a label that names an associated type
-of the interface it is applied to, as `Item` in `Source(Item: I32)`, are
+of the interface it is applied to, as `Item` in `(Source Item = I32)`, are
 references; a label that names a labelled parameter, and a bare `Self`, which
 names a binder, name nothing with an identity and are no references. A name
 that binds to nothing is no reference either: it leaves no reference record and
@@ -1345,12 +1362,11 @@ target is the library `@hello` with its root at `src/hello`, and whose one
 module, `src/hello/main.vib`, is:
 
 ```vibra
-use @std.process.ExitCode enduse
+use @std.process.ExitCode
 
-proc main
-  returns code: ExitCode
+proc main {} code: ExitCode
   do
-    return ExitCode(0u8)
+    return (ExitCode 0u8)
 endproc
 ```
 
@@ -1362,76 +1378,76 @@ writes is a reference to the library's type:
 
 ```vibon
 {
-  format: @index.v2
-  revision: "sha256:0075c06eb6f96f9fa0cefbf0c54b96e74fc03452dfddc89767ef88c7912fcb7c"
-  declarations: [
+  format = @index.v2
+  revision = "sha256:0075c06eb6f96f9fa0cefbf0c54b96e74fc03452dfddc89767ef88c7912fcb7c"
+  declarations = [
     {
-      id: "sha256:213e3a01ef10d7c10032616f8ab0da9a97fb729b9f98d723f4beb3158a25e2ad"
-      kind: @proc
-      module: @hello.main
-      access: @private
-      source: {sourceId: "src/hello/main.vib" start: 34u64 end: 106u64}
-      text: "proc main returns code: ExitCode do return ExitCode(0u8) endproc"
-      facts: {
-        signature: {
-          binders: []
-          typeInfo: {
-            kind: @proc
-            parameters: []
-            labels: [:]
-            result: {
-              kind: @declared
-              path: @std.process.ExitCode
-              seed: "sha256:27e99aadd58a7dfae88858b2e02dbb34673efdf1c07011de61ac7b253e3c2934"
-              arguments: []
+      id = "sha256:213e3a01ef10d7c10032616f8ab0da9a97fb729b9f98d723f4beb3158a25e2ad"
+      kind = @proc
+      module = @hello.main
+      access = @private
+      source = {sourceId = "src/hello/main.vib" start = 34u64 end = 106u64}
+      text = "proc main {} code: ExitCode do return (ExitCode 0u8) endproc"
+      facts = {
+        signature = {
+          binders = []
+          typeInfo = {
+            kind = @proc
+            parameters = []
+            labels = [=]
+            result = {
+              kind = @declared
+              path = @std.process.ExitCode
+              seed = "sha256:27e99aadd58a7dfae88858b2e02dbb34673efdf1c07011de61ac7b253e3c2934"
+              arguments = []
             }
-            effects: {roots: []}
+            effects = {roots = []}
           }
         }
-        ceiling: {roots: []}
-        effects: {roots: []}
-        errors: []
-        applications: [
+        ceiling = {roots = []}
+        effects = {roots = []}
+        errors = []
+        applications = [
           {
-            source: {sourceId: "src/hello/main.vib" start: 85u64 end: 98u64}
-            kind: @constructor
-            callee: "sha256:27e99aadd58a7dfae88858b2e02dbb34673efdf1c07011de61ac7b253e3c2934"
-            positional: [@u8]
-            labels: [:]
-            resultType: {
-              kind: @declared
-              path: @std.process.ExitCode
-              seed: "sha256:27e99aadd58a7dfae88858b2e02dbb34673efdf1c07011de61ac7b253e3c2934"
-              arguments: []
+            source = {sourceId = "src/hello/main.vib" start = 85u64 end = 98u64}
+            kind = @constructor
+            callee = "sha256:27e99aadd58a7dfae88858b2e02dbb34673efdf1c07011de61ac7b253e3c2934"
+            positional = [@u8]
+            labels = [=]
+            resultType = {
+              kind = @declared
+              path = @std.process.ExitCode
+              seed = "sha256:27e99aadd58a7dfae88858b2e02dbb34673efdf1c07011de61ac7b253e3c2934"
+              arguments = []
             }
           }
         ]
-        contracts: []
-        claimIdentity: "sha256:49815f192b7130ecc3f3251f0df5644b869838d8030e14eb59c0f7281a7f118c"
-        witnessIdentity: "sha256:88c5b55f43833ad739719f7038b81994712ad116d4e075d302213df6b9e22fc7"
+        contracts = []
+        claimIdentity = "sha256:49815f192b7130ecc3f3251f0df5644b869838d8030e14eb59c0f7281a7f118c"
+        witnessIdentity = "sha256:88c5b55f43833ad739719f7038b81994712ad116d4e075d302213df6b9e22fc7"
       }
     }
     {
-      id: "sha256:41feaa245bda2bfdfb22c9683000aaeb9063b7641f409a8d08713ac38d89adb5"
-      kind: @module
-      module: @hello.main
-      source: {sourceId: "src/hello/main.vib" start: 0u64 end: 107u64}
-      text: "use @std.process.ExitCode enduse proc main returns code: ExitCode do return ExitCode(0u8) endproc"
+      id = "sha256:41feaa245bda2bfdfb22c9683000aaeb9063b7641f409a8d08713ac38d89adb5"
+      kind = @module
+      module = @hello.main
+      source = {sourceId = "src/hello/main.vib" start = 0u64 end = 107u64}
+      text = "use @std.process.ExitCode proc main {} code: ExitCode do return (ExitCode 0u8) endproc"
     }
   ]
-  implementations: []
-  references: [
+  implementations = []
+  references = [
     {
-      from: "sha256:213e3a01ef10d7c10032616f8ab0da9a97fb729b9f98d723f4beb3158a25e2ad"
-      written: "ExitCode"
-      source: {sourceId: "src/hello/main.vib" start: 60u64 end: 68u64}
-      to: "sha256:27e99aadd58a7dfae88858b2e02dbb34673efdf1c07011de61ac7b253e3c2934"
+      from = "sha256:213e3a01ef10d7c10032616f8ab0da9a97fb729b9f98d723f4beb3158a25e2ad"
+      written = "ExitCode"
+      source = {sourceId = "src/hello/main.vib" start = 60u64 end = 68u64}
+      to = "sha256:27e99aadd58a7dfae88858b2e02dbb34673efdf1c07011de61ac7b253e3c2934"
     }
     {
-      from: "sha256:213e3a01ef10d7c10032616f8ab0da9a97fb729b9f98d723f4beb3158a25e2ad"
-      written: "ExitCode"
-      source: {sourceId: "src/hello/main.vib" start: 85u64 end: 93u64}
-      to: "sha256:27e99aadd58a7dfae88858b2e02dbb34673efdf1c07011de61ac7b253e3c2934"
+      from = "sha256:213e3a01ef10d7c10032616f8ab0da9a97fb729b9f98d723f4beb3158a25e2ad"
+      written = "ExitCode"
+      source = {sourceId = "src/hello/main.vib" start = 85u64 end = 93u64}
+      to = "sha256:27e99aadd58a7dfae88858b2e02dbb34673efdf1c07011de61ac7b253e3c2934"
     }
   ]
 }
@@ -1456,8 +1472,13 @@ runs a declaration.
 An edit is one or more **operations** over **slots**. A slot is one child of
 a list the grammar makes variable (a top-level form of a module, an item of
 a `type`, an `interface`, or an `impl`, a case of a variant, an entry of a
-project list or dict) or one named section of a declaration, present at
-most once. A slot is named by an atom, as
+project list or dict) or one section of a declaration. Each written
+`where` and `requires` has a separate span in source order. An edit MUST
+reject an ambiguous reference to several clauses. The `=` operand of a
+type declaration includes the entire type expression, including any
+`enum` opener and braces. The first labelled clause added to a positional
+declaration MUST add its typed closer exactly once. Removing the last
+clause MUST remove the closer when no body remains. A slot is named by an atom, as
 [Workspace queries](#workspace-queries) reads it. The written operations are
 `replace` (the node at the slot is replaced), `insert` (one or more items
 are appended to a container: a module, created with its directories when
@@ -1791,13 +1812,13 @@ The pin is a UTF-8 record with LF endings and a final LF. Use this form,
 replacing A, D, I and E by lowercase SHA-256 hex of those four inputs in
 order.
 
-```text
+```vibon
 {
-  format: @developmentRuntime.v1
-  archivePin: "sha256:A"
-  runtime: "sha256:D"
-  imports: "sha256:I"
-  entry: "sha256:E"
+  format = @developmentRuntime.v1
+  archivePin = "sha256:A"
+  runtime = "sha256:D"
+  imports = "sha256:I"
+  entry = "sha256:E"
 }
 ```
 

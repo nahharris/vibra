@@ -201,7 +201,7 @@ fn the_fixtures_object_is_admitted() {
 
         let project = case_tree(name).join("project.vibon");
         let project = std::fs::read_to_string(project).unwrap();
-        let named = "name: @app";
+        let named = "name = @app";
         assert_eq!(project.matches(named).count(), 1, "{name}");
         let end = project.find(named).unwrap() + named.len();
         let span = ByteSpan::new(end - "@app".len(), end);
@@ -223,12 +223,11 @@ fn the_leaves_have_the_entrys_order_and_the_plan_that_of_startup() {
             "@std.env.EnvReadArgs @std.fs.DirReadText",
             &directories(&["notes", "extra"], ""),
         ),
-        "use @std.env.EnvReadArgs enduse
-        use @std.fs.DirReadText enduse
-        use @std.process.ExitCode enduse
-        proc main takes {extra: DirReadText notes: DirReadText args: EnvReadArgs}
-          returns code: ExitCode
-          do return ExitCode(0u8) endproc",
+        "use @std.env.EnvReadArgs
+        use @std.fs.DirReadText
+        use @std.process.ExitCode
+        proc main {extra: DirReadText notes: DirReadText args: EnvReadArgs} code: ExitCode
+          do return (ExitCode 0u8) endproc",
     );
     let admitted = for_this_host(&object(&prepared)).admit().unwrap();
     let declared = admitted
@@ -256,16 +255,15 @@ fn reading(takes: &str, effects: &str, grants: &str, read: &str) -> PreparedTarg
     target(
         &project(effects, grants),
         &format!(
-            "use @std.env.EnvReadArgs enduse
-            use @std.fs.DirReadText enduse
-            use @std.fs.RelativePath enduse
-            use @std.process.ExitCode enduse
-            proc main takes {{{takes}notes: DirReadText}}
-              returns code: ExitCode performs {{DirReadText}}
+            "use @std.env.EnvReadArgs
+            use @std.fs.DirReadText
+            use @std.fs.RelativePath
+            use @std.process.ExitCode
+            proc main {{{takes}notes: DirReadText}} code: ExitCode performs {{DirReadText}}
               do
-                let Result.ok(value: at) be RelativePath([\"a.txt\"]) endlet
+                let (Result.ok value = at) = (RelativePath [\"a.txt\"])
                 {read}
-                return ExitCode(0u8)
+                return (ExitCode 0u8)
               endproc"
         ),
     )
@@ -287,12 +285,12 @@ fn atk_native_symbols_equal() {
     assert!(!symbols(&unread).contains(&"fs.readText".to_owned()));
 
     // Startup performs nothing for a fixed path: the three lists are one.
-    let fixed_path = r#"[@notes: {provider: @host.fs.directory
-resource: {kind: @fixedPath path: "data"}
-policy: {format: @scopePolicy.v1 family: @filesystem expression:
-{kind: @fileRule root: @notes prefix: [] depth: @tree actions: [@read]
-names: {kind: @suffix value: ".txt"}}} after: []}]"#;
-    let read = "let _ be await DirReadText.read(notes at) endlet";
+    let fixed_path = r#"[@notes = {provider = @host.fs.directory
+resource = {kind = @fixedPath path = "data"}
+policy = {format = @scopePolicy.v1 family = @filesystem expression =
+{kind = @fileRule root = @notes prefix = [] depth = @tree actions = [@read]
+names = {kind = @suffix value = ".txt"}}} after = []}]"#;
+    let read = "let _ = await (DirReadText.read notes at)";
     for (read, expected) in [(read, &["fs.readText"][..]), ("", &[])] {
         let fixed = reading("", "@std.fs.DirReadText", fixed_path, read);
         assert!(lowered(&fixed).host_symbols().iter().eq(expected));

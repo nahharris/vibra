@@ -1,7 +1,6 @@
 fn f
-  takes {x: I32}
-  returns r: I32
+  {x: I32} r: I32
   do
-    let Option be x endlet
+    let Option = x
     return x
 endfn

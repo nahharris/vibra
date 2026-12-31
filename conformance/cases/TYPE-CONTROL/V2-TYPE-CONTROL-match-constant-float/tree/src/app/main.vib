@@ -1,8 +1,8 @@
-let half: F64 be 0.5f64 endlet
+let half: F64 = 0.5f64
 
-fn f takes {p: F64} returns r: I32 do
+fn f {p: F64} r: I32 do
   return match p
-    case half 1i32
-    case _ 0i32
+    case half do 1i32 endcase
+    case _ do 0i32 endcase
   endmatch
 endfn

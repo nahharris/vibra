@@ -1,28 +1,24 @@
 interface Step
-  fn next
-    takes {value: Self}
-    returns r: Self
-  endfn
+  do fn next
+    {value: Self} r: Self
   fn width
-    takes {value: Self}
-    returns r: U16
-  endfn
+    {value: Self} r: U16
   impl U8
-    fn next takes {value: Self} returns r: Self do return U8.add(value 1u8) endfn
-    fn width takes {value: Self} returns r: U16 do return 8u16 endfn
+    do fn next {value: Self} r: Self do return (U8.add value 1u8) endfn
+    fn width {value: Self} r: U16 do return 8u16 endfn
   endimpl
   impl U16
-    fn next takes {value: Self} returns r: Self do return U16.add(value 100u16) endfn
-    fn width takes {value: Self} returns r: U16 do return 16u16 endfn
+    do fn next {value: Self} r: Self do return (U16.add value 100u16) endfn
+    fn width {value: Self} r: U16 do return 16u16 endfn
   endimpl
 endinterface
 
-fn twice takes {value: Step} returns r: Step do return Step.next(Step.next(value)) endfn
+fn twice {value: Step} r: Step do return (Step.next (Step.next value)) endfn
 
-fn measure takes {value: Step} returns r: U16 do return Step.width(value) endfn
+fn measure {value: Step} r: U16 do return (Step.width value) endfn
 
-fn main returns r: {Step Step U16 U16} do
-  let a: Step be 1u8 endlet
-  let b: Step be 1u16 endlet
-  return {twice(a) twice(b) measure(a) measure(b)}
+fn main {} r: {Step Step U16 U16} do
+  let a: Step = 1u8
+  let b: Step = 1u16
+  return {(twice a) (twice b) (measure a) (measure b)}
 endfn

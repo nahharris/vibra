@@ -1,16 +1,13 @@
 interface Source
   visibility @public
-  fn first
-    takes {value: Self}
-    returns item: I32
-  endfn
+  do fn first
+    {value: Self} item: I32
 endinterface
 
-fn viaParameter(T)
-  takes {value: T}
-  returns n: I32
-  given {T: Source}
+fn viaParameter
+  {value: T} n: I32 generic {T}
+  where T: Source
   visibility @public
   do
-    return T.second(value)
+    return (T.second value)
 endfn

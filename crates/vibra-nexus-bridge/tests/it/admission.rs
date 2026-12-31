@@ -340,7 +340,8 @@ fn constants_symbols_and_origins_are_validated() {
     // An origin that ends before it starts.
     let mut program = demo().origins(&[origin("app/main.vib", 2, 2)]);
     let table = String::from_utf8(program.origins.clone()).unwrap();
-    program.origins = table.replace("end: 2u64", "end: 1u64").into_bytes();
+    program.origins = table.replace("end = 2u64", "end = 1u64").into_bytes();
+    assert_ne!(program.origins, table.as_bytes());
     program.origins_digest = launch_data::origins_digest(&program.origins);
     let backwards = Refusal::Origins(Mismatch::new(
         "the origin table",
@@ -474,7 +475,7 @@ fn notes(recipe: &str) -> RecordedLeaf {
 }
 
 /// A recipe the broker decodes, with a policy.
-const NOTES: &str = "{provider: @host.fs.directory resource: {kind: @fixedPath path: \"/notes\"} policy: {format: @scopePolicy.v1 family: @filesystem expression: {kind: @fileRule root: @notes prefix: [] depth: @tree actions: [@read] names: {kind: @suffix value: \".txt\"}}} after: []}";
+const NOTES: &str = "{provider = @host.fs.directory resource = {kind = @fixedPath path = \"/notes\"} policy = {format = @scopePolicy.v1 family = @filesystem expression = {kind = @fileRule root = @notes prefix = [] depth = @tree actions = [@read] names = {kind = @suffix value = \".txt\"}}} after = []}";
 
 /// The bytes of a launch record whose one leaf is bound by `recipe`.
 fn record_of(recipe: &str) -> Vec<u8> {
@@ -498,10 +499,10 @@ fn whole_with_a_startup_read() -> Vec<u8> {
     whole_record(
         &NOTES
             .replace(
-                "{kind: @fixedPath path: \"/notes\"}",
-                "{kind: @argumentPath index: 0u64 source: @log}",
+                "{kind = @fixedPath path = \"/notes\"}",
+                "{kind = @argumentPath index = 0u64 source = @log}",
             )
-            .replace("after: []", "after: [@log]"),
+            .replace("after: []", "after = [@log]"),
     )
 }
 

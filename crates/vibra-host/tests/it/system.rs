@@ -1062,8 +1062,8 @@ fn leaf(
     let policy = (provider == Provider::FsDirectory).then(|| {
         policy::decode(
             format!(
-                "{{format: @scopePolicy.v1 family: @filesystem expression: {{kind: @fileRule \
-                 root: {atom} prefix: [] depth: @tree actions: [@read] names: {{kind: \
+                "{{format = @scopePolicy.v1 family = @filesystem expression = {{kind = @fileRule \
+                 root = {atom} prefix = [] depth = @tree actions = [@read] names = {{kind = \
                  @anyName}}}}}}"
             )
             .as_bytes(),

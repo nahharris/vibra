@@ -1,0 +1,13 @@
+id = "V2-TYPE-CONTROL-match-anonymous"
+rule = "V2-TYPE-CONTROL-match-anonymous"
+profile = "interpreterV2"
+operation = "interpret"
+description = "02-type-system.md#structural-and-declared-enums: The expected structural enum selects the constructor and matches in canonical case and field order."
+
+[inputs]
+source = "main.vib"
+entry = '@app.main.main'
+
+[expect]
+verdict = "accepted"
+result = "result.vibon"

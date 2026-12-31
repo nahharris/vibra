@@ -101,14 +101,9 @@ fn host_identities(root: &Path) -> Identities {
     .expect("the tree is checked")
 }
 
-const FACTS: &str = "interface Log\n  proc append takes {log: Self entry: Str} returns done: Void endproc\nendinterface\n\n\
-type Memory of {lines: List(Str)}\n  impl Log\n    proc append takes {log: Self entry: Str} returns done: Void do\n      return void\n    endproc\n  endimpl\nendtype\n\n\
-fn safe\n  takes {x: I32}\n  returns r: Result(I32 Str)\n  requires Ordered.greater(x 0i32)\n  do\n    return Result.ok(value: I32.add(x 1i32))\nendfn\n\n\
-proc note takes {m: Memory} returns done: Void performs {Log} do\n  return await Log.append(m \"x\")\nendproc\n";
+const FACTS: &str = "interface Log\n  do proc append {log: Self entry: Str} done: Void\nendinterface\n\ntype Memory = {lines: (List Str)}\n  do impl Log\n    do proc append {log: Self entry: Str} done: Void do\n      return void\n    endproc\n  endimpl\nendtype\n\nfn safe\n  {x: I32} r: (Result I32 Str)\n  requires (Ordered.greater x 0i32)\n  do\n    return (Result.ok value = (I32.add x 1i32))\nendfn\n\nproc note {m: Memory} done: Void performs {Log} do\n  return await (Log.append m \"x\")\nendproc\n";
 
-const BROKEN: &str = "interface Log\n  proc append takes {log: Self entry: Str} returns done: Void endproc\nendinterface\n\n\
-fn bad returns r: I32 do\n  return I32.add(\"x\" 1i32)\nendfn\n\n\
-proc rejected takes {log: Log} returns done: Void performs {Log} do\n  return 1i32\nendproc\n";
+const BROKEN: &str = "interface Log\n  do proc append {log: Self entry: Str} done: Void\nendinterface\n\nfn bad {} r: I32 do\n  return (I32.add \"x\" 1i32)\nendfn\n\nproc rejected {log: Log} done: Void performs {Log} do\n  return 1i32\nendproc\n";
 
 /// `V2-TOOL-index-round-trip`: the JSON form of the example's index,
 /// written as VIBON led by the schema, is the chapter's example as the case
@@ -271,8 +266,7 @@ fn a_reference_beside_an_error_keeps_its_target() {
         .expect("the reference to I32.add");
     assert!(matches!(get(add, "to"), Json::String(_)), "{add}");
 
-    let unresolved =
-        "fn lost returns r: I32 do\n  return I32.add(missing() 1i32)\nendfn\n";
+    let unresolved = "fn lost {} r: I32 do\n  return (I32.add (missing) 1i32)\nendfn\n";
     let tree = TempDir::project(
         "index-beside-name",
         LIBRARY,
@@ -303,22 +297,22 @@ fn a_reference_beside_an_error_keeps_its_target() {
 /// library have no declaration record; references name their identities.
 #[test]
 fn the_index_covers_the_local_package() {
-    let project = "{format: @project.v2 package: {name: \"hello\" version: \"0.1.0\"} targets: [{name: @app kind: @lib root: \"src/app\"}] dependencies: [\"money\": {kind: @path path: \"money\"}]}";
+    let project = "{format = @project.v2 package = {name = \"hello\" version = \"0.1.0\"} targets = [{name = @app kind = @lib root = \"src/app\"}] dependencies = [\"money\" = {kind = @path path = \"money\"}]}";
     let tree = TempDir::project(
         "index-local",
         project,
         &[
             (
                 "money/project.vibon",
-                "{format: @project.v2 package: {name: \"money\" version: \"0.1.0\"} targets: [{name: @money kind: @lib root: \"src/money\"}] dependencies: [:]}",
+                "{format = @project.v2 package = {name = \"money\" version = \"0.1.0\"} targets = [{name = @money kind = @lib root = \"src/money\"}] dependencies = [=]}",
             ),
             (
                 "money/src/money/cents.vib",
-                "fn cents returns r: I32 visibility @public do\n  return 100i32\nendfn\n",
+                "fn cents {} r: I32 visibility @public do\n  return 100i32\nendfn\n",
             ),
             (
                 "src/app/main.vib",
-                "use @money.cents enduse\n\nfn twice returns r: I32 do\n  return I32.add(cents.cents() cents.cents())\nendfn\n",
+                "use @money.cents\n\nfn twice {} r: I32 do\n  return (I32.add (cents.cents) (cents.cents))\nendfn\n",
             ),
         ],
     );
@@ -353,16 +347,13 @@ fn the_index_covers_the_local_package() {
     );
 }
 
-const FEED: &str = "interface Feed(T)\n  fn take takes {value: Self item: T} returns r: I32 endfn\nendinterface\n\n\
-interface Source\n  type Item endtype\n  fn first takes {value: Self} returns item: Item endfn\nendinterface\n\n";
+const FEED: &str = "interface Feed generic {T}\n  do fn take {value: Self item: T} r: I32\nendinterface\n\ninterface Source\n  do type Item\n  fn first {value: Self} item: Item\nendinterface\n\n";
 
 /// The tree whose type `Box` implements `Feed(U8)` and `Feed(Str)` and
 /// chooses `choice` as the `Item` of `Source`.
 fn feed(label: &str, choice: &str) -> TempDir {
     let text = format!(
-        "{FEED}type Box of I32\n  impl Feed(U8)\n    fn take takes {{value: Self item: U8}} returns r: I32 do return 1i32 endfn\n  endimpl\n  \
-impl Feed(Str)\n    fn take takes {{value: Self item: Str}} returns r: I32 do return 2i32 endfn\n  endimpl\n  \
-impl Source\n    type Item of {choice} endtype\n    fn first takes {{value: Self}} returns item: Item do return Box.first(value) endfn\n  endimpl\nendtype\n"
+        "{FEED}type Box = I32\n  do impl (Feed U8)\n    do fn take {{value: Self item: U8}} r: I32 do return 1i32 endfn\n  endimpl\n  impl (Feed Str)\n    do fn take {{value: Self item: Str}} r: I32 do return 2i32 endfn\n  endimpl\n  impl Source\n    do type Item = {choice}\n    fn first {{value: Self}} item: Item do return (Box.first value) endfn\n  endimpl\nendtype\n"
     );
     TempDir::project(label, LIBRARY, &[("src/app/main.vib", &text)])
 }
@@ -420,12 +411,12 @@ fn a_choice_is_a_member_of_its_block() {
     assert_eq!(members.len(), 2, "{source}");
     assert_eq!(
         get(&members[0], "text"),
-        &Json::string("type Item of U8 endtype"),
+        &Json::string("type Item = U8"),
         "{source}"
     );
     assert_eq!(
         get(&members[0], "member"),
-        get(declaration(&index, "type Item endtype"), "id")
+        get(declaration(&index, "type Item"), "id")
     );
     assert_eq!(get(&members[0], "signature"), &Json::Null);
     assert!(
@@ -435,10 +426,7 @@ fn a_choice_is_a_member_of_its_block() {
     assert_eq!(
         get(&members[1], "member"),
         get(
-            declaration(
-                &index,
-                "fn first takes {value: Self} returns item: Item endfn"
-            ),
+            declaration(&index, "fn first {value: Self} item: Item"),
             "id"
         )
     );
@@ -475,7 +463,8 @@ fn an_implementation_states_its_identities() {
         };
         let target = text
             .strip_prefix("impl ")
-            .and_then(|rest| rest.split_whitespace().next())
+            .and_then(|rest| rest.split(" do").next())
+            .map(str::trim)
             .expect("the block's target");
         let block = format!("@app.main.Box.impl.\"{target}\"");
         assert_eq!(get(record, "id"), &identity(&block), "{block}");
@@ -529,7 +518,7 @@ fn a_module_has_no_access_and_no_facts() {
     assert_eq!(
         get(module, "text"),
         &Json::string(
-            "use @std.process.ExitCode enduse proc main returns code: ExitCode do return ExitCode(0u8) endproc"
+            "use @std.process.ExitCode proc main {} code: ExitCode do return (ExitCode 0u8) endproc"
         )
     );
 }
@@ -585,11 +574,7 @@ fn the_index_is_whole_without_the_expansion() {
 /// associated type, an abstract `fn` member, and an abstract operation; a
 /// variant type with two cases; a function; and a module value whose
 /// initializer applies the function.
-const NO_BODY: &str = "interface Source\n  type Item endtype\n  fn first takes {value: Self} returns item: Item endfn\n  \
-proc emit takes {value: Self} returns done: Void endproc\nendinterface\n\n\
-type Shape\n  case circle {r: I32}\n  case dot\nendtype\n\n\
-fn seven returns n: I32 do return 7i32 endfn\n\n\
-let answer: I32 be seven() endlet\n";
+const NO_BODY: &str = "interface Source\n  do type Item\n  fn first {value: Self} item: Item\n  proc emit {value: Self} done: Void\nendinterface\n\ntype Shape\n  = enum {circle: {r: I32}\n  dot: {}}\n\nfn seven {} n: I32 do return 7i32 endfn\n\nlet answer: I32 = (seven)\n";
 
 /// RB-10, `V2-TOOL-fix-index-no-body`: a declaration with no body has no
 /// body side. The interface, its associated type, its abstract `fn` and
@@ -604,12 +589,12 @@ fn a_declaration_with_no_body_has_no_body_side() {
     let index = index(tree.path());
     for text in [
         "interface Source",
-        "type Item endtype",
-        "fn first takes",
-        "proc emit takes",
+        "type Item",
+        "fn first {",
+        "proc emit {",
         "type Shape",
-        "case circle",
-        "case dot",
+        "circle:",
+        "dot:",
     ] {
         let facts = get(declaration(&index, text), "facts");
         if matches!(facts, Json::Null) {
@@ -649,7 +634,7 @@ fn the_json_form_keeps_the_order_of_the_document() {
     let index = index_of(&payload);
     let text = index_text(&payload).expect("the index is stated");
     let written = |key: &str| {
-        let marker = format!("{key}: \"");
+        let marker = format!("{key} = \"");
         let mut found = Vec::new();
         let mut rest = text.as_str();
         while let Some(at) = rest.find(&marker) {

@@ -1,5 +1,5 @@
-use @std.assert enduse
+use @std.assert
 
-test "adds" do endtest
+test "adds" {} do endtest
 
-test "adds" do endtest
+test "adds" {} do endtest

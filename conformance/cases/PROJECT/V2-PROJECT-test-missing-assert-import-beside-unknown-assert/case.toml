@@ -15,11 +15,11 @@ verdict = "refuted"
 code = "@name.unknownSymbol"
 level = "@error"
 source = "tests/t.vib"
-span = { start = 37, end = 43 }
+span = { start = 34, end = 40 }
 
 [[expect.diagnostics]]
 code = "@module.missingRequiredImport"
 level = "@error"
 source = "tests/t.vib"
-span = { start = 24, end = 27 }
-fixes = [{ safe = true, expectedRevision = "sha256:d073412e758c73e84c901e53329765f062c3ccaaf3240e646383ef3e2b8f2124" }]
+span = { start = 17, end = 20 }
+fixes = [{ safe = true, expectedRevision = "sha256:797858322888947394eadc6cee23951292b09889a75a91f09a24468e2cd94ca4" }]

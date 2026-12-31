@@ -1,25 +1,38 @@
 {
-  subject: "src/app/main.vib:94"
-  resolvedKind: "position"
-  identity: {canonical: "sha256:58d0f5eeceb89d97341b8d656823e81602800fb5832bcef623fbcc6c608421f1" kind: "@fn"}
-  metadata: [
-    "identity": {canonical: "sha256:58d0f5eeceb89d97341b8d656823e81602800fb5832bcef623fbcc6c608421f1" kind: "@fn"}
-    "nodeId": "src/app/main.vib#94-98"
-    "resolvedKind": "position"
-    "type": {
-      expectedType: {status: "exact" value: {
-        kind: "@declared"
-        path: "@app.main.User"
-        seed: "sha256:11805cb2da1cc228c9ea3ba24b631334cafbe509d104e460c27fedc957456ee3"
-        arguments: []
-      } written: true}
-      observedType: {status: "exact" value: {
-        kind: "@declared"
-        path: "@app.main.User"
-        seed: "sha256:11805cb2da1cc228c9ea3ba24b631334cafbe509d104e460c27fedc957456ee3"
-        arguments: []
-      }}
+  expansions = [=]
+  identity = {
+    canonical = "sha256:58d0f5eeceb89d97341b8d656823e81602800fb5832bcef623fbcc6c608421f1"
+    kind = "@fn"
+  }
+  metadata = [
+    "identity" = {
+      canonical = "sha256:58d0f5eeceb89d97341b8d656823e81602800fb5832bcef623fbcc6c608421f1"
+      kind = "@fn"
+    }
+    "nodeId" = "src/app/main.vib#73-77"
+    "resolvedKind" = "position"
+    "type" = {
+      expectedType = {
+        status = "exact"
+        value = {
+          arguments = []
+          kind = "@declared"
+          path = "@app.main.User"
+          seed = "sha256:11805cb2da1cc228c9ea3ba24b631334cafbe509d104e460c27fedc957456ee3"
+        }
+        written = true
+      }
+      observedType = {
+        status = "exact"
+        value = {
+          arguments = []
+          kind = "@declared"
+          path = "@app.main.User"
+          seed = "sha256:11805cb2da1cc228c9ea3ba24b631334cafbe509d104e460c27fedc957456ee3"
+        }
+      }
     }
   ]
-  expansions: [:]
+  resolvedKind = "position"
+  subject = "src/app/main.vib:73"
 }

@@ -1,55 +1,4 @@
-//! Shaping of `fn`, `proc`, and `test`, named and anonymous.
-//!
-//! `docs/spec/01-source-language.md`, "Grammar" and "Declarations":
-//!
-//! ```text
-//! fn-decl     = "fn", identifier, [ type-params ], signature,
-//!               { given | requires | ensures | visibility | external
-//!               | symbol | native | doc },
-//!               [ "do", body ], "endfn" ;
-//! proc-decl   = "proc", identifier, [ type-params ], signature,
-//!               { given | requires | ensures | performs | visibility
-//!               | external | symbol | doc },
-//!               [ "do", body ], "endproc" ;
-//! signature   = [ "takes", params ], [ "labelled", labelled ],
-//!               "returns", identifier, ":", type-expr ;
-//! test        = "test", string, [ "takes", params ], [ performs ],
-//!               "do", body, "endtest" ;
-//! anon-fn     = "fn", [ type-params ], signature,
-//!               { given | requires | ensures }, "do", body, "endfn" ;
-//! ```
-//!
-//! Sections come in any order between the head and the closer:
-//!
-//! - the `takes`, `labelled`, and `returns` sections written next to each
-//!   other form one `@signature` node; `do` and its `@body` are children of
-//!   the declaration;
-//! - a section the form does not admit
-//!   ([`super::super::keyword::ADMISSIBLE_SECTIONS`]) is
-//!   `@syntax.invalidSection` at the section, and so are an external
-//!   declaration and `native` outside the embedded standard library, a
-//!   guard on a member of an `impl`, and `visibility` on a member of an
-//!   `interface` or an `impl`;
-//! - the operand of `requires` and `ensures` runs to the next section and
-//!   holds the expression constructs written in it; a guard that is not one
-//!   expression and an optional `else` expression is `@syntax.invalidForm`
-//!   over the section, like `where`;
-//! - a missing name or `returns`, tokens that belong to no part, an
-//!   `external` without `symbol` or with a body, a `symbol` without
-//!   `external`, and a `test` whose `takes` has other than one parameter are
-//!   `@syntax.invalidForm` over the form, once;
-//! - a construct written between the sections is `@syntax.invalidForm` over
-//!   that construct, as in a `type`; an `impl` there is already reported by
-//!   the generic section rules;
-//! - a `fn` or `proc` without `do` that is neither an abstract member of an
-//!   `interface` nor an external definition is `@syntax.invalidForm` at its
-//!   closer.
-//!
-//! A form closed as missing, or holding a group or construct closed as
-//! missing, already has its `@syntax.unmatchedDelimiter` and is not checked
-//! for completeness. A repeated section, a section after `do`, a missing
-//! name before the first section, and `as` are reported by the generic
-//! section rules and kept here without another report.
+//! Shaping named and anonymous callable signatures and test parameter vectors.
 
 use vibra_diagnostics::{ByteSpan, Diagnostic, DiagnosticCode};
 
@@ -61,10 +10,10 @@ use crate::cst::{CstNode, SyntaxKind};
 use crate::source::callable::CallableKind;
 use crate::source::construct::is_trivia;
 use crate::source::keyword::{
-    IMPLEMENTATION_MEMBER_EXCLUDED, INTERFACE_MEMBER_EXCLUDED, SIGNATURE_SECTIONS,
+    IMPLEMENTATION_MEMBER_EXCLUDED, INTERFACE_MEMBER_EXCLUDED,
     STANDARD_LIBRARY_SECTIONS, admissible_sections,
 };
-use crate::source::type_decl::{report_declared_name, shape_type_params};
+use crate::source::type_decl::{parameter_clause, report_declared_name};
 use crate::source::types::{Role as TypeRole, shape_group};
 
 /// Where a `fn` or `proc` is written.
@@ -169,19 +118,19 @@ impl Form {
                 place: Place::Anonymous,
                 ..
             }) => {
-                "an anonymous callable is `fn` or `proc`, optional type parameters, a signature with `returns`, its guards, and `do` and a body"
+                "an anonymous callable is `lambda` or `procLambda`, a signature `{parameters} result: Type`, optional `generic {T}`, its guards, and `do` and a body"
             }
             Self::Callable(CallableRole {
                 kind: CallableKind::Fn,
                 ..
             }) => {
-                "a `fn` is `fn name`, optional type parameters, a signature with `returns`, its sections, and `do` and a body"
+                "a `fn` is `fn name`, a signature `{parameters} result: Type`, optional `generic {T}`, its sections, and `do` and a body"
             }
             Self::Callable(_) => {
-                "a `proc` is `proc name`, optional type parameters, a signature with `returns`, its sections, and `do` and a body"
+                "a `proc` is `proc name`, a signature `{parameters} result: Type`, optional `generic {T}`, its sections, and `do` and a body"
             }
             Self::Test => {
-                "a test is `test \"name\"`, an optional `takes` with exactly one parameter, an optional `performs`, and `do` and a body"
+                "a test is `test \"name\"`, a vector with zero or one parameter, an optional `performs`, and `do` and a body"
             }
         }
     }
@@ -207,6 +156,7 @@ struct Parts<'t> {
     /// span by the generic section rules.
     reported: bool,
     after_do: bool,
+    runtime_requires: bool,
 }
 
 /// Whether a node is a group or a construct closed as missing.
@@ -240,7 +190,14 @@ pub(super) fn visit_form(
     text: &str,
     sink: &mut Vec<Diagnostic>,
 ) -> (SyntaxKind, Vec<Slot>, usize) {
-    let closer = children.pop();
+    let short = children.last().is_some_and(|n| {
+        n.kind() != SyntaxKind::Missing
+            && !matches!(
+                n.text(text),
+                "endfn" | "endproc" | "endtest" | "endlambda" | "endprocLambda"
+            )
+    });
+    let closer = if short { None } else { children.pop() };
     let mut rest = children.into_iter();
     let opener = rest.next();
     let start = opener
@@ -269,7 +226,8 @@ pub(super) fn visit_form(
     if recovered || inner_recovered {
         return (form.node_kind(), slots, span.start());
     }
-    let mut incomplete = level.malformed;
+    let mut incomplete =
+        level.malformed || (short && form.place() != Place::InterfaceMember);
     match form {
         Form::Callable(_) => {
             incomplete |= !parts.returns;
@@ -285,7 +243,7 @@ pub(super) fn visit_form(
                 sink.push(Diagnostic::new(
                     DiagnosticCode::SyntaxInvalidForm,
                     section,
-                    "a test's `takes` admits exactly one bare-name parameter, such as \
+                    "a test vector admits at most one bare-name parameter, such as \
                      `{world: TestWorld}`",
                 ));
             }
@@ -355,17 +313,48 @@ impl<'t> Level<'t> {
                 self.malformed = true;
             }
         }
-        if matches!(form, Form::Callable(_))
-            && self
-                .peek_in(None)
-                .is_some_and(|item| item.node.kind() == SyntaxKind::Paren)
-        {
-            self.trivia(out);
-            if let Some(paren) = self.bump() {
-                let params = shape_type_params(paren, self.text, &mut self.diagnostics);
-                out.push(Slot::Ready(params));
+        self.trivia(out);
+        let Some(brace) = self
+            .peek_in(None)
+            .filter(|i| i.node.kind() == SyntaxKind::Brace)
+        else {
+            self.malformed = true;
+            return;
+        };
+        let span = brace.node.span();
+        if form == Form::Test {
+            let entries = crate::source::expr::group_entries(&brace.node);
+            let valid = entries.is_empty()
+                || (one_bare_param(&brace.node, self.text)
+                    && !entries.iter().any(|n| n.text(self.text) == "="));
+            parts.test_takes = Some((span, valid));
+            if let Some(node) = self.bump() {
+                out.push(Slot::Visit(node, Role::Params));
+            }
+            return;
+        }
+        let mut signature = Vec::new();
+        if let Some(node) = self.bump() {
+            signature.push(Slot::Visit(node, Role::Params));
+        }
+        if self.peek_in(None).is_some_and(|i| {
+            matches!(
+                i.node.kind(),
+                SyntaxKind::Identifier | SyntaxKind::ReservedWord
+            )
+        }) {
+            self.trivia(&mut signature);
+            if let Some(name) = self.bump() {
+                report_declared_name(&name, self.text, &mut self.diagnostics);
+                signature.push(Slot::Ready(name));
+            }
+            if self.next_is_mark(":") {
+                self.push_next(&mut signature);
+                self.written_type(&mut signature);
+                parts.returns = true;
             }
         }
+        out.push(Slot::Wrap(SyntaxKind::Signature, signature, span.start()));
     }
 
     /// The sections, in written order.
@@ -375,20 +364,8 @@ impl<'t> Level<'t> {
         form: Form,
         parts: &mut Parts<'t>,
     ) {
-        let mut signature: Vec<Slot> = Vec::new();
-        let mut signature_at = 0;
-        let flush = |signature: &mut Vec<Slot>, at: usize, out: &mut Vec<Slot>| {
-            if !signature.is_empty() {
-                out.push(Slot::Wrap(
-                    SyntaxKind::Signature,
-                    std::mem::take(signature),
-                    at,
-                ));
-            }
-        };
         while let Some(item) = self.peek_sig() {
             if !item.keyword {
-                flush(&mut signature, signature_at, out);
                 if construct_keyword(&item.node, self.text) == Some("impl") {
                     // An `impl` outside a `type` or an `interface` is reported
                     // by the generic section rules.
@@ -419,8 +396,8 @@ impl<'t> Level<'t> {
                 continue;
             }
             let word = item.node.text(self.text);
-            let at = item.node.span().start();
-            let repeated = parts.seen.contains(&word);
+            let repeated =
+                !matches!(word, "where" | "requires") && parts.seen.contains(&word);
             if !repeated {
                 parts.seen.push(word);
                 if parts.after_do {
@@ -428,18 +405,6 @@ impl<'t> Level<'t> {
                     parts.reported = true;
                 }
             }
-            let callable = matches!(form, Form::Callable(_));
-            if callable && !repeated && SIGNATURE_SECTIONS.contains(&word) {
-                if signature.is_empty() {
-                    self.trivia(out);
-                    signature_at = at;
-                } else {
-                    self.trivia(&mut signature);
-                }
-                self.signature_section(&mut signature, word, parts);
-                continue;
-            }
-            flush(&mut signature, signature_at, out);
             self.trivia(out);
             if repeated || word == "as" {
                 let region = self.region();
@@ -457,11 +422,9 @@ impl<'t> Level<'t> {
                     self.body(out, &outside);
                     self.strays(out, &outside);
                 }
-                "takes" if form == Form::Test => self.test_takes(out, parts),
                 _ => self.admitted_section(out, form, word, parts),
             }
         }
-        flush(&mut signature, signature_at, out);
     }
 
     /// A section that is not part of the structure of the form: checked
@@ -519,8 +482,16 @@ impl<'t> Level<'t> {
             return;
         }
         match word {
-            "requires" | "ensures" => self.guard(out, word),
-            "given" | "performs" => {
+            "requires" | "ensures" => self.guard(out, word, parts),
+            "generic" | "where" => {
+                let region = self.region();
+                out.push(Slot::Ready(parameter_clause(
+                    region,
+                    self.text,
+                    &mut self.diagnostics,
+                )));
+            }
+            "performs" => {
                 let region = self.region();
                 let node = self.group_section(word, region);
                 out.push(Slot::Ready(node));
@@ -569,7 +540,7 @@ impl<'t> Level<'t> {
 
     /// `requires expr [else expr]` or `ensures expr [else expr]`: the
     /// operand runs to the next section.
-    fn guard(&mut self, out: &mut Vec<Slot>, word: &str) {
+    fn guard(&mut self, out: &mut Vec<Slot>, word: &str, parts: &mut Parts<'_>) {
         let at = self
             .item(self.pos)
             .map_or(0, |item| item.node.span().start());
@@ -584,9 +555,26 @@ impl<'t> Level<'t> {
         if !self.expr(&mut slots) {
             self.malformed = true;
         }
-        if self.next_is_word("else") {
+        let runtime = self.next_is_word("else");
+        if word == "requires" {
+            if parts.runtime_requires && !runtime {
+                self.push_diagnostic(DiagnosticCode::SyntaxInvalidForm,ByteSpan::new(at,self.last_end),"bare preconditions must precede all entry checks with consequences");
+            }
+            parts.runtime_requires |= runtime;
+        }
+        if runtime {
             self.push_next(&mut slots);
             if !self.expr(&mut slots) {
+                self.malformed = true;
+            }
+            let closer = if word == "requires" {
+                "endrequires"
+            } else {
+                "endensures"
+            };
+            if self.next_is_word(closer) {
+                self.push_next(&mut slots);
+            } else {
                 self.malformed = true;
             }
         }
@@ -618,7 +606,7 @@ impl<'t> Level<'t> {
             (
                 SyntaxKind::Given,
                 TypeRole::Given,
-                "a `given` section is one brace of `Parameter: Bound` entries",
+                "a bound is `where Parameter: Bound`",
             )
         } else {
             (
@@ -643,99 +631,12 @@ impl<'t> Level<'t> {
         CstNode::interior(kind, region, span.start())
     }
 
-    /// One section of the signature, into the `@signature` slots.
-    fn signature_section(
-        &mut self,
-        out: &mut Vec<Slot>,
-        word: &str,
-        parts: &mut Parts<'t>,
-    ) {
-        let section = self.peek_sig().and_then(|item| item.section);
-        self.push_next(out);
-        match word {
-            "takes" | "labelled" => {
-                let brace = self
-                    .peek_in(section)
-                    .is_some_and(|item| item.node.kind() == SyntaxKind::Brace);
-                if brace {
-                    self.trivia(out);
-                    if let Some(node) = self.bump() {
-                        let role = if word == "takes" {
-                            Role::Params
-                        } else {
-                            Role::Labelled
-                        };
-                        out.push(Slot::Visit(node, role));
-                    }
-                } else {
-                    self.malformed = true;
-                }
-            }
-            _ => {
-                parts.returns = true;
-                let named = self.peek_in(section).is_some_and(|item| {
-                    matches!(
-                        item.node.kind(),
-                        SyntaxKind::Identifier | SyntaxKind::ReservedWord
-                    )
-                });
-                if named {
-                    self.trivia(out);
-                    if let Some(name) = self.bump() {
-                        report_declared_name(&name, self.text, &mut self.diagnostics);
-                        out.push(Slot::Ready(name));
-                    }
-                } else {
-                    self.malformed = true;
-                }
-                if self
-                    .peek_in(section)
-                    .is_some_and(|item| self.is_mark(item, ":"))
-                {
-                    self.push_next(out);
-                    if self.peek_in(section).is_some() {
-                        self.written_type(out);
-                    } else {
-                        self.malformed = true;
-                    }
-                } else {
-                    self.malformed = true;
-                }
-            }
-        }
-        self.strays(out, &move |_, item| item.section != section);
-    }
-
-    /// `takes {…}` of a `test`: the keyword and the `@params` node, directly
-    /// in the test.
-    fn test_takes(&mut self, out: &mut Vec<Slot>, parts: &mut Parts<'t>) {
-        let section = self.peek_sig().and_then(|item| item.section);
-        let keyword = self.peek_sig().map(|item| item.node.span());
-        self.push_next(out);
-        let brace = self
-            .peek_in(section)
-            .is_some_and(|item| item.node.kind() == SyntaxKind::Brace);
-        if brace {
-            self.trivia(out);
-            if let Some(node) = self.bump() {
-                let start = keyword.map_or(node.span().start(), |span| span.start());
-                parts.test_takes = Some((
-                    ByteSpan::new(start, node.span().end()),
-                    one_bare_param(&node, self.text),
-                ));
-                out.push(Slot::Visit(node, Role::Params));
-            }
-        } else {
-            self.malformed = true;
-        }
-        self.strays(out, &move |_, item| item.section != section);
-    }
-
-    // Groups.
-
-    /// `pattern: Type` entries.
     pub(super) fn param_entries(&mut self, out: &mut Vec<Slot>) {
+        let mut defaults = false;
         while self.next_sig().is_some() {
+            let bare = self.next_is_label(":");
+            let before = self.diagnostics.len();
+            let name = self.peek_sig().map(|item| item.node.span());
             if !self.pattern(out) || !self.next_is_mark(":") {
                 self.malformed = true;
                 return;
@@ -745,24 +646,24 @@ impl<'t> Level<'t> {
             if self.malformed {
                 return;
             }
-        }
-    }
-
-    /// `name: Type be default` entries.
-    pub(super) fn labelled_entries(&mut self, out: &mut Vec<Slot>) {
-        while self.next_sig().is_some() {
-            if !self.next_is_label() {
-                self.malformed = true;
-                return;
-            }
-            self.label(out);
-            self.written_type(out);
-            if self.malformed || !self.next_is_word("be") {
-                self.malformed = true;
-                return;
-            }
-            self.push_next(out);
-            if !self.expr(out) {
+            if self.next_is_mark("=") && bare {
+                if let Some(span) = name
+                    && let Some(diagnostic) = self.diagnostics.get_mut(before)
+                    && diagnostic.code() == DiagnosticCode::NameReservedDeclaration
+                {
+                    *diagnostic = Diagnostic::new(
+                        DiagnosticCode::NameReservedLabel,
+                        span,
+                        "a reserved word cannot name a defaulted parameter",
+                    );
+                }
+                defaults = true;
+                self.push_next(out);
+                if !self.expr(out) {
+                    self.malformed = true;
+                    return;
+                }
+            } else if defaults || self.next_is_mark("=") {
                 self.malformed = true;
                 return;
             }

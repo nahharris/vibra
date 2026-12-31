@@ -1,3 +1,4 @@
-fn cents returns r: I32 do
-  return 100i32
+fn cents {} r: I32
+  do
+    return 100i32
 endfn

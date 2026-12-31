@@ -21,15 +21,7 @@ fn plan_of<'c>(check: &'c WorkspaceCheck, target: &str) -> Option<&'c BindingPla
 }
 
 /// The chapter's `main`, under the root of [`BINARY`].
-const MAIN: &str = "use @std.env.EnvReadArgs enduse\n\n\
-                    use @std.fs.DirReadText enduse\n\n\
-                    use @std.io.StdoutText enduse\n\n\
-                    use @std.process.ExitCode enduse\n\n\
-                    proc main\n  \
-                    takes {args: EnvReadArgs notes: DirReadText out: Option(StdoutText)}\n  \
-                    returns code: ExitCode\n  \
-                    performs {EnvReadArgs DirReadText StdoutText}\n  \
-                    do\n    return ExitCode(0u8)\nendproc\n";
+const MAIN: &str = "use @std.env.EnvReadArgs\n\nuse @std.fs.DirReadText\n\nuse @std.io.StdoutText\n\nuse @std.process.ExitCode\n\nproc main\n  {args: EnvReadArgs notes: DirReadText out: (Option StdoutText)} code: ExitCode\n  performs {EnvReadArgs DirReadText StdoutText}\n  do\n    return (ExitCode 0u8)\nendproc\n";
 
 fn check(document: &str, main: &str) -> WorkspaceCheck {
     let tree = TempDir::project("binding", document, &[("src/hello/main.vib", main)]);
@@ -53,7 +45,9 @@ fn names(plan: &BindingPlan) -> Vec<&str> {
 
 /// The recipe of `key` in [`BINARY`], from its key to its closing brace.
 fn recipe(key: &str) -> String {
-    let start = BINARY.find(&format!("        {key}: {{")).expect("the key");
+    let start = BINARY
+        .find(&format!("        {key} = {{"))
+        .expect("the key");
     let end = start
         + BINARY
             .get(start..)
@@ -89,7 +83,7 @@ fn the_chapters_target_has_a_validated_plan_in_startup_order() {
         .expect("the leaf");
     assert!(out.optional);
     let recipe_start = BINARY
-        .find("{\n          provider: @host.io.stdout")
+        .find("{\n          provider = @host.io.stdout")
         .expect("@out");
     assert_eq!(out.span.start(), recipe_start);
     assert!(plan_of(&result, "@nope").is_none());
@@ -126,7 +120,7 @@ fn the_written_order_of_grants_plays_no_part() {
 #[test]
 fn a_target_with_a_faulty_recipe_has_no_plan() {
     let document =
-        BINARY.replace("provider: @host.io.stdout", "provider: @host.io.stderr");
+        BINARY.replace("provider = @host.io.stdout", "provider = @host.io.stderr");
     let result = check(&document, MAIN);
     assert_eq!(
         project_faults(&result),
@@ -146,23 +140,23 @@ fn a_cycle_of_three_is_reported_once_related_along_it() {
     // entry @c and @c's entry @b.
     let directory = |leaf: &str, after: &str| {
         format!(
-            "{leaf}: {{provider: @host.fs.directory resource: {{kind: @fixedPath path: \"d\"}} \
-             policy: {{format: @scopePolicy.v1 family: @filesystem expression: {{kind: @fileRule \
-             root: {leaf} prefix: [] depth: @tree actions: [@read] names: {{kind: @anyName}}}}}} \
-             after: [{after}]}}"
+            "{leaf} = {{provider = @host.fs.directory resource = {{kind = @fixedPath path = \"d\"}} \
+             policy = {{format = @scopePolicy.v1 family = @filesystem expression = {{kind = @fileRule \
+             root = {leaf} prefix = [] depth = @tree actions = [@read] names = {{kind = @anyName}}}}}} \
+             after = [{after}]}}"
         )
     };
     let document = format!(
-        "{{format: @project.v2 package: {{name: \"hello\" version: \"0.1.0\"}} targets: \
-         [{{name: @hello kind: @bin root: \"src/hello\" entry: @hello.main.main effects: [] \
-         grants: [{} {} {}]}}] dependencies: [:]}}",
+        "{{format = @project.v2 package = {{name = \"hello\" version = \"0.1.0\"}} targets = \
+         [{{name = @hello kind = @bin root = \"src/hello\" entry = @hello.main.main effects = [] \
+         grants = [{} {} {}]}}] dependencies = [=]}}",
         directory("@a", "@c"),
         directory("@b", "@a"),
         directory("@c", "@b")
     );
-    let main = "use @std.fs.DirReadText enduse\n\nuse @std.process.ExitCode enduse\n\n\
-                proc main takes {a: DirReadText b: DirReadText c: DirReadText} \
-                returns code: ExitCode do return ExitCode(0u8) endproc\n";
+    let main = "use @std.fs.DirReadText\n\nuse @std.process.ExitCode\n\n\
+                proc main {a: DirReadText b: DirReadText c: DirReadText} \
+                code: ExitCode do return (ExitCode 0u8) endproc\n";
     let result = check(&document, main);
     let entry = |list: &str| {
         let span = at(&document, list);
@@ -188,15 +182,15 @@ fn a_malformed_policy_on_a_stream_is_an_invalid_policy_only() {
     // The policy is decoded first: a document that is no policy is
     // reported as one, and not again as a policy the issuer does not take.
     let document = BINARY.replace(
-        "          resource: {kind: @processStream}\n",
-        "          resource: {kind: @processStream}\n          policy: {format: @scopePolicy.v9}\n",
+        "          resource = {kind = @processStream}\n",
+        "          resource = {kind = @processStream}\n          policy = {format = @scopePolicy.v9}\n",
     );
     let result = check(&document, MAIN);
     assert_eq!(
         project_faults(&result),
         [(
             DiagnosticCode::GrantInvalidPolicy,
-            at(&document, "{format: @scopePolicy.v9}")
+            at(&document, "{format = @scopePolicy.v9}")
         )]
     );
 }
@@ -205,7 +199,7 @@ fn a_malformed_policy_on_a_stream_is_an_invalid_policy_only() {
 fn an_extra_key_is_related_to_the_parameter_it_names() {
     // `@notes.inner` is no leaf: `notes` is a plain parameter. The key names
     // the parameter, so the fault relates to it.
-    let document = BINARY.replace("        @out: {", "        @notes.inner: {\n          provider: @host.io.stdout\n          resource: {kind: @processStream}\n          after: []\n        }\n        @out: {");
+    let document = BINARY.replace("        @out = {", "        @notes.inner = {\n          provider = @host.io.stdout\n          resource = {kind = @processStream}\n          after = []\n        }\n        @out = {");
     let result = check(&document, MAIN);
     let faults = result
         .diagnostics()

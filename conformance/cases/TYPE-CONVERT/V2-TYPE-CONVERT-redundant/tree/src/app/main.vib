@@ -1,21 +1,19 @@
-fn main returns r: I32 do return 1i32 endfn
+fn main {} r: I32 do return 1i32 endfn
 
-type Celsius of I32
-  impl From(I8)
-    fn convert
-      takes {value: I8}
-      returns converted: Self
+type Celsius = I32
+  do impl (From I8)
+    do fn convert
+      {value: I8} converted: Self
       do
-        return Celsius(From.convert(value))
+        return (Celsius (From.convert value))
     endfn
   endimpl
-  impl TryFrom(I8)
-    type Error of I32 endtype
+  impl (TryFrom I8)
+    do type Error = I32
     fn convert
-      takes {value: I8}
-      returns converted: Result(Self I32)
+      {value: I8} converted: (Result Self I32)
       do
-        return Result.ok(value: Celsius(From.convert(value)))
+        return (Result.ok value = (Celsius (From.convert value)))
     endfn
   endimpl
 endtype

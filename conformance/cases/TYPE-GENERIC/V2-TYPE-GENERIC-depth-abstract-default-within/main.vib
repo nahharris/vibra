@@ -1,18 +1,18 @@
-fn main returns r: U8 do
-  let v: List(List(List(List(List(List(List(List(List(List(List(List(List(List(List(List(List(List(List(List(List(List(List(List(List(List(List(List(List(List(List(List(List(List(List(List(List(List(List(List(List(List(List(List(List(List(List(List(List(List(List(List(List(List(List(List(List(List(List(List(I32)))))))))))))))))))))))))))))))))))))))))))))))))))))))))))) be [] endlet
-  return Pick.pick(Box(item: v))
+fn main {} r: U8 do
+  let v: (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List I32)))))))))))))))))))))))))))))))))))))))))))))))))))))))))))) = []
+  return (Pick.pick (Box item = v))
 endfn
 interface Pick
-  fn pick takes {x: Self} labelled {f: Fn({Self} U8) be wrap} returns r: U8 endfn
+  do fn pick {x: Self f: (Fn {Self} U8) = wrap} r: U8
 endinterface
 
-fn wrap(T) takes {x: T} returns r: U8 do
-  let y be [[x]] endlet
+fn wrap {x: T} r: U8 generic {T} do
+  let y = [[x]]
   return 0u8
 endfn
 
-type Box(T) of {item: T}
-  impl Pick
-    fn pick takes {x: Self} labelled {f: Fn({Self} U8) be wrap} returns r: U8 do return 0u8 endfn
+type Box = {item: T} generic {T}
+  do impl Pick
+    do fn pick {x: Self f: (Fn {Self} U8) = wrap} r: U8 do return 0u8 endfn
   endimpl
 endtype

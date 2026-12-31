@@ -13,4 +13,4 @@ verdict = "refuted"
 [[expect.diagnostics]]
 code = "@name.reservedLabel"
 level = "@error"
-span = { start = 11, end = 15 }
+span = { start = 10, end = 14 }

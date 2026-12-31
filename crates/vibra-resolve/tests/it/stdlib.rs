@@ -35,7 +35,7 @@ fn the_embedded_library_resolves_without_a_diagnostic_and_is_not_observed() {
 
 #[test]
 fn a_prelude_name_resolves_to_its_declaration() {
-    let text = "type A of Str endtype\n";
+    let text = "type A = Str\n";
     let resolution = resolve_main(text);
     assert_clean(&resolution);
     let (start, end) = span_of(text, "Str", 0);
@@ -55,7 +55,7 @@ fn every_prelude_name_of_a_type_resolves() {
         if kind != DeclarationKind::Type {
             continue;
         }
-        let text = format!("type A of {name} endtype\n");
+        let text = format!("type A = {name}\n");
         let resolution = resolve_main(&text);
         assert_clean(&resolution);
         let (start, end) = span_of(&text, name, 0);
@@ -72,10 +72,11 @@ fn every_prelude_name_of_a_type_resolves() {
 
 #[test]
 fn any_is_predeclared_and_has_no_identity() {
-    let resolution = resolve_main("type Box(T) of {item: T} given {T: Any} endtype\n");
+    let resolution =
+        resolve_main("type Box = {item: T} generic {T} where T: Any endtype\n");
     assert_clean(&resolution);
     assert!(resolution.references().is_empty());
-    let text = "type A of Any.Item endtype\n";
+    let text = "type A = Any.Item\n";
     let resolution = resolve_main(text);
     assert_eq!(codes(&resolution), [C::NameUnknownSymbol]);
     let (start, end) = span_of(text, "Item", 0);
@@ -91,7 +92,7 @@ fn any_is_predeclared_and_has_no_identity() {
 
 #[test]
 fn a_prelude_interface_resolves_as_a_bound() {
-    let text = "type Box(T) of {item: T} given {T: Ordered} endtype\n";
+    let text = "type Box = {item: T} generic {T} where T: Ordered endtype\n";
     let resolution = resolve_main(text);
     assert_clean(&resolution);
     let (start, end) = span_of(text, "Ordered", 0);
@@ -115,7 +116,7 @@ fn a_prelude_name_is_reserved_in_every_local_module() {
         if name.chars().next().is_some_and(char::is_lowercase) {
             continue;
         }
-        let text = format!("type Box({name}) of {{item: U8}} endtype\n");
+        let text = format!("type Box = {{item: U8}} generic {{{name}}} endtype\n");
         assert_eq!(
             codes(&resolve_main(&text)),
             [C::NameReservedDeclaration],

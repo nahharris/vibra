@@ -393,41 +393,42 @@ fn spinning(tree: &Tree, profile: ArchiveProfile, transfers: u32) -> Option<Path
         .map(|hop| {
             let next = (hop + 1) % HOPS;
             format!(
-                "proc hop{hop} takes {{notes: DirReadText at: RelativePath}}
-                  returns code: ExitCode performs {{DirReadText}}
-                  do return await hop{next}(notes at) endproc\n"
+                "proc hop{hop} {{notes: DirReadText at: RelativePath}} code: ExitCode performs {{DirReadText}}
+                  do return await (hop{next} notes at) endproc
+"
             )
         })
         .collect();
     let program = target(
         &project(
             "@std.env.EnvReadArgs @std.fs.DirReadText",
-            &directories(&["notes"], &format!("limits: {{invocations: {limit}u64}}")),
+            &directories(
+                &["notes"],
+                &format!("limits = {{invocations = {limit}u64}}"),
+            ),
         ),
         &format!(
-            "use @std.env.EnvReadArgs enduse
-            use @std.fs.DirReadText enduse
-            use @std.fs.FsError enduse
-            use @std.fs.RelativePath enduse
-            use @std.process.ExitCode enduse
-            proc hop0 takes {{notes: DirReadText at: RelativePath}}
-              returns code: ExitCode performs {{DirReadText}}
+            "use @std.env.EnvReadArgs
+            use @std.fs.DirReadText
+            use @std.fs.FsError
+            use @std.fs.RelativePath
+            use @std.process.ExitCode
+            proc hop0 {{notes: DirReadText at: RelativePath}} code: ExitCode performs {{DirReadText}}
               do
-                let outcome be await DirReadText.read(notes at) endlet
-                let Result.ok(value: _) be outcome else
-                  let Result.err(error: FsError.limitExceeded()) be outcome else
-                    return ExitCode(6u8)
+                let outcome = await (DirReadText.read notes at)
+                let (Result.ok value = _) = outcome otherwise
+                  let (Result.err error = (FsError.limitExceeded)) = outcome otherwise
+                    return (ExitCode 6u8)
                   endlet
-                  return ExitCode(5u8)
+                  return (ExitCode 5u8)
                 endlet
-                return await hop1(notes at)
+                return await (hop1 notes at)
               endproc
             {hops}
-            proc main takes {{args: EnvReadArgs notes: DirReadText}}
-              returns code: ExitCode performs {{DirReadText}}
+            proc main {{args: EnvReadArgs notes: DirReadText}} code: ExitCode performs {{DirReadText}}
               do
-                let Result.ok(value: at) be RelativePath([\"a.txt\"]) endlet
-                return await hop0(notes at)
+                let (Result.ok value = at) = (RelativePath [\"a.txt\"])
+                return await (hop0 notes at)
               endproc"
         ),
     );
@@ -451,8 +452,8 @@ fn counter(ran: &Ran, name: &str) -> u64 {
 /// the refusal of the read after them.
 #[test]
 fn native_tail_awaits_reuse_their_activation() {
-    let world = b"{format: @hostWorld.v2 directories: [\"/notes\"]
-        files: [\"/notes/a.txt\": \"hello\"] args: [\"/notes\"]}";
+    let world = b"{format = @hostWorld.v2 directories = [\"/notes\"]
+        files = [\"/notes/a.txt\" = \"hello\"] args = [\"/notes\"]}";
     let mut peaks = Vec::new();
     for transfers in [1_000, 10_000] {
         let tree = Tree::new("spinning");

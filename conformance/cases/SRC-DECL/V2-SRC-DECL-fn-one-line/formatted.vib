@@ -1,6 +1,4 @@
-fn next
-  takes {value: I32}
-  returns r: I32
+fn next {value: I32} r: I32
   do
-    return I32.add(value 1i32)
+    return (I32.add value 1i32)
 endfn

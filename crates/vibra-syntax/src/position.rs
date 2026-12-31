@@ -140,13 +140,13 @@ pub enum Owner {
 /// body of a `test`, the value of a module `let`, and the alias of a `use`.
 /// The signature of a callable is [`SIGNATURE_SECTIONS`].
 pub const STRUCTURE: &[(&str, &[&str])] = &[
-    ("type", &["of", "case"]),
+    ("type", &["="]),
     ("fn", &["do"]),
     ("proc", &["do"]),
     ("anonFn", &["do"]),
     ("anonProc", &["do"]),
-    ("test", &["takes", "do"]),
-    ("let", &["be"]),
+    ("test", &["do"]),
+    ("let", &["="]),
     ("use", &["as"]),
 ];
 
@@ -194,8 +194,10 @@ pub fn admitted_sections(kind: &str, owner: Owner) -> Vec<&'static str> {
 /// which closes every body, last.
 #[must_use]
 pub fn rank(word: &str) -> usize {
-    let word = if word == "case" { "of" } else { word };
-    section_rank(word).unwrap_or(usize::MAX)
+    if matches!(word, "=" | "case" | "signature") {
+        return 0;
+    }
+    section_rank(word).map_or(usize::MAX, |n| n + 1)
 }
 
 /// The structural facts of one position.
@@ -571,6 +573,7 @@ fn child_category(
                     | SyntaxKind::Params
                     | SyntaxKind::Labelled
                     | SyntaxKind::TypeParams
+                    | SyntaxKind::Given
                     | SyntaxKind::Let
                     | SyntaxKind::Arm
             )
@@ -613,6 +616,15 @@ fn region(parent: &CstNode, outer: Category, child: &CstNode, text: &str) -> Cat
         }
         let word = sibling.text(text);
         let category = match sibling.kind() {
+            SyntaxKind::Punctuation if word == "=" => {
+                current = if parent.kind() == SyntaxKind::TypeDecl {
+                    Category::Type
+                } else {
+                    Category::Expression
+                };
+                typed = false;
+                base
+            }
             SyntaxKind::Punctuation if word == ":" => {
                 current = Category::Type;
                 typed = false;
@@ -625,8 +637,7 @@ fn region(parent: &CstNode, outer: Category, child: &CstNode, text: &str) -> Cat
             }
             SyntaxKind::ReservedWord => {
                 current = match word {
-                    "be" | "else" => Category::Expression,
-                    "of" => Category::Type,
+                    "otherwise" | "else" => Category::Expression,
                     "impl" if parent.kind() == SyntaxKind::Impl => Category::Type,
                     "let" if parent.kind() == SyntaxKind::Let => Category::Pattern,
                     "case" if parent.kind() == SyntaxKind::Arm => Category::Pattern,
@@ -643,9 +654,7 @@ fn region(parent: &CstNode, outer: Category, child: &CstNode, text: &str) -> Cat
                     category
                 }
                 None if current == Category::Type => {
-                    if kind == SyntaxKind::Paren {
-                        Category::Type
-                    } else if typed {
+                    if typed {
                         current = after_type;
                         typed = false;
                         current
@@ -697,7 +706,7 @@ fn opens_section<'t>(node: &CstNode, text: &'t str) -> Option<&'t str> {
         node.children().iter().find(|child| !is_trivia(child))?
     };
     let word = first.text(text);
-    (first.kind() == SyntaxKind::ReservedWord && (word == "do" || is_section(word)))
+    (word == "=" || word == "do" || (!node.kind().is_leaf() && is_section(word)))
         .then_some(word)
 }
 
@@ -785,7 +794,9 @@ fn forms(path: &[&CstNode], text: &str, offset: usize) -> Option<Vec<&'static st
     Some(
         admitted_sections(kind, owner)
             .into_iter()
-            .filter(|section| !written.contains(section))
+            .filter(|section| {
+                matches!(*section, "requires" | "where") || !written.contains(section)
+            })
             .collect(),
     )
 }
@@ -801,7 +812,7 @@ fn labels(path: &[&CstNode], text: &str) -> Option<&'static [&'static str]> {
     let keyword = section
         .children()
         .iter()
-        .find(|child| child.kind() == SyntaxKind::ReservedWord)?
+        .find(|child| !is_trivia(child))?
         .text(text);
     Some(tag_set(keyword).unwrap_or(&[]))
 }

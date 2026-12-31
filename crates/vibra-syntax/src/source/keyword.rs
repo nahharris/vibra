@@ -1,6 +1,6 @@
 //! The roles of the reserved words in the source grammar.
 //!
-//! `docs/spec/01-source-language.md`, "Reserved words", lists the 47 words
+//! `docs/spec/01-source-language.md`, "Reserved words", lists the words
 //! ([`crate::RESERVED_WORDS`]). Every word has exactly one role here, and the
 //! lexer, the parser, the formatter, and the tests read these tables:
 //!
@@ -12,10 +12,8 @@
 //! - an expression word is an ordinary token of an expression
 //!   ([`EXPRESSION_WORDS`]).
 //!
-//! `do` is the one word with two readings: at a section boundary directly
-//! inside a `fn`, `proc`, or `test` it is the body section, closed by that
-//! declaration's own closer ([`BODY_CONSTRUCTS`]); anywhere else, a guard's
-//! operand included, it opens a block closed by `enddo`.
+//! `do` introduces a body. A standalone expression block has its own
+//! `block` opener and `endblock` closer.
 
 /// Every opener keyword with its typed closer.
 pub const CONSTRUCTS: &[(&str, &str)] = &[
@@ -24,12 +22,14 @@ pub const CONSTRUCTS: &[(&str, &str)] = &[
     ("impl", "endimpl"),
     ("fn", "endfn"),
     ("proc", "endproc"),
+    ("lambda", "endlambda"),
+    ("procLambda", "endprocLambda"),
     ("let", "endlet"),
     ("test", "endtest"),
     ("use", "enduse"),
     ("if", "endif"),
     ("match", "endmatch"),
-    ("do", "enddo"),
+    ("block", "endblock"),
 ];
 
 /// The openers of the seven top-level forms, in the order of the `top`
@@ -38,18 +38,15 @@ pub const TOP_LEVEL: &[&str] =
     &["use", "type", "interface", "fn", "proc", "let", "test"];
 
 /// The constructs in which `do` is the body section.
-pub const BODY_CONSTRUCTS: &[&str] = &["fn", "proc", "test"];
+pub const BODY_CONSTRUCTS: &[&str] = &["fn", "proc", "lambda", "procLambda", "test"];
 
 /// The section keywords, in the canonical order of the source chapter's
 /// "Canonical format". `as` and `be`, which that list does not name, come
 /// last: each is the only reorderable section of its form.
 pub const SECTIONS: &[&str] = &[
-    "of",
-    "takes",
-    "labelled",
-    "returns",
-    "given",
+    "generic",
     "where",
+    "invariant",
     "requires",
     "ensures",
     "performs",
@@ -61,14 +58,23 @@ pub const SECTIONS: &[&str] = &[
     "native",
     "doc",
     "as",
-    "be",
 ];
 
 /// The separators inside their constructs.
-pub const SEPARATORS: &[&str] = &["then", "else", "case"];
+pub const SEPARATORS: &[&str] = &[
+    "do",
+    "elseif",
+    "else",
+    "otherwise",
+    "case",
+    "endcase",
+    "endrequires",
+    "endensures",
+    "endinvariant",
+];
 
 /// The reserved words that are ordinary tokens of an expression.
-pub const EXPRESSION_WORDS: &[&str] = &["return", "try", "await", "void"];
+pub const EXPRESSION_WORDS: &[&str] = &["return", "try", "await", "void", "enum"];
 
 /// The reserved type heads of "Grammar": a type expression or type body that
 /// begins with one is parsed by that head's own production, never as an
@@ -89,20 +95,25 @@ pub const ADMISSIBLE_SECTIONS: &[(&str, &[&str])] = &[
     (
         "type",
         &[
-            "given",
+            "generic",
             "where",
+            "invariant",
             "role",
             "visibility",
             "representation",
             "doc",
         ],
     ),
-    ("interface", &["given", "role", "visibility", "doc"]),
+    (
+        "interface",
+        &["generic", "where", "role", "visibility", "doc"],
+    ),
     ("impl", &[]),
     (
         "fn",
         &[
-            "given",
+            "generic",
+            "where",
             "requires",
             "ensures",
             "visibility",
@@ -115,7 +126,8 @@ pub const ADMISSIBLE_SECTIONS: &[(&str, &[&str])] = &[
     (
         "proc",
         &[
-            "given",
+            "generic",
+            "where",
             "requires",
             "ensures",
             "performs",
@@ -125,22 +137,25 @@ pub const ADMISSIBLE_SECTIONS: &[(&str, &[&str])] = &[
             "doc",
         ],
     ),
-    ("anonFn", &["given", "requires", "ensures"]),
-    ("anonProc", &["given", "requires", "ensures", "performs"]),
+    ("anonFn", &["generic", "where", "requires", "ensures"]),
+    (
+        "anonProc",
+        &["generic", "where", "requires", "ensures", "performs"],
+    ),
     ("test", &["performs"]),
     ("let", &["visibility", "doc"]),
 ];
 
 /// The sections of a callable's signature, admitted by every `fn` and
 /// `proc`, named or anonymous, in the order of the `signature` production.
-pub const SIGNATURE_SECTIONS: &[&str] = &["takes", "labelled", "returns"];
+pub const SIGNATURE_SECTIONS: &[&str] = &[];
 
 /// The sections a member of an `impl` does not declare: the guards, from the
 /// type chapter's "Implementations", because the contract's guards are its
 /// guards; and `visibility`, from the source chapter's "`impl`", because it
 /// has the access of the interface member it implements.
 pub const IMPLEMENTATION_MEMBER_EXCLUDED: &[&str] =
-    &["requires", "ensures", "where", "visibility"];
+    &["requires", "ensures", "visibility"];
 
 /// The sections a member of an `interface` does not declare: `visibility`,
 /// from the source chapter's "`interface`", because a member has the

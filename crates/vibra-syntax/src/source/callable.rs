@@ -12,9 +12,7 @@
 
 use super::construct::is_trivia;
 use super::declaration::{Ident, name_of};
-use super::expr::{
-    Expr, group_entries, is_mark, is_word, read_expr, read_label, significant,
-};
+use super::expr::{Expr, group_entries, is_mark, is_word, read_expr, significant};
 use super::keyword::is_section;
 use super::pattern::{Pattern, read_pattern};
 use super::section::{Construct, Doc, Given, StringSection, TagSection};
@@ -42,6 +40,13 @@ pub struct Callable<'a> {
 /// The children of a node between its opener and its closer.
 fn contents(node: &CstNode) -> &[CstNode] {
     let children = node.children();
+    if node.kind() == SyntaxKind::AssocConst
+        || children
+            .last()
+            .is_some_and(|n| n.kind() == SyntaxKind::Signature)
+    {
+        return children.get(1..).unwrap_or_default();
+    }
     children
         .get(1..children.len().saturating_sub(1))
         .unwrap_or_default()
@@ -60,6 +65,7 @@ impl<'a> Callable<'a> {
         matches!(
             node.kind(),
             SyntaxKind::FnDecl
+                | SyntaxKind::AssocConst
                 | SyntaxKind::ProcDecl
                 | SyntaxKind::AnonFn
                 | SyntaxKind::AnonProc
@@ -152,13 +158,23 @@ impl<'a> Callable<'a> {
     /// The result name and type of `returns`.
     #[must_use]
     pub fn result(&self) -> Option<(Ident<'a>, TypeExpr<'a>)> {
+        if self.is_constant() {
+            let items = significant(self.node);
+            return Some((self.name()?, read_type(&items, &mut 3, self.text)?));
+        }
         self.signatures().iter().find_map(Signature::result)
+    }
+
+    /// Whether this member is read by a qualified constant selector.
+    #[must_use]
+    pub fn is_constant(&self) -> bool {
+        self.node.kind() == SyntaxKind::AssocConst
     }
 
     /// The `given` section.
     #[must_use]
     pub fn given(&self) -> Option<Given<'a>> {
-        child(self.node, SyntaxKind::Given).and_then(|node| Given::new(node, self.text))
+        Given::new(self.node, self.text)
     }
 
     /// The `requires` guard.
@@ -166,6 +182,16 @@ impl<'a> Callable<'a> {
     pub fn requires(&self) -> Option<Guard<'a>> {
         child(self.node, SyntaxKind::Requires)
             .and_then(|node| Guard::new(node, self.text))
+    }
+
+    /// Preconditions in source order.
+    #[must_use]
+    pub fn preconditions(&self) -> Vec<Guard<'a>> {
+        contents(self.node)
+            .iter()
+            .filter(|n| n.kind() == SyntaxKind::Requires)
+            .filter_map(|n| Guard::new(n, self.text))
+            .collect()
     }
 
     /// The `ensures` guard.
@@ -246,6 +272,9 @@ pub(crate) fn params_of<'a>(
         let Some(ty) = read_type(&items, &mut at, text) else {
             break;
         };
+        if items.get(at).is_some_and(|n| is_mark(n, text, "=")) {
+            break;
+        }
         entries.push((pattern, ty));
     }
     entries
@@ -284,18 +313,35 @@ impl<'a> Signature<'a> {
     /// The `labelled` parameters, each a name, a type, and a default.
     #[must_use]
     pub fn labelled(&self) -> Vec<(Ident<'a>, TypeExpr<'a>, Expr<'a>)> {
-        let Some(labelled) = self.part(SyntaxKind::Labelled) else {
+        let Some(labelled) = self.part(SyntaxKind::Params) else {
             return Vec::new();
         };
         let text = self.text;
         let items = group_entries(labelled);
         let mut at = 0;
         let mut entries = Vec::new();
-        while let Some(name) = read_label(&items, &mut at, text) {
+        for _ in self.takes() {
+            read_pattern(&items, &mut at, text);
+            at += 1;
+            read_type(&items, &mut at, text);
+        }
+        while let Some(pattern) = read_pattern(&items, &mut at, text) {
+            let Some(name) = pattern
+                .node()
+                .children()
+                .first()
+                .and_then(|node| name_of(node, text))
+            else {
+                break;
+            };
+            if !items.get(at).is_some_and(|n| is_mark(n, text, ":")) {
+                break;
+            }
+            at += 1;
             let Some(ty) = read_type(&items, &mut at, text) else {
                 break;
             };
-            if !items.get(at).is_some_and(|be| is_word(be, text, "be")) {
+            if !items.get(at).is_some_and(|be| is_mark(be, text, "=")) {
                 break;
             }
             at += 1;
@@ -314,7 +360,7 @@ impl<'a> Signature<'a> {
         let items = significant(self.node);
         let returns = items
             .iter()
-            .position(|item| is_word(item, text, "returns"))?;
+            .position(|item| item.kind() == SyntaxKind::Params)?;
         let name = name_of(items.get(returns + 1)?, text)?;
         if !items
             .get(returns + 2)

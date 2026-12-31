@@ -1,8 +1,7 @@
-type Tree(T)
-  given {T: Ordered}
-  case leaf
-  case node {value: T}
+type Tree
+  = enum {leaf: {}
+  node: {value: T}} generic {T} where T: Ordered
 endtype
-type Plain of I32 endtype
+type Plain = I32
 
-fn f returns r: I32 do let t be Tree.node(value: Plain(1i32)) endlet return 0i32 endfn
+fn f {} r: I32 do let t = (Tree.node value = (Plain 1i32)) return 0i32 endfn

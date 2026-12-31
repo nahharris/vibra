@@ -23,31 +23,30 @@ const OTHER: &str = "approvals/other.vibon";
 
 /// The second binary target `@other` the two-target rows add.
 const OTHER_TARGET: &str = "    {
-      name: @other
-      kind: @bin
-      root: \"src/other\"
-      entry: @other.main.main
-      effects: [@std.io.StdoutText]
-      grants: [
-        @out: {provider: @host.io.stdout resource: {kind: @processStream} after: []}
+      name = @other
+      kind = @bin
+      root = \"src/other\"
+      entry = @other.main.main
+      effects = [@std.io.StdoutText]
+      grants = [
+        @out = {provider = @host.io.stdout resource = {kind = @processStream} after = []}
       ]
     }
   ]
-  dependencies:";
+  dependencies =";
 
 /// The program of `@other`.
-const OTHER_MAIN: &str = "use @std.io.StdoutText enduse
+const OTHER_MAIN: &str = "use @std.io.StdoutText
 
-use @std.process.ExitCode enduse
+use @std.process.ExitCode
 
 proc main
-  takes {out: StdoutText}
-  returns code: ExitCode
+  {out: StdoutText} code: ExitCode
   performs {StdoutText}
   visibility @public
   do
-    let _ be await StdoutText.write(out \"other\\n\") endlet
-    return ExitCode(0u8)
+    let _ = await (StdoutText.write out \"other\\n\")
+    return (ExitCode 0u8)
 endproc
 ";
 
@@ -56,7 +55,7 @@ fn two_targets(label: &str) -> TempDir {
     let tree = gate_copy(label);
     let project =
         tree.read("project.vibon")
-            .replacen("  ]\n  dependencies:", OTHER_TARGET, 1);
+            .replacen("  ]\n  dependencies =", OTHER_TARGET, 1);
     assert!(project.contains("@other.main.main"));
     tree.write("project.vibon", &project);
     tree.write("src/other/main.vib", OTHER_MAIN);
@@ -119,7 +118,8 @@ fn identity(tree: &TempDir, path: &str) -> String {
 /// Changes the policy of the binding `@logs`: its recipe changes.
 fn change_policy(tree: &TempDir) {
     let project = tree.read("project.vibon");
-    let changed = project.replacen("names: [\"gate.log\"]", "names: [\"gate.txt\"]", 1);
+    let changed =
+        project.replacen("names = [\"gate.log\"]", "names = [\"gate.txt\"]", 1);
     assert_ne!(project, changed);
     tree.write("project.vibon", &changed);
 }
@@ -129,7 +129,7 @@ fn type_error(tree: &TempDir) {
     let main = tree.read("src/gate/main.vib");
     tree.write(
         "src/gate/main.vib",
-        &format!("{main}\nfn wrong returns r: I32 do return \"text\" endfn\n"),
+        &format!("{main}\nfn wrong {{}} r: I32 do return \"text\" endfn\n"),
     );
 }
 
@@ -276,7 +276,7 @@ fn atk_approve_write_preview_agrees() {
     let text = tree.read(path);
     tree.write(
         path,
-        &format!("{text}\nfn wrong returns r: I32 do return \"text\" endfn\n"),
+        &format!("{text}\nfn wrong {{}} r: I32 do return \"text\" endfn\n"),
     );
     let before = contents(tree.path());
     let (preview_code, preview) = approve_in(tree.path(), &["@gate"]);
@@ -298,7 +298,7 @@ fn refused_on_error_in(tree: &TempDir, path: &str) {
     let text = tree.read(path);
     tree.write(
         path,
-        &format!("{text}\nfn wrong returns r: I32 do return \"text\" endfn\n"),
+        &format!("{text}\nfn wrong {{}} r: I32 do return \"text\" endfn\n"),
     );
     let before = contents(tree.path());
     let (code, document) = write(tree.path(), "@gate", &[]);
@@ -368,7 +368,7 @@ fn change_policy_back(tree: &TempDir) {
     let project = tree.read("project.vibon");
     tree.write(
         "project.vibon",
-        &project.replacen("names: [\"gate.txt\"]", "names: [\"gate.log\"]", 1),
+        &project.replacen("names = [\"gate.txt\"]", "names = [\"gate.log\"]", 1),
     );
 }
 
@@ -512,8 +512,8 @@ fn padded(label: &str, length: usize) -> TempDir {
     let tree = gate_copy(label);
     let project = tree.read("project.vibon");
     let padded = project.replacen(
-        "names: [\"GATE_METRICS\"]",
-        &format!("names: [\"GATE_METRICS\" \"y{}\"]", "x".repeat(length)),
+        "names = [\"GATE_METRICS\"]",
+        &format!("names = [\"GATE_METRICS\" \"y{}\"]", "x".repeat(length)),
         1,
     );
     assert_ne!(project, padded);
@@ -743,7 +743,7 @@ fn atk_approve_write_not_by_plan() {
             "edit",
             "replace",
             "@gatePure.paths.logName.do",
-            "\"return Str.concat(name \\\".text\\\")\"",
+            "\"return (Str.concat name \\\".text\\\")\"",
             "--write",
         ],
     );

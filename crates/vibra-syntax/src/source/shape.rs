@@ -12,11 +12,11 @@
 //! expr        = "return", expr | unary ;
 //! unary       = "try", unary | "await", unary | postfix ;
 //! postfix     = primary, { "(", { argument }, ")" | ".", identifier } ;
-//! argument    = expr | identifier, ":", expr ;
-//! if          = "if", expr, "then", body, [ "else", body ], "endif" ;
+//! argument    = expr | identifier, "=", expr ;
+//! if          = "if", expr, "do", body, { "elseif", expr, "do", body }, [ "else", body ], "endif" ;
 //! match       = "match", expr, arm, { arm }, "endmatch" ;
-//! arm         = "case", pattern, body ;
-//! do-block    = "do", body, "enddo" ;
+//! arm         = "case", pattern, [ "when", expr ], "do", body, "endcase" ;
+//! block       = "block", body, "endblock" ;
 //! pattern     = discard | pattern-literal | path | path, "(", … ")"
 //!             | "{", … "}" | "[", { pattern }, "]" ;
 //! ```
@@ -35,7 +35,7 @@
 //!   `@syntax.invalidForm` once over the balanced parenthesized form.
 //! - `{…}` is a record value when its first entry is labelled, then every
 //!   entry is; `[…]` is a dict when its first entry has a key, then every
-//!   entry has; `[:]` is the empty dict. A pattern brace follows the same
+//!   entry has; `[=]` is the empty dict. A pattern brace follows the same
 //!   rule, and a constructor pattern is positional or labelled. A form that
 //!   breaks its rule is `@syntax.invalidForm` over the form and is kept
 //!   unshaped in an `@error` node.
@@ -80,17 +80,16 @@ enum Role {
     Test,
     /// `{…}` after `takes`: the parameter patterns and their types.
     Params,
-    /// `{…}` after `labelled`: the labelled parameters and their defaults.
-    Labelled,
     /// A top-level `let`.
     ModuleLet,
+    Associated(bool),
     /// A local `let`.
     Let,
     /// `if … endif`.
     If,
     /// `match … endmatch`.
     Match,
-    /// `do … enddo`.
+    /// `do … endblock`.
     Do,
     /// `(…)` after a callee.
     Arguments,
@@ -181,22 +180,6 @@ fn construct_keyword<'t>(node: &CstNode, text: &'t str) -> Option<&'t str> {
     (node.kind() == SyntaxKind::Construct)
         .then(|| node.children().first().map(|keyword| keyword.text(text)))
         .flatten()
-}
-
-/// Whether a generic `fn` or `proc` construct is named.
-fn is_named_callable(node: &CstNode) -> bool {
-    let children = node.children();
-    children
-        .get(1..children.len().saturating_sub(1))
-        .unwrap_or_default()
-        .iter()
-        .find(|child| !is_trivia(child))
-        .is_some_and(|first| {
-            matches!(
-                first.kind(),
-                SyntaxKind::Identifier | SyntaxKind::ReservedWord
-            )
-        })
 }
 
 /// How an expression's first item starts it.
@@ -300,8 +283,8 @@ impl<'t> Level<'t> {
         self.peek_sig().is_some_and(|item| self.is_mark(item, mark))
     }
 
-    /// Whether the next significant item is a name followed by `:`: a label.
-    fn next_is_label(&self) -> bool {
+    /// Whether the next significant item is a name followed by a slot delimiter.
+    fn next_is_label(&self, delimiter: &str) -> bool {
         let Some(at) = self.next_sig() else {
             return false;
         };
@@ -314,14 +297,14 @@ impl<'t> Level<'t> {
         }) && self
             .sig_from(at + 1)
             .and_then(|colon| self.item(colon))
-            .is_some_and(|colon| self.is_mark(colon, ":"))
+            .is_some_and(|colon| self.is_mark(colon, delimiter))
     }
 
     fn push_diagnostic(&mut self, code: DiagnosticCode, span: ByteSpan, message: &str) {
         self.diagnostics.push(Diagnostic::new(code, span, message));
     }
 
-    /// Reads a label and its `:`; a reserved word is the label, reported.
+    /// Reads a label and its delimiter; a reserved word is the label, reported.
     fn label(&mut self, out: &mut Vec<Slot>) {
         self.trivia(out);
         if let Some(word) = self.bump() {
@@ -497,30 +480,23 @@ impl<'t> Level<'t> {
         Some(match node.kind() {
             SyntaxKind::Brace => Start::Primary(Slot::Visit(node, Role::Product)),
             SyntaxKind::Bracket => Start::Primary(Slot::Visit(node, Role::Collection)),
-            SyntaxKind::Paren => {
-                self.push_diagnostic(
-                    DiagnosticCode::SyntaxInvalidForm,
-                    node.span(),
-                    "`(` never starts an expression: there are no grouping parentheses",
-                );
-                Start::Alone(Slot::Ready(as_error(node)))
-            }
+            SyntaxKind::Paren => Start::Primary(Slot::Visit(node, Role::Arguments)),
             SyntaxKind::Construct => match construct_keyword(&node, text) {
                 Some("if") => Start::Primary(Slot::Visit(node, Role::If)),
                 Some("match") => Start::Primary(Slot::Visit(node, Role::Match)),
-                Some("do") => Start::Primary(Slot::Visit(node, Role::Do)),
+                Some("block") => Start::Primary(Slot::Visit(node, Role::Do)),
                 Some("let") => {
                     let keyword =
                         node.children().first().map_or(node.span(), CstNode::span);
                     self.push_diagnostic(
                         DiagnosticCode::SyntaxMisplacedBinding,
                         keyword,
-                        "a `let` is a statement; a `do` block holds one where an expression is required",
+                        "a `let` is a statement; a `block` expression holds one where an expression is required",
                     );
                     Start::Alone(Slot::Visit(node, Role::Let))
                 }
-                Some(word @ ("fn" | "proc")) if !is_named_callable(&node) => {
-                    let kind = if word == "fn" {
+                Some(word @ ("lambda" | "procLambda")) => {
+                    let kind = if word == "lambda" {
                         CallableKind::Fn
                     } else {
                         CallableKind::Proc
@@ -544,7 +520,7 @@ impl<'t> Level<'t> {
         })
     }
 
-    /// Reads the applications and field reads after a primary into `chain`.
+    /// Reads the field selections after a primary into `chain`.
     fn suffixes(&mut self, chain: &mut Vec<Slot>) {
         while let Some(at) = self.next_sig() {
             let Some(item) = self.item(at) else {
@@ -553,10 +529,42 @@ impl<'t> Level<'t> {
             if item.keyword {
                 break;
             }
-            if item.node.kind() == SyntaxKind::Paren {
+            if item.node.kind() == SyntaxKind::Paren
+                && item.node.span().start() == self.last_end
+            {
+                self.push_diagnostic(
+                    DiagnosticCode::SyntaxInvalidForm,
+                    item.node.span(),
+                    "write a prefix call or separate the next expression with whitespace",
+                );
+                if let Some(invalid) = self.bump() {
+                    chain.push(Slot::Ready(as_error(invalid)));
+                }
+                continue;
+            }
+            if self.is_mark(item, ".")
+                && self
+                    .sig_from(at + 1)
+                    .and_then(|i| self.item(i))
+                    .is_some_and(|n| n.node.kind() == SyntaxKind::Paren)
+            {
+                self.push_next(chain);
                 self.trivia(chain);
-                if let Some(paren) = self.bump() {
-                    chain.push(Slot::Visit(paren, Role::Arguments));
+                if let Some(group) = self.bump() {
+                    let span = group.span();
+                    let list = shape_type_list(
+                        vec![group],
+                        false,
+                        self.text,
+                        &mut self.diagnostics,
+                    );
+                    let nodes: Vec<_> = list.nodes.iter().collect();
+                    let valid = super::types::read_type(&nodes,&mut 0,self.text).and_then(|ty|ty.form()).is_some_and(|form|
+                        matches!(form,super::types::TypeForm::Path{positional,labelled,..} if !positional.is_empty() && labelled.is_empty()));
+                    if !valid || !self.next_is_mark(".") {
+                        self.push_diagnostic(DiagnosticCode::SyntaxInvalidForm,span,"an applied selector needs an interface, positional type arguments and a member");
+                    }
+                    chain.extend(list.nodes.into_iter().map(Slot::Ready));
                 }
                 continue;
             }
@@ -666,6 +674,13 @@ impl<'t> Level<'t> {
                 }
                 return true;
             }
+            SyntaxKind::Paren => {
+                self.trivia(out);
+                if let Some(group) = self.bump() {
+                    out.push(Slot::Visit(group, Role::PatternArguments));
+                }
+                return true;
+            }
             SyntaxKind::Brace | SyntaxKind::Bracket => {
                 self.trivia(out);
                 if let Some(group) = self.bump() {
@@ -709,15 +724,6 @@ impl<'t> Level<'t> {
             self.push_next(&mut parts);
         }
         out.push(Slot::Wrap(SyntaxKind::Path, parts, at));
-        let applied = self
-            .peek_sig()
-            .is_some_and(|item| !item.keyword && item.node.kind() == SyntaxKind::Paren);
-        if applied {
-            self.trivia(out);
-            if let Some(paren) = self.bump() {
-                out.push(Slot::Visit(paren, Role::PatternArguments));
-            }
-        }
     }
 
     /// The end of the type expression at the next significant item: a
@@ -725,11 +731,16 @@ impl<'t> Level<'t> {
     fn type_end(&self) -> Option<usize> {
         let first = self.next_sig()?;
         let item = self.item(first)?;
+        if item.node.text(self.text) == "enum" {
+            let cases = self.sig_from(first + 1)?;
+            return (self.item(cases)?.node.kind() == SyntaxKind::Brace)
+                .then_some(cases + 1);
+        }
         if item.keyword {
             return None;
         }
         match item.node.kind() {
-            SyntaxKind::Atom | SyntaxKind::Brace => Some(first + 1),
+            SyntaxKind::Atom | SyntaxKind::Brace | SyntaxKind::Paren => Some(first + 1),
             SyntaxKind::Identifier => {
                 let mut last = first;
                 while let Some(dot) = self.sig_from(last + 1) {
@@ -746,13 +757,6 @@ impl<'t> Level<'t> {
                         break;
                     }
                     last = name;
-                }
-                if let Some(paren) = self.sig_from(last + 1)
-                    && self.item(paren).is_some_and(|item| {
-                        !item.keyword && item.node.kind() == SyntaxKind::Paren
-                    })
-                {
-                    last = paren;
                 }
                 Some(last + 1)
             }
@@ -781,18 +785,27 @@ impl<'t> Level<'t> {
     // Constructs.
 
     fn if_parts(&mut self, out: &mut Vec<Slot>) {
-        if !self.expr(out) {
-            self.malformed = true;
-        }
-        self.strays(out, &|level, item| {
-            level.is_word(item, "then") || level.is_word(item, "else")
-        });
-        if self.next_is_word("then") {
+        let boundary = |level: &Self, item: &Item| {
+            level.is_word(item, "else") || level.is_word(item, "elseif")
+        };
+        loop {
+            if !self.expr(out) {
+                self.malformed = true;
+            }
+            self.strays(out, &|level, item| {
+                level.is_word(item, "do") || boundary(level, item)
+            });
+            if self.next_is_word("do") {
+                self.push_next(out);
+            } else {
+                self.malformed = true;
+            }
+            self.body(out, &boundary);
+            if !self.next_is_word("elseif") {
+                break;
+            }
             self.push_next(out);
-        } else {
-            self.malformed = true;
         }
-        self.body(out, &|level, item| level.is_word(item, "else"));
         if self.next_is_word("else") {
             self.push_next(out);
             self.body(out, &|_, _| false);
@@ -826,7 +839,28 @@ impl<'t> Level<'t> {
                     self.malformed = true;
                 }
             }
-            self.body(&mut arm, &is_case);
+            if self.peek_sig().is_some_and(|item| {
+                item.node.kind() == SyntaxKind::Identifier
+                    && item.node.text(self.text) == "when"
+            }) {
+                self.push_next(&mut arm);
+                if !self.expr(&mut arm) {
+                    self.malformed = true;
+                }
+            }
+            if self.next_is_word("do") {
+                self.push_next(&mut arm);
+            } else {
+                self.malformed = true;
+            }
+            self.body(&mut arm, &|level, item| {
+                is_case(level, item) || level.is_word(item, "endcase")
+            });
+            if self.next_is_word("endcase") {
+                self.push_next(&mut arm);
+            } else {
+                self.malformed = true;
+            }
             out.push(Slot::Wrap(SyntaxKind::Arm, arm, at));
             arms += 1;
         }
@@ -848,10 +882,7 @@ impl<'t> Level<'t> {
             self.push_next(out);
             self.written_type(out);
         }
-        let has_be = self
-            .peek_sig()
-            .is_some_and(|item| item.keyword && item.node.text(self.text) == "be");
-        if !has_be {
+        if !self.next_is_mark("=") {
             self.malformed = true;
             self.rest(out);
             return;
@@ -860,7 +891,7 @@ impl<'t> Level<'t> {
         if !self.expr(out) {
             self.malformed = true;
         }
-        if self.next_is_word("else") {
+        if self.next_is_word("otherwise") {
             self.push_next(out);
             self.body(out, &|_, _| false);
             return;
@@ -868,7 +899,7 @@ impl<'t> Level<'t> {
         self.sections(out, &[]);
     }
 
-    fn module_let_parts(&mut self, out: &mut Vec<Slot>) {
+    fn module_let_parts(&mut self, out: &mut Vec<Slot>, associated: Option<bool>) {
         let named = self.peek_sig().is_some_and(|item| {
             !item.keyword
                 && matches!(
@@ -903,23 +934,34 @@ impl<'t> Level<'t> {
             self.rest(out);
             return;
         }
+        if associated == Some(false) {
+            self.malformed |= self.peek_sig().is_some();
+            return;
+        }
+        if !self.next_is_mark("=") {
+            self.malformed = true;
+            self.rest(out);
+            return;
+        }
+        self.push_next(out);
+        if associated.is_some() {
+            self.trivia(out);
+            let at = self.last_end;
+            let mut value = Vec::new();
+            if !self.expr(&mut value) || self.peek_sig().is_some() {
+                self.malformed = true;
+            }
+            out.push(Slot::Wrap(SyntaxKind::Body, value, at));
+            return;
+        }
+        if !self.expr(out) {
+            self.malformed = true;
+        }
         self.sections(out, admissible_sections("let").unwrap_or_default());
     }
 
-    /// Reads the sections of a `let` after its head: `be` and its
-    /// expression, the sections of `admitted`, and nothing else. A section
-    /// that is repeated is already `@syntax.duplicateSection`, and `as` is
-    /// already `@syntax.invalidForm`. In a module value, `be` and its
-    /// initializer come last: a section after them is `@syntax.invalidForm`
-    /// at that section. Any other section is `@syntax.invalidSection` over
-    /// the section.
     fn sections(&mut self, out: &mut Vec<Slot>, admitted: &[&str]) {
         let mut seen: Vec<String> = Vec::new();
-        // A local `let` has read its `be` already.
-        let local = admitted.is_empty();
-        if local {
-            seen.push("be".to_owned());
-        }
         while let Some(item) = self.peek_sig() {
             if !item.keyword {
                 self.strays(out, &|_, item| item.keyword);
@@ -928,26 +970,8 @@ impl<'t> Level<'t> {
             let word = item.node.text(self.text).to_owned();
             self.trivia(out);
             let repeated = seen.contains(&word);
-            if word == "be" && !repeated {
-                seen.push(word);
-                self.push_next(out);
-                if !self.expr(out) {
-                    self.malformed = true;
-                }
-                continue;
-            }
             let region = self.region();
-            let after_be = !local && seen.iter().any(|seen| seen == "be");
             if repeated || word == "as" {
-                out.push(Slot::Ready(error_node(region)));
-            } else if after_be {
-                seen.push(word);
-                let span = region_span(&region);
-                self.push_diagnostic(
-                    DiagnosticCode::SyntaxInvalidForm,
-                    span,
-                    "a module value's sections sit between its type and `be`",
-                );
                 out.push(Slot::Ready(error_node(region)));
             } else if admitted.contains(&word.as_str()) {
                 seen.push(word.clone());
@@ -957,13 +981,10 @@ impl<'t> Level<'t> {
                 self.push_diagnostic(
                     DiagnosticCode::SyntaxInvalidSection,
                     span,
-                    "a `let` admits only `be`, and a module value `visibility` and `doc`",
+                    "only module bindings accept `visibility` and `doc` clauses",
                 );
                 out.push(Slot::Ready(error_node(region)));
             }
-        }
-        if !seen.iter().any(|word| word == "be") {
-            self.malformed = true;
         }
     }
 
@@ -1017,10 +1038,47 @@ impl<'t> Level<'t> {
 
     // Groups.
 
+    fn anonymous_head(&mut self, out: &mut Vec<Slot>, call: bool) -> bool {
+        if !self.next_is_mark(".") {
+            return false;
+        }
+        self.trivia(out);
+        let Some(dot) = self.bump() else { return false };
+        let at = dot.span().start();
+        if !self.peek_sig().is_some_and(|item| {
+            item.node.kind() == SyntaxKind::Identifier
+                && item.node.span().start() == dot.span().end()
+        }) {
+            self.malformed = true;
+            out.push(Slot::Ready(dot));
+            return true;
+        }
+        let mut parts = vec![Slot::Ready(dot)];
+        self.push_next(&mut parts);
+        let path = Slot::Wrap(SyntaxKind::Path, parts, at);
+        out.push(if call {
+            Slot::Wrap(SyntaxKind::Postfix, vec![path], at)
+        } else {
+            path
+        });
+        true
+    }
+
     fn argument_entries(&mut self, out: &mut Vec<Slot>) {
+        if !self.anonymous_head(out, true)
+            && (self.next_is_label("=") || !self.expr(out))
+        {
+            self.malformed = true;
+            return;
+        }
+        let mut labelled = false;
         while self.next_sig().is_some() {
-            if self.next_is_label() {
+            if self.next_is_label("=") {
+                labelled = true;
                 self.label(out);
+            } else if labelled {
+                self.malformed = true;
+                return;
             }
             if !self.expr(out) {
                 self.malformed = true;
@@ -1030,9 +1088,9 @@ impl<'t> Level<'t> {
     }
 
     fn product_entries(&mut self, out: &mut Vec<Slot>) {
-        let record = self.next_is_label();
+        let record = self.next_is_label("=");
         while self.next_sig().is_some() {
-            if self.next_is_label() != record {
+            if self.next_is_label("=") != record {
                 self.malformed = true;
                 return;
             }
@@ -1047,7 +1105,7 @@ impl<'t> Level<'t> {
     }
 
     fn collection_entries(&mut self, out: &mut Vec<Slot>) {
-        if self.next_is_mark(":") {
+        if self.next_is_mark("=") {
             self.push_next(out);
             if self.next_sig().is_some() {
                 self.malformed = true;
@@ -1060,7 +1118,7 @@ impl<'t> Level<'t> {
                 self.malformed = true;
                 return;
             }
-            let keyed = self.next_is_mark(":");
+            let keyed = self.next_is_mark("=");
             if *dict.get_or_insert(keyed) != keyed {
                 self.malformed = true;
                 return;
@@ -1076,9 +1134,9 @@ impl<'t> Level<'t> {
     }
 
     fn pattern_entries(&mut self, out: &mut Vec<Slot>, labels: bool) {
-        let labelled = self.next_is_label();
+        let labelled = self.next_is_label("=");
         while self.next_sig().is_some() {
-            if self.next_is_label() != labelled || (labelled && !labels) {
+            if self.next_is_label("=") != labelled || (labelled && !labels) {
                 self.malformed = true;
                 return;
             }
@@ -1107,23 +1165,30 @@ fn region_span(region: &[CstNode]) -> ByteSpan {
 /// The node kind and the message of a construct role.
 const fn construct_role(role: Role) -> Option<(SyntaxKind, &'static str)> {
     Some(match role {
+        Role::Associated(_) => (
+            SyntaxKind::AssocConst,
+            "declare `let name: Type` on an interface and supply `let name: Type = value` in its implementation",
+        ),
         Role::ModuleLet => (
             SyntaxKind::ModuleLet,
-            "a module value is `let name: Type`, its `visibility` and `doc`, `be` and one expression, and `endlet`",
+            "a module value is `let name: Type = expression`, followed by `endlet` only when visibility or documentation clauses are present",
         ),
         Role::Let => (
             SyntaxKind::Let,
-            "a `let` is `let pattern [: Type] be expression [else body] endlet`",
+            "a `let` is `let pattern [: Type] = expression [otherwise body endlet]`",
         ),
         Role::If => (
             SyntaxKind::If,
-            "an `if` is `if condition then body [else body] endif`",
+            "an `if` is `if condition do body {elseif condition do body} [otherwise body endlet] endif`",
         ),
         Role::Match => (
             SyntaxKind::Match,
-            "a `match` is `match subject`, one or more `case pattern body` arms, and `endmatch`",
+            "a `match` is `match subject`, one or more `case pattern [when predicate] do body endcase` arms, and `endmatch`",
         ),
-        Role::Do => (SyntaxKind::DoBlock, "a `do` block holds statements only"),
+        Role::Do => (
+            SyntaxKind::DoBlock,
+            "a `block` expression holds statements only",
+        ),
         _ => return None,
     })
 }
@@ -1135,7 +1200,7 @@ const fn group_message(role: Role) -> &'static str {
             "a brace value is all positional (a tuple) or all labelled (a record)"
         }
         Role::Collection => {
-            "a bracket value is all elements (a list) or all `key: value` entries (a dict)"
+            "a bracket value is all elements (a list) or all `key = value` entries (a dict)"
         }
         Role::PatternArguments => {
             "a constructor pattern is all positional or all labelled patterns"
@@ -1145,8 +1210,7 @@ const fn group_message(role: Role) -> &'static str {
         }
         Role::PatternList => "a list pattern holds patterns only",
         Role::Params => "parameters are `pattern: Type` entries",
-        Role::Labelled => "labelled parameters are `name: Type be default` entries",
-        _ => "arguments are expressions, each with an optional `label:`",
+        _ => "arguments are expressions, each with an optional `label =`",
     }
 }
 
@@ -1182,7 +1246,11 @@ fn visit(
         _ => {}
     }
     if let Some((construct, message)) = construct_role(role) {
-        let closer = children.pop();
+        let short = matches!(role, Role::Let | Role::ModuleLet | Role::Associated(_))
+            && children.last().is_some_and(|n| {
+                n.kind() != SyntaxKind::Missing && n.text(text) != "endlet"
+            });
+        let closer = if short { None } else { children.pop() };
         let mut rest = children.into_iter();
         let opener = rest.next();
         let start = opener
@@ -1191,7 +1259,10 @@ fn visit(
         let mut level = Level::new(flatten(rest.collect()), text, start);
         let mut slots: Vec<Slot> = opener.into_iter().map(Slot::Ready).collect();
         match role {
-            Role::ModuleLet => level.module_let_parts(&mut slots),
+            Role::ModuleLet => level.module_let_parts(&mut slots, None),
+            Role::Associated(supplied) => {
+                level.module_let_parts(&mut slots, Some(supplied))
+            }
             Role::Let => level.let_parts(&mut slots),
             Role::If => level.if_parts(&mut slots),
             Role::Match => level.match_parts(&mut slots),
@@ -1233,9 +1304,21 @@ fn visit(
         Role::Arguments => level.argument_entries(&mut slots),
         Role::Product => level.product_entries(&mut slots),
         Role::Collection => level.collection_entries(&mut slots),
+        Role::PatternArguments => {
+            if level.anonymous_head(&mut slots, false) {
+                level.pattern_entries(&mut slots, true);
+            } else if level
+                .peek_sig()
+                .is_some_and(|item| item.node.kind() == SyntaxKind::Identifier)
+            {
+                level.path(&mut slots);
+                level.pattern_entries(&mut slots, true);
+            } else {
+                level.malformed = true;
+            }
+        }
         Role::PatternList => level.pattern_entries(&mut slots, false),
         Role::Params => level.param_entries(&mut slots),
-        Role::Labelled => level.labelled_entries(&mut slots),
         _ => level.pattern_entries(&mut slots, true),
     }
     level.trivia(&mut slots);
@@ -1244,7 +1327,6 @@ fn visit(
         slots.extend(closer.map(Slot::Ready));
         let kind = match role {
             Role::Params => SyntaxKind::Params,
-            Role::Labelled => SyntaxKind::Labelled,
             _ => kind,
         };
         return (kind, slots, span.start());
@@ -1345,8 +1427,26 @@ pub(crate) fn shape_where_operand(
         if !level.expr(&mut slots) {
             level.malformed = true;
         }
+        if level.next_is_word("endinvariant") {
+            level.push_next(&mut slots);
+        } else {
+            level.malformed = true;
+        }
     }
     level.rest(&mut slots);
     sink.append(&mut level.diagnostics);
     (run(slots, text, sink), level.malformed)
+}
+
+pub(super) fn associated(
+    node: CstNode,
+    supplied: bool,
+    text: &str,
+    sink: &mut Vec<Diagnostic>,
+) -> Vec<CstNode> {
+    run(
+        vec![Slot::Visit(node, Role::Associated(supplied))],
+        text,
+        sink,
+    )
 }

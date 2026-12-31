@@ -1,25 +1,22 @@
-type Shape
-  case circle {radius: I32}
-  case square {side: I32}
+type Shape = enum {circle: {radius: I32} square: {side: I32}}
   visibility @public
 endtype
 
-fn size
-  takes {shape: Shape}
-  returns n: I32
+fn size {shape: Shape} n: I32
   visibility @public
   do
     return match shape
-      case Shape.circle(radius: r)
+      case (Shape.circle radius = r) do
         r
-      case Shape.square(side: s)
+      endcase
+      case (Shape.square side = s) do
         s
+      endcase
     endmatch
 endfn
 
-fn unit
-  returns shape: Shape
+fn unit {} shape: Shape
   visibility @public
   do
-    return Shape.circle(radius: 1i32)
+    return (Shape.circle radius = 1i32)
 endfn

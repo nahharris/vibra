@@ -1,1 +1,1 @@
-fn f labelled {s: Str be "A"} returns r: Str do return s endfn
+fn f {s: Str = "A"} r: Str do return s endfn

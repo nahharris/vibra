@@ -18,7 +18,7 @@ use crate::support::{TempDir, capture};
 /// The dict of `entries`, `[:]` when there is none.
 fn dict(entries: &str) -> String {
     if entries.is_empty() {
-        "[:]".to_owned()
+        "[=]".to_owned()
     } else {
         format!("[{entries}]")
     }
@@ -28,7 +28,7 @@ fn dict(entries: &str) -> String {
 fn app(dependencies: &str) -> String {
     let dependencies = dict(dependencies);
     format!(
-        "{{format: @project.v2 package: {{name: \"app\" version: \"0.1.0\"}} targets: [{{name: @app kind: @lib root: \"src/app\"}}] dependencies: {dependencies}}}"
+        "{{format = @project.v2 package = {{name = \"app\" version = \"0.1.0\"}} targets = [{{name = @app kind = @lib root = \"src/app\"}}] dependencies = {dependencies}}}"
     )
 }
 
@@ -37,18 +37,20 @@ fn app(dependencies: &str) -> String {
 fn package(name: &str, libraries: &[&str], dependencies: &str) -> String {
     let targets = libraries
         .iter()
-        .map(|target| format!("{{name: @{target} kind: @lib root: \"src/{target}\"}}"))
+        .map(|target| {
+            format!("{{name = @{target} kind = @lib root = \"src/{target}\"}}")
+        })
         .collect::<Vec<_>>()
         .join(" ");
     let dependencies = dict(dependencies);
     format!(
-        "{{format: @project.v2 package: {{name: \"{name}\" version: \"1.0.0\"}} targets: [{targets}] dependencies: {dependencies}}}"
+        "{{format = @project.v2 package = {{name = \"{name}\" version = \"1.0.0\"}} targets = [{targets}] dependencies = {dependencies}}}"
     )
 }
 
-const AMOUNT: &str = "fn cents\n  takes {value: I32}\n  returns result: I32\n  visibility @public\n  do\n    return value\nendfn\n\nfn secret\n  takes {value: I32}\n  returns result: I32\n  do\n    return value\nendfn\n";
+const AMOUNT: &str = "fn cents\n  {value: I32} result: I32\n  visibility @public\n  do\n    return value\nendfn\n\nfn secret\n  {value: I32} result: I32\n  do\n    return value\nendfn\n";
 
-const USES_MONEY: &str = "use @money.amount enduse\n\nfn total\n  takes {value: I32}\n  returns result: I32\n  do\n    return amount.cents(value)\nendfn\n";
+const USES_MONEY: &str = "use @money.amount\n\nfn total\n  {value: I32} result: I32\n  do\n    return (amount.cents value)\nendfn\n";
 
 /// A path dependency `"money"` on `lib/money`, with `main` as the root's
 /// module and `extra` beside them.
@@ -62,7 +64,7 @@ fn money_tree(label: &str, main: &str, extra: &[(&str, &str)]) -> TempDir {
     files.extend_from_slice(extra);
     TempDir::project(
         label,
-        &app("\"money\": {kind: @path path: \"lib/money\"}"),
+        &app("\"money\" = {kind = @path path = \"lib/money\"}"),
         &files,
     )
 }
@@ -155,7 +157,7 @@ fn a_dependency_s_declarations_carry_its_package() {
 /// `V2-PROJECT-path-dependency-from-test`.
 #[test]
 fn a_test_module_imports_a_dependency() {
-    let test = "use @std.assert enduse\n\nuse @money.amount enduse\n\ntest \"keeps cents\" do assert.equal(5i32 amount.cents(5i32)) endtest\n";
+    let test = "use @std.assert\n\nuse @money.amount\n\ntest \"keeps cents\" {} do (assert.equal 5i32 (amount.cents 5i32)) endtest\n";
     let tree = money_tree("dep-test", USES_MONEY, &[("tests/money.vib", test)]);
     let snapshot = capture(tree.path()).expect("captured");
     let run = run_tests(
@@ -177,7 +179,7 @@ fn a_test_module_imports_a_dependency() {
 /// module.
 #[test]
 fn a_dependency_s_private_declarations_stay_private() {
-    let by_import = "use @money.amount.secret enduse\n";
+    let by_import = "use @money.amount.secret\n";
     let tree = money_tree("dep-private", by_import, &[]);
     assert_eq!(
         errors(&check(tree.path())),
@@ -209,7 +211,7 @@ fn an_undeclared_unit_is_an_unknown_path() {
 /// `V2-PROJECT-path-dependency-escape`, lexically and through a link.
 #[test]
 fn a_path_outside_the_workspace_root_escapes() {
-    let document = app("\"money\": {kind: @path path: \"../money\"}");
+    let document = app("\"money\" = {kind = @path path = \"../money\"}");
     let tree = TempDir::project("dep-escape", &document, &[("src/app/main.vib", "")]);
     let diagnostics = capture(tree.path()).expect_err("refused");
     assert_eq!(
@@ -226,7 +228,7 @@ fn a_path_outside_the_workspace_root_escapes() {
         &package("money", &["money"], ""),
         &[("src/money/amount.vib", AMOUNT)],
     );
-    let document = app("\"money\": {kind: @path path: \"lib/money\"}");
+    let document = app("\"money\" = {kind = @path path = \"lib/money\"}");
     let tree = TempDir::project(
         "dep-escape-link",
         &document,
@@ -252,7 +254,7 @@ fn a_dependency_without_a_project_file_is_not_found() {
         ("dep-missing", vec![]),
         ("dep-empty", vec![("lib/nope/", "")]),
     ] {
-        let document = app("\"money\": {kind: @path path: \"lib/nope\"}");
+        let document = app("\"money\" = {kind = @path path = \"lib/nope\"}");
         let mut files = vec![("src/app/main.vib", "")];
         files.extend(extra);
         let tree = TempDir::project(label, &document, &files);
@@ -271,8 +273,8 @@ fn a_dependency_without_a_project_file_is_not_found() {
 /// `V2-PROJECT-dependency-target-binary` and a key that names no target.
 #[test]
 fn the_key_names_a_library_target_of_the_package() {
-    let document = app("\"money\": {kind: @path path: \"lib/money\"}");
-    let binary = "{format: @project.v2 package: {name: \"money\" version: \"1.0.0\"} targets: [{name: @money kind: @bin root: \"src/money\" entry: @money.main.main effects: [] grants: [:]}] dependencies: [:]}";
+    let document = app("\"money\" = {kind = @path path = \"lib/money\"}");
+    let binary = "{format = @project.v2 package = {name = \"money\" version = \"1.0.0\"} targets = [{name = @money kind = @bin root = \"src/money\" entry = @money.main.main effects = [] grants = [=]}] dependencies = [=]}";
     let tree = TempDir::project(
         "dep-binary",
         &document,
@@ -320,9 +322,9 @@ fn the_key_selects_one_of_several_libraries() {
     let money = package("money", &["money", "amounts"], "");
     let tree = TempDir::project(
         "dep-two-libs",
-        &app("\"amounts\": {kind: @path path: \"lib/money\"}"),
+        &app("\"amounts\" = {kind = @path path = \"lib/money\"}"),
         &[
-            ("src/app/main.vib", "use @amounts.total enduse\n"),
+            ("src/app/main.vib", "use @amounts.total\n"),
             ("lib/money/project.vibon", &money),
             ("lib/money/src/money/amount.vib", AMOUNT),
             ("lib/money/src/amounts/total.vib", AMOUNT),
@@ -336,10 +338,10 @@ fn the_key_selects_one_of_several_libraries() {
 /// it has in the whole snapshot.
 #[test]
 fn a_dependency_imports_its_own_modules() {
-    let inner = "use @money.amount enduse\n\nfn twice\n  takes {value: I32}\n  returns result: I32\n  visibility @public\n  do\n    return amount.cents(value)\nendfn\n";
+    let inner = "use @money.amount\n\nfn twice\n  {value: I32} result: I32\n  visibility @public\n  do\n    return (amount.cents value)\nendfn\n";
     let tree = money_tree(
         "dep-self-import",
-        "use @money.twice enduse\n",
+        "use @money.twice\n",
         &[("lib/money/src/money/twice.vib", inner)],
     );
     let result = check(tree.path());
@@ -352,14 +354,14 @@ fn transitive(label: &str, main: &str) -> TempDir {
     let money = package(
         "money",
         &["money"],
-        "\"units\": {kind: @path path: \"lib/units\"}",
+        "\"units\" = {kind = @path path = \"lib/units\"}",
     );
     let units = package("units", &["units"], "");
-    let amount = "use @units.scale enduse\n\nfn cents\n  takes {value: I32}\n  returns result: I32\n  visibility @public\n  do\n    return scale.one(value)\nendfn\n";
-    let scale = "fn one\n  takes {value: I32}\n  returns result: I32\n  visibility @public\n  do\n    return value\nendfn\n";
+    let amount = "use @units.scale\n\nfn cents\n  {value: I32} result: I32\n  visibility @public\n  do\n    return (scale.one value)\nendfn\n";
+    let scale = "fn one\n  {value: I32} result: I32\n  visibility @public\n  do\n    return value\nendfn\n";
     TempDir::project(
         label,
-        &app("\"money\": {kind: @path path: \"lib/money\"}"),
+        &app("\"money\" = {kind = @path path = \"lib/money\"}"),
         &[
             ("src/app/main.vib", main),
             ("lib/money/project.vibon", &money),
@@ -376,8 +378,7 @@ fn transitive(label: &str, main: &str) -> TempDir {
 fn a_transitive_dependency_is_loaded_and_not_visible() {
     let result = check(transitive("dep-transitive", USES_MONEY).path());
     assert!(!result.has_errors(), "{:?}", result.diagnostics());
-    let result =
-        check(transitive("dep-not-visible", "use @units.scale enduse\n").path());
+    let result = check(transitive("dep-not-visible", "use @units.scale\n").path());
     assert_eq!(
         errors(&result),
         [(DiagnosticCode::ModuleUnknownPath, Some("src/app/main.vib"))]
@@ -388,23 +389,28 @@ fn a_transitive_dependency_is_loaded_and_not_visible() {
 /// one unit.
 #[test]
 fn a_diamond_has_one_shared_unit() {
-    let a = package("a", &["a"], "\"units\": {kind: @path path: \"../units\"}");
-    let b = package("b", &["b"], "\"units\": {kind: @path path: \"../units\"}");
+    let a = package(
+        "a",
+        &["a"],
+        "\"units\" = {kind = @path path = \"../units\"}",
+    );
+    let b = package(
+        "b",
+        &["b"],
+        "\"units\" = {kind = @path path = \"../units\"}",
+    );
     let units = package("units", &["units"], "");
     let tree = TempDir::project(
         "dep-diamond",
         &app(
-            "\"a\": {kind: @path path: \"lib/a\"} \"b\": {kind: @path path: \"lib/b\"}",
+            "\"a\" = {kind = @path path = \"lib/a\"} \"b\" = {kind = @path path = \"lib/b\"}",
         ),
         &[
-            (
-                "src/app/main.vib",
-                "use @a.x enduse\n\nuse @b.x as y enduse\n",
-            ),
+            ("src/app/main.vib", "use @a.x\n\nuse @b.x as y enduse\n"),
             ("lib/a/project.vibon", &a),
-            ("lib/a/src/a/x.vib", "use @units.u enduse\n"),
+            ("lib/a/src/a/x.vib", "use @units.u\n"),
             ("lib/b/project.vibon", &b),
-            ("lib/b/src/b/x.vib", "use @units.u enduse\n"),
+            ("lib/b/src/b/x.vib", "use @units.u\n"),
             ("lib/units/project.vibon", &units),
             ("lib/units/src/units/u.vib", ""),
         ],
@@ -427,11 +433,11 @@ fn a_diamond_has_one_shared_unit() {
 /// that depends on itself, with no related span.
 #[test]
 fn a_dependency_cycle_is_reported_at_the_later_entry() {
-    let document = app("\"money\": {kind: @path path: \"lib/money\"}");
+    let document = app("\"money\" = {kind = @path path = \"lib/money\"}");
     let money = package(
         "money",
         &["money"],
-        "\"app\": {kind: @path path: \"../..\"}",
+        "\"app\" = {kind = @path path = \"../..\"}",
     );
     let tree = TempDir::project(
         "dep-cycle",
@@ -450,7 +456,7 @@ fn a_dependency_cycle_is_reported_at_the_later_entry() {
             Some("lib/money/project.vibon")
         )]
     );
-    let entry = span_of(&money, "\"app\": {kind: @path path: \"../..\"}");
+    let entry = span_of(&money, "\"app\" = {kind = @path path = \"../..\"}");
     assert_eq!(diagnostics[0].primary_span(), entry);
     let related = diagnostics[0]
         .related()
@@ -461,11 +467,11 @@ fn a_dependency_cycle_is_reported_at_the_later_entry() {
         related,
         [(
             Some("project.vibon"),
-            span_of(&document, "\"money\": {kind: @path path: \"lib/money\"}")
+            span_of(&document, "\"money\" = {kind = @path path = \"lib/money\"}")
         )]
     );
 
-    let document = app("\"app\": {kind: @path path: \".\"}");
+    let document = app("\"app\" = {kind = @path path = \".\"}");
     let tree = TempDir::project("dep-self", &document, &[("src/app/main.vib", "")]);
     let diagnostics = capture(tree.path()).expect_err("refused");
     let found = codes(&diagnostics);
@@ -473,7 +479,7 @@ fn a_dependency_cycle_is_reported_at_the_later_entry() {
         found.contains(&(DiagnosticCode::ProjectDuplicateName, Some("project.vibon"))),
         "{found:?}"
     );
-    let document = app("\"loop\": {kind: @path path: \".\"}");
+    let document = app("\"loop\" = {kind = @path path = \".\"}");
     let tree =
         TempDir::project("dep-self-other", &document, &[("src/app/main.vib", "")]);
     let diagnostics = capture(tree.path()).expect_err("refused");
@@ -493,13 +499,21 @@ fn a_dependency_cycle_is_reported_at_the_later_entry() {
 /// related to the earlier name.
 #[test]
 fn unit_names_are_unique_in_the_whole_snapshot() {
-    let a = package("a", &["a"], "\"units\": {kind: @path path: \"lib/units\"}");
-    let b = package("b", &["b"], "\"units\": {kind: @path path: \"lib/units\"}");
+    let a = package(
+        "a",
+        &["a"],
+        "\"units\" = {kind = @path path = \"lib/units\"}",
+    );
+    let b = package(
+        "b",
+        &["b"],
+        "\"units\" = {kind = @path path = \"lib/units\"}",
+    );
     let units = package("units", &["units"], "");
     let tree = TempDir::project(
         "dep-two-units",
         &app(
-            "\"a\": {kind: @path path: \"lib/a\"} \"b\": {kind: @path path: \"lib/b\"}",
+            "\"a\" = {kind = @path path = \"lib/a\"} \"b\" = {kind = @path path = \"lib/b\"}",
         ),
         &[
             ("src/app/main.vib", ""),
@@ -530,10 +544,10 @@ fn unit_names_are_unique_in_the_whole_snapshot() {
     let money = package(
         "money",
         &["money"],
-        "\"app\": {kind: @path path: \"lib/app\"}",
+        "\"app\" = {kind = @path path = \"lib/app\"}",
     );
     let other = package("other", &["app"], "");
-    let document = app("\"money\": {kind: @path path: \"lib/money\"}");
+    let document = app("\"money\" = {kind = @path path = \"lib/money\"}");
     let tree = TempDir::project(
         "dep-named-root",
         &document,
@@ -568,7 +582,7 @@ fn unit_names_are_unique_in_the_whole_snapshot() {
 /// dependency's.
 #[test]
 fn a_dependency_key_is_checked_in_its_own_project_file() {
-    let document = app("\"app\": {kind: @path path: \"lib/app\"}");
+    let document = app("\"app\" = {kind = @path path = \"lib/app\"}");
     let tree =
         TempDir::project("dep-collision", &document, &[("src/app/main.vib", "")]);
     let diagnostics = capture(tree.path()).expect_err("refused");
@@ -582,11 +596,11 @@ fn a_dependency_key_is_checked_in_its_own_project_file() {
     let money = package(
         "money",
         &["money"],
-        "\"std\": {kind: @path path: \"lib/std\"}",
+        "\"std\" = {kind = @path path = \"lib/std\"}",
     );
     let tree = TempDir::project(
         "dep-named-std",
-        &app("\"money\": {kind: @path path: \"lib/money\"}"),
+        &app("\"money\" = {kind = @path path = \"lib/money\"}"),
         &[
             ("src/app/main.vib", ""),
             ("lib/money/project.vibon", &money),
@@ -606,7 +620,7 @@ fn a_dependency_key_is_checked_in_its_own_project_file() {
 /// `V2-PROJECT-git-dependency-unavailable`, in the root and in a dependency.
 #[test]
 fn a_git_dependency_is_unavailable_at_its_entry() {
-    let entry = "\"money\": {kind: @git git: \"https://example.com/money.git\" rev: \"0123456789abcdef0123456789abcdef01234567\"}";
+    let entry = "\"money\" = {kind = @git git = \"https://example.com/money.git\" rev = \"0123456789abcdef0123456789abcdef01234567\"}";
     let document = app(entry);
     let tree = TempDir::project("dep-git", &document, &[("src/app/main.vib", "")]);
     let result = check(tree.path());
@@ -623,7 +637,7 @@ fn a_git_dependency_is_unavailable_at_its_entry() {
     let money = package("money", &["money"], &entry.replace("money", "cash"));
     let tree = TempDir::project(
         "dep-git-inner",
-        &app("\"money\": {kind: @path path: \"lib/money\"}"),
+        &app("\"money\" = {kind = @path path = \"lib/money\"}"),
         &[
             ("src/app/main.vib", ""),
             ("lib/money/project.vibon", &money),
@@ -690,8 +704,8 @@ fn a_dependency_is_fingerprinted_in_the_snapshot() {
 /// dependency's declaration.
 #[test]
 fn a_root_may_be_a_dependency_s_operation_interface() {
-    let log = "interface Log\n  visibility @public\n  proc append\n    takes {log: Self entry: Str}\n    returns done: Void\n  endproc\nendinterface\n";
-    let main = "use @money.log.Log enduse\n\nproc note(L) takes {sink: L} returns done: Void given {L: Log} performs {Log} do\n  return await Log.append(sink \"x\")\nendproc\n";
+    let log = "interface Log\n  visibility @public\n  do proc append\n    {log: Self entry: Str} done: Void\nendinterface\n";
+    let main = "use @money.log.Log\n\nproc note {sink: L} done: Void generic {L} where L: Log performs {Log} do\n  return await (Log.append sink \"x\")\nendproc\n";
     let tree = money_tree(
         "dep-operation",
         main,
@@ -708,13 +722,13 @@ fn a_chain_of_a_thousand_packages_loads_on_a_small_stack() {
     const LENGTH: usize = 1_000;
     let tree = TempDir::project(
         "dep-chain",
-        &app("\"p0\": {kind: @path path: \"lib/p0\"}"),
+        &app("\"p0\" = {kind = @path path = \"lib/p0\"}"),
         &[("src/app/main.vib", "")],
     );
     for index in 0..LENGTH {
         let next = if index + 1 < LENGTH {
             format!(
-                "\"p{}\": {{kind: @path path: \"../p{}\"}}",
+                "\"p{}\" = {{kind = @path path = \"../p{}\"}}",
                 index + 1,
                 index + 1
             )
@@ -745,9 +759,9 @@ fn a_chain_of_a_thousand_packages_loads_on_a_small_stack() {
 /// import is outside that check.
 #[test]
 fn checking_a_program_reports_a_fault_of_its_own_library() {
-    let document = "{format: @project.v2 package: {name: \"hello\" version: \"0.1.0\"} targets: [{name: @greeting kind: @lib root: \"src/greeting\"} {name: @hello kind: @bin root: \"src/hello\" entry: @hello.main.main effects: [@std.io.StdoutText] grants: [@out: {provider: @host.io.stdout resource: {kind: @processStream} after: []}]}] dependencies: [:]}";
-    let main = "use @std.io.StdoutText enduse\n\nuse @std.process.ExitCode enduse\n\nuse @greeting.text enduse\n\nproc main\n  takes {out: StdoutText}\n  returns code: ExitCode\n  performs {StdoutText}\n  do\n    let _ be await StdoutText.write(out text.hello()) endlet\n    return ExitCode(0u8)\nendproc\n";
-    let faulty = "fn hello\n  returns text: Str\n  visibility @public\n  do\n    return 1i32\nendfn\n";
+    let document = "{format = @project.v2 package = {name = \"hello\" version = \"0.1.0\"} targets = [{name = @greeting kind = @lib root = \"src/greeting\"} {name = @hello kind = @bin root = \"src/hello\" entry = @hello.main.main effects = [@std.io.StdoutText] grants = [@out = {provider = @host.io.stdout resource = {kind = @processStream} after = []}]}] dependencies = [=]}";
+    let main = "use @std.io.StdoutText\n\nuse @std.process.ExitCode\n\nuse @greeting.text\n\nproc main\n  {out: StdoutText} code: ExitCode\n  performs {StdoutText}\n  do\n    let _ = await (StdoutText.write out (text.hello))\n    return (ExitCode 0u8)\nendproc\n";
+    let faulty = "fn hello\n  {} text: Str\n  visibility @public\n  do\n    return 1i32\nendfn\n";
     let tree = TempDir::project(
         "own-library-fault",
         document,

@@ -28,11 +28,10 @@ use vibra_workspace::{
 use crate::support::TempDir;
 
 /// The project of every shape: one binary target over `src/app`.
-pub(crate) const PROJECT: &str = "{format: @project.v2 package: {name: \"probe\" version: \"0.1.0\"} targets: [{name: @app kind: @bin root: \"src/app\" entry: @app.main.main effects: [] grants: [:]}] dependencies: [:]}";
+pub(crate) const PROJECT: &str = "{format = @project.v2 package = {name = \"probe\" version = \"0.1.0\"} targets = [{name = @app kind = @bin root = \"src/app\" entry = @app.main.main effects = [] grants = [=]}] dependencies = [=]}";
 
 /// The test that reads the value.
-const TEST: &str =
-    "use @app.main enduse\n\ntest \"reads x\" do let _ be main.x endlet endtest\n";
+const TEST: &str = "use @app.main\n\ntest \"reads x\" {} do let _ = main.x endtest\n";
 
 /// The shapes, by name.
 const SHAPES: &[&str] = &[
@@ -44,7 +43,7 @@ const STAGES: &[&str] = &["capture", "resolve", "check", "test", "run", "fmt"];
 
 /// The module of `shape` with its form nested `n` levels deep.
 fn module(shape: &str, n: usize) -> String {
-    let entry = "use @std.process.ExitCode enduse\n\nproc main returns code: ExitCode do let _ be x endlet return ExitCode(0u8) endproc\n";
+    let entry = "use @std.process.ExitCode\n\nproc main {} code: ExitCode do let _ = x return (ExitCode 0u8) endproc\n";
     let value = |ty: &str, init: String| {
         format!("{entry}\nlet x: {ty} visibility @public be {init} endlet\n")
     };
@@ -55,12 +54,12 @@ fn module(shape: &str, n: usize) -> String {
         ),
         "list" => value("I32", format!("{}1i32{}", "[".repeat(n), "]".repeat(n))),
         "call" => format!(
-            "fn id takes {{v: I32}} returns r: I32 do v endfn\n{}",
+            "fn id {{v: I32}} r: I32 do v endfn\n{}",
             value("I32", format!("{}1i32{}", "id(".repeat(n), ")".repeat(n)))
         ),
         // `f()()…`: each application encloses the form before it.
         "apply" => format!(
-            "fn f returns r: I32 do 1i32 endfn\n{}",
+            "fn f {{}} r: I32 do 1i32 endfn\n{}",
             value("I32", format!("f{}", "()".repeat(n)))
         ),
         "type" => value(
@@ -80,7 +79,7 @@ fn module(shape: &str, n: usize) -> String {
             "I32",
             format!(
                 "{}1i32{}",
-                "do let a be ".repeat(n / 2),
+                "do let a = ".repeat(n / 2),
                 " endlet a enddo".repeat(n / 2)
             ),
         ),
@@ -90,13 +89,13 @@ fn module(shape: &str, n: usize) -> String {
             "I32",
             format!(
                 "{}1i32{}",
-                "if Ordered.greater(1i32 0i32) then ".repeat(n - 2),
+                "if (Ordered.greater 1i32 0i32) then ".repeat(n - 2),
                 " else 0i32 endif".repeat(n - 2)
             ),
         ),
         "field" => value("I32", format!("y{}", ".a".repeat(n))),
         "prefix" => format!(
-            "fn f returns r: I32 do {}1i32 endfn\n{}",
+            "fn f {{}} r: I32 do {}1i32 endfn\n{}",
             "return ".repeat(n),
             value("I32", "f()".to_owned())
         ),
@@ -272,7 +271,7 @@ fn stack_per_level() {
         }
     }
     println!(
-        "deepest: {} {} at {limit} levels needs {} KiB; COMMAND_STACK is {} KiB",
+        "deepest = {} {} at {limit} levels needs {} KiB; COMMAND_STACK is {} KiB",
         deepest.1,
         deepest.2,
         deepest.0 / 1024,

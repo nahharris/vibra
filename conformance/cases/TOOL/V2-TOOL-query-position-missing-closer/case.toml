@@ -7,7 +7,7 @@ description = "05-tooling.md#structural-position-and-semantic-envelope: a zero-w
 [inputs]
 tree = "tree"
 project = "tree/project.vibon"
-subject = 'src/app/open.vib:39'
+subject = 'src/app/open.vib:34'
 include = ["syntax"]
 
 [expect]

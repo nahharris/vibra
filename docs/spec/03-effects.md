@@ -9,6 +9,17 @@ Windows (a local NTFS volume, as its
 on Linux, and on macOS; the differences between the three, the by-name window
 of `renameat` and `unlinkat` included, are recorded in the M3 architecture.
 
+## M4 procedure forms
+
+A procedure declaration and a `procLambda` MUST each carry at most one
+`performs` row. Omission means the empty ceiling. A `(Proc inputs result row)`
+value requires a matching row. Application evaluates the callee and its
+arguments in source order and builds a plan. Bare requirements apply at
+construction. Each await repeats ordered entry checks before the body.
+A failed check returns the declared consequence without performing the
+body or evaluating the postcondition. Capturing a grant never creates
+authority. A callback MUST resolve to an explicit parameter or binding.
+
 ## Two mechanisms
 
 Vibra controls what a program does to the world with two mechanisms, and
@@ -56,10 +67,8 @@ application of a generic operation interface is the same root.
 ```vibra
 interface AuditLog
   visibility @public
-  proc append
-    takes {log: Self entry: Str}
-    returns outcome: Result(Void AuditError)
-  endproc
+  do
+    proc append {log: Self entry: Str} outcome: (Result Void AuditError)
 endinterface
 ```
 
@@ -102,17 +111,19 @@ interfaces. A name that resolves to anything else, or to nothing, is
 spelling, is `@effect.duplicateRoot` at the later entry.
 
 ```vibra
-proc copyNote
-  takes {reader: DirReadText writer: DirWriteText path: RelativePath}
-  returns outcome: Result(Void FsError)
+proc copyNote {
+    reader: DirReadText
+    writer: DirWriteText
+    path: RelativePath
+  } outcome: (Result Void FsError)
   performs {DirReadText DirWriteText}
   do
-    let text be try await DirReadText.read(reader path) endlet
-    return await DirWriteText.write(writer path text)
+    let text = try await (DirReadText.read reader path)
+    return await (DirWriteText.write writer path text)
 endproc
 ```
 
-- A row is written with `performs` on a `proc`, an anonymous `proc`, an
+- A row is written with `performs` on a `proc`, an anonymous `procLambda`, an
   interface `proc` member, and a `test`, and as the last operand of a `Proc`
   or `Intent` type.
 - An omitted row is empty. A ceiling is never inferred.
@@ -124,7 +135,7 @@ endproc
   with the chain of calls as related spans.
 - An interface in a ceiling that the body cannot perform is the warning
   `@contract.unusedEffect`. The warning needs a body and a row written on
-  the same declaration: a `proc`, an anonymous `proc`, a `test`, and the
+  the same declaration: a `proc`, an anonymous `procLambda`, a `test`, and the
   additive `performs` of a default member. It is not reported for an
   `impl` member, whose row its contract fixes, for the owner root of a
   default `proc` member, or for a `Proc` or `Intent` type. Building a plan
@@ -136,26 +147,27 @@ endproc
   own `@effect.outsideCeiling` is the exception: it leaves that body's
   `await` nodes known, so that body keeps its own warnings. A module of the
   embedded standard library gets no such warning.
-- Callable types compare rows exactly. A `Proc({Str} Void {DirWriteText})`
+- Callable types compare rows exactly. A `(Proc {Str} Void {DirWriteText})`
   parameter accepts only a procedure with exactly that row. There are no row
   variables, no row subtyping, and no relation between roots.
 
 A callback's row is therefore visible in the signature that accepts it:
 
 ```vibra
-proc emit
-  takes {line: Str sink: Proc({Str} Result(Void FsError) {DirWriteText})}
-  returns outcome: Result(Void FsError)
+proc emit {
+    line: Str
+    sink: (Proc {Str} (Result Void FsError) {DirWriteText})
+  } outcome: (Result Void FsError)
   performs {DirWriteText}
   do
-    return await sink(line)
+    return await (sink line)
 endproc
 ```
 
 A caller can pass a procedure that writes to a directory. It cannot pass one
 whose row is `{DirWriteText NetSend}`: the types differ, and the call is
 `@type.argumentMismatch`. A procedure that performs less is wrapped in an
-anonymous `proc` that declares the wider row.
+anonymous `procLambda` that declares the wider row.
 
 In metadata a row is a record with a `roots` list of
 [entity reference records](06-runtime.md#types) of the interfaces, sorted by
@@ -165,24 +177,28 @@ the UTF-8 bytes of their `path`.
 
 Applying a `proc` does not run it. It evaluates the callee and the
 arguments, and returns a **plan**: an immutable value of type
-`Intent(R {Row})` that holds them. `await plan` runs the plan and yields its
+`(Intent R {Row})` that holds them. `await plan` runs the plan and yields its
 result.
 
 ```vibra
-fn prepareWrite
-  takes {writer: DirWriteText at: RelativePath contents: Str}
-  returns plan: Intent(Result(Void FsError) {DirWriteText})
+fn prepareWrite {
+    writer: DirWriteText
+    at: RelativePath
+    contents: Str
+  } plan: (Intent (Result Void FsError) {DirWriteText})
   do
-    return DirWriteText.write(writer at contents)
+    return (DirWriteText.write writer at contents)
 endfn
 
-proc writeTwice
-  takes {writer: DirWriteText at: RelativePath contents: Str}
-  returns outcome: Result(Void FsError)
+proc writeTwice {
+    writer: DirWriteText
+    at: RelativePath
+    contents: Str
+  } outcome: (Result Void FsError)
   performs {DirWriteText}
   do
-    let plan be prepareWrite(writer at contents) endlet
-    let _ be try await plan endlet
+    let plan = (prepareWrite writer at contents)
+    let _ = try await plan
     return await plan
 endproc
 ```
@@ -243,34 +259,34 @@ The type of a grant is the operation interface it permits. Authority is
 requested in signatures, in three shapes:
 
 ```vibra
-proc report
-  takes {
+proc report {
     notes: DirReadText                 // required
-    metrics: Option(NetSend)           // optional
+    metrics: (Option NetSend)           // optional
     logs: {reader: DirReadText writer: DirWriteText}   // a bundle
-  }
-  returns outcome: Result(Void ReportError)
+  } outcome: (Result Void ReportError)
   performs {DirReadText DirWriteText NetSend}
   do
     match metrics
-      case Option.some(value: sender)
-        let _ be await NetSend.send(sender summary()) endlet
-      case Option.none()
-        // carry on without metrics
+      case (Option.some value = sender) do
+        let _ = await (NetSend.send sender (summary))
+      endcase
+      case (Option.none) do
+      endcase
+      // carry on without metrics
     endmatch
-    return Result.ok(value: void)
+    return (Result.ok value = void)
 endproc
 ```
 
 - A required grant is a plain parameter.
-- An optional grant is an `Option`. `Option.none()` is handled by an ordinary
+- An optional grant is an `Option`. `(Option.none)` is handled by an ordinary
   pattern. Holding a grant does not guarantee that an operation succeeds.
 - A bundle is an ordinary record of grants. Passing on one field passes on
   only that grant:
 
 ```vibra
-let {reader: r} be logs endlet
-let _ be await summarize(r) endlet     // summarize cannot write
+let {reader = r} = logs
+let _ = await (summarize r)     // summarize cannot write
 ```
 
 Viewing a value as an interface never reduces what the value can do. Reduced
@@ -284,13 +300,13 @@ narrower grant of the same type. They perform nothing and open nothing.
 
 | Member | Takes | Returns | On |
 | --- | --- | --- | --- |
-| `restrict` | `{grant: Self policy: FsPolicy}` | `Result(Self ScopeError)` | the six `Dir…` interfaces |
-| `sub` | `{grant: Self prefix: RelativePath}` | `Result(Self ScopeError)` | the six `Dir…` interfaces |
+| `restrict` | `{grant: Self policy: FsPolicy}` | `(Result Self ScopeError)` | the six `Dir…` interfaces |
+| `sub` | `{grant: Self prefix: RelativePath}` | `(Result Self ScopeError)` | the six `Dir…` interfaces |
 | `limit` | `{grant: Self limits: GrantLimits}` | `Self` | every standard operation interface |
 
 ```vibra
-let onlyReports: DirReadText be try DirReadText.sub(notes try RelativePath(["reports"]))
-endlet
+let onlyReports: DirReadText =
+  try (DirReadText.sub notes try (RelativePath ["reports"]))
 ```
 
 - The result's policy is the parent's policy **and** the new one. Narrowing
@@ -333,8 +349,8 @@ removed by normalization; a name that no file can have matches nothing.
 this specification returns them: a source policy has no `root` and no
 `format`, and a recipe policy whose rules name another leaf is the build
 error `@grant.invalidPolicy`. `GrantLimits` (`@std.policy`) is a record of
-`invocations`, `inputBytes`, and `outputBytes`, each an `Option(U64)`,
-where `Option.none()` leaves that bound as it was.
+`invocations`, `inputBytes`, and `outputBytes`, each an `(Option U64)`,
+where `(Option.none)` leaves that bound as it was.
 
 The three members are bound with `external @compiler` to rows of the
 [compiler intrinsic registry](06-runtime.md#compiler-intrinsic-registry).
@@ -356,7 +372,7 @@ A declared type with a private representation over a grant type certifies
 who issued the grant:
 
 ```vibra
-type LogDir of DirWriteText
+type LogDir = DirWriteText
   visibility @public
   representation @private
 endtype
@@ -390,7 +406,7 @@ At startup the runtime acquires grants in the
 [startup order](04-programs-and-packages.md#startup-order) the programs
 chapter defines. A required grant that cannot be acquired prevents the entry
 from running. An optional grant refused in the way its provider specifies
-becomes `Option.none()`; a malformed recipe or an incompatible driver is an
+becomes `(Option.none)`; a malformed recipe or an incompatible driver is an
 error, never an absence. On every ending of the process the acquired
 grants are released, as the [runtime chapter](06-runtime.md#entry-outcome)
 states. Release is not rollback: an external effect that already happened
@@ -410,42 +426,44 @@ which `@std.fs` declares with `FileDepth`, `DirDepth`, `FileAction`, and
 `DirAction`. In a project file it is a `@scopePolicy.v1` document.
 
 ```vibra
-type FsPolicy
-  case none
-  case allOf {items: List(FsPolicy)}
-  case anyOf {items: List(FsPolicy)}
-  case files {
+type FsPolicy = enum {
+  none: {}
+  allOf: {items: (List FsPolicy)}
+  anyOf: {items: (List FsPolicy)}
+  files: {
     prefix: RelativePath
     depth: FileDepth          // children | tree
-    actions: List(FileAction) // read | replace | create | stat
+    actions: (List FileAction) // read | replace | create | stat
     names: NameTest
   }
-  case directories {
+  directories: {
     prefix: RelativePath
     depth: DirDepth           // self | children | tree
-    actions: List(DirAction)  // list | stat
+    actions: (List DirAction)  // list | stat
   }
+}
   visibility @public
 endtype
 
-type NameTest
-  case anyName
-  case exact {names: List(Str)}
-  case suffix {value: Str}
-  case allOf {items: List(NameTest)}
-  case anyOf {items: List(NameTest)}
+type NameTest = enum {
+  anyName: {}
+  exact: {names: (List Str)}
+  suffix: {value: Str}
+  allOf: {items: (List NameTest)}
+  anyOf: {items: (List NameTest)}
+}
   visibility @public
 endtype
 ```
 
 ```vibra
-let textOnly be FsPolicy.files(
-  prefix: try RelativePath([])
-  depth: FileDepth.tree()
-  actions: [FileAction.read()]
-  names: NameTest.suffix(value: ".txt")
-) endlet
-let reader be try DirReadText.restrict(notes textOnly) endlet
+let textOnly = (FsPolicy.files
+  prefix = try (RelativePath [])
+  depth = (FileDepth.tree)
+  actions = [(FileAction.read)]
+  names = (NameTest.suffix value = ".txt")
+)
+let reader = try (DirReadText.restrict notes textOnly)
 ```
 
 ### Meaning
@@ -502,7 +520,7 @@ a grant's [effective policy](#narrowing). A node is one expression record or
 one name-test record; an entry is one element of a `prefix`, `actions`, or
 `names` list. The depth is the nesting of expression and name-test records,
 a lone record counting one, so a file rule whose `names` is
-`{kind: @anyName}` has depth 2; to it is added one for each `restrict` and
+`{kind = @anyName}` has depth 2; to it is added one for each `restrict` and
 each `sub` in the grant's ancestry, and a `limit` adds nothing. These
 numbers are an engineering default of the first tool profile, not a
 measured capacity.
@@ -524,12 +542,12 @@ selects directories: `self` is `prefix` itself, `children` one name further,
 - **A file rule grants no listing.** Permission to read `.txt` files does
   not permit enumerating a directory.
 - **Paths.** A `RelativePath` (`@std.fs`) is a list of names, built by the
-  fallible constructor `RelativePath(names)`, whose type is
-  `Result(RelativePath ScopeError)`: its `where` predicate is the total
+  fallible constructor `(RelativePath names)`, whose type is
+  `(Result RelativePath ScopeError)`: its `invariant` predicate is the total
   compiler primitive `validNames`, the
   [`fs.validNames` row](06-runtime.md#compiler-intrinsic-registry), and a
   list with a rejected name yields
-  `Result.err(error: ScopeError.invalidPath())`. The empty path is valid and
+  `(Result.err error = (ScopeError.invalidPath))`. The empty path is valid and
   names the directory the grant holds. No file rule selects that directory,
   so a policy permits a file operation on the empty path only if it
   permits every request, as an empty `allOf` does; otherwise the request is
@@ -556,7 +574,7 @@ selects directories: `self` is `prefix` itself, `children` one name further,
   and `conın$` (with U+0131, whose simple uppercase is `I`) are rejected
   and `nul2` is not.
 - **Names.** A name test compares exact Unicode scalars, with no case
-  folding and no normalization. `suffix(".txt")` accepts `notes.txt` and
+  folding and no normalization. `(suffix ".txt")` accepts `notes.txt` and
   `.txt` and rejects `notes.TXT` and `notes.txt.exe`. An empty suffix is
   invalid. A suffix says nothing about a file's contents.
 

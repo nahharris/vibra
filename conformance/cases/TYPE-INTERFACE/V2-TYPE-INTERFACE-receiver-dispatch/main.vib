@@ -1,29 +1,25 @@
-fn main returns r: {Str Str} do return {Printable.render(User(name: "Ada" id: UserId(1u64))) Printable.render(Celsius(21i32))} endfn
+fn main {} r: {Str Str} do return {(Printable.render (User name = "Ada" id = (UserId 1u64))) (Printable.render (Celsius 21i32))} endfn
 
 interface Printable
-  fn render
-    takes {value: Self}
-    returns text: Str
-  endfn
+  do fn render
+    {value: Self} text: Str
 endinterface
-type UserId of U64 endtype
+type UserId = U64
 
-type User of {name: Str id: UserId}
-  impl Printable
-    fn render
-      takes {value: Self}
-      returns text: Str
+type User = {name: Str id: UserId}
+  do impl Printable
+    do fn render
+      {value: Self} text: Str
       do
-        let User(name: name id: _) be value endlet
+        let (User name = name id = _) = value
         return name
     endfn
   endimpl
 endtype
-type Celsius of I32
-  impl Printable
-    fn render
-      takes {value: Self}
-      returns text: Str
+type Celsius = I32
+  do impl Printable
+    do fn render
+      {value: Self} text: Str
       do
         return "warm"
     endfn

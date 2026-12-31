@@ -1,20 +1,20 @@
-use @std.assert enduse
+use @std.assert
 
-use @std.test.TestWorld enduse
+use @std.test.TestWorld
 
-use @std.time.WallClock enduse
+use @std.time.WallClock
 
-use @std.time.MonotonicClock enduse
+use @std.time.MonotonicClock
 
 test "steps"
-  takes {world: TestWorld}
+  {world: TestWorld}
   performs {TestWorld WallClock MonotonicClock}
   do
-    let {wall: wallA monotonic: monoA} be await TestWorld.clocks(world) endlet
-    let {wall: wallB monotonic: monoB} be await TestWorld.clocks(world) endlet
-    assert.equal(Result.ok(value: 5i64) await WallClock.read(wallA))
-    assert.equal(Result.ok(value: 5i64) await WallClock.read(wallB))
-    assert.equal(Result.ok(value: 10u64) await MonotonicClock.read(monoA))
-    assert.equal(Result.ok(value: 13u64) await MonotonicClock.read(monoB))
-    assert.equal(Result.ok(value: 16u64) await MonotonicClock.read(monoA))
+    let {wall = wallA monotonic = monoA} = await (TestWorld.clocks world)
+    let {wall = wallB monotonic = monoB} = await (TestWorld.clocks world)
+    (assert.equal (Result.ok value = 5i64) await (WallClock.read wallA))
+    (assert.equal (Result.ok value = 5i64) await (WallClock.read wallB))
+    (assert.equal (Result.ok value = 10u64) await (MonotonicClock.read monoA))
+    (assert.equal (Result.ok value = 13u64) await (MonotonicClock.read monoB))
+    (assert.equal (Result.ok value = 16u64) await (MonotonicClock.read monoA))
 endtest

@@ -15,4 +15,4 @@ verdict = "unsupported"
 code = "@tool.unavailable"
 level = "@error"
 source = "project.vibon"
-span = { start = 127, end = 233 }
+span = { start = 136, end = 246 }

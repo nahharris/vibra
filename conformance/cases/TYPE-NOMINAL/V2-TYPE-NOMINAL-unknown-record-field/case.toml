@@ -15,4 +15,4 @@ verdict = "refuted"
 code = "@type.unknownRecordField"
 level = "@error"
 source = "src/app/main.vib"
-span = { start = 125, end = 128 }
+span = { start = 106, end = 109 }

@@ -15,5 +15,5 @@ verdict = "refuted"
 code = "@name.memberCollision"
 level = "@error"
 source = "src/app/main.vib"
-span = { start = 295, end = 301 }
-related = [{ source = "src/app/main.vib", span = { start = 193, end = 199 } }]
+span = { start = 252, end = 258 }
+related = [{ source = "src/app/main.vib", span = { start = 170, end = 176 } }]

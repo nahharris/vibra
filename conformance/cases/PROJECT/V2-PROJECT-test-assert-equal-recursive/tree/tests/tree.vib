@@ -1,9 +1,9 @@
-use @std.assert enduse
+use @std.assert
 
 // A recursive declared type with no callable in it.
-type Tree of {children: List(Tree) label: I32} endtype
+type Tree = {children: (List Tree) label: I32}
 
-test "tree" do
-  let leaf be Tree(children: [] label: 2i32) endlet
-  assert.equal(Tree(children: [leaf] label: 1i32) Tree(children: [leaf] label: 1i32))
+test "tree" {} do
+  let leaf = (Tree children = [] label = 2i32)
+  (assert.equal (Tree children = [leaf] label = 1i32) (Tree children = [leaf] label = 1i32))
 endtest

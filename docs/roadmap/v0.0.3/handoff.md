@@ -1,12 +1,43 @@
 # v0.0.3 implementation handoff
 
-**Resume at M3.** The release [gate](README.md#release-gate)
-and the three milestone READMEs define scope. Each tracking row links to a
+**Resume native qualification at M3 and syntax implementation at M4.** The release [gate](README.md#release-gate)
+and the four milestone READMEs define scope. Each tracking row links to a
 guide. Read the brief, the common procedure below and the corresponding
 [Nexus validation lines](../nexus/plan-v0.0.3.md) together. Step numbers
 are local to a milestone. X3 numbers remain stable across the release.
 
 ## Resume design
+
+**Syntax, 2026-12-29.** The owner [approved all six decisions](contracts.md#final-syntax-decisions),
+including the [six-step graph and test boundaries](m4/README.md#step-table).
+Base `origin/main` at `c40049505`. Integrate locally on `v0.0.3/m4` and
+use one standing draft PR to main. Run focused checks and batch pushes.
+Keep the [keyword choices](contracts.md#keyword-decisions) and
+[applied selectors](m4/surface.md#associated-constant-lookup). Preserve the
+[44-session study](m4/composition/README.md) separately from step 05.
+
+Verify the [M3 macOS replay](m3/README.md#macos-follow-up) before claiming
+its gate. The owner authorized local work without waiting for CI. M4 starts with [01](m4/steps/01.md), including the charter
+change for anonymous enums, coordinated grammar and machine schemas,
+diagnostics and independent positive and negative vectors. Use the target grammar on the local integration branch. Keep the cutover
+local until its consumers agree. No release qualification is claimed.
+
+The [integrated checks](m4/data-checks.md#integrated-windows-checks)
+record the syntax and tooling cutover. The six new executable cases matched
+locally on all three executors. The [new pilot](m4/heldout/README.md)
+records first replies and one repair per failed source. The
+[composition replay](m4/composition/README.md) checks the approved forms.
+Keep [PR 548](https://github.com/nahharris/vibra/pull/548) in draft.
+Finish installed Windows validation using the pinned toolchain and run
+the full Linux and macOS comparisons before closing the release gate.
+Do not promote pending cells from another host's results.
+
+Run `python -B docs/roadmap/check_design.py`,
+the offline [study checks](m4/study/README.md#reproduction-and-limits),
+the [keyword graders and identifier inventory](m4/keywords/README.md#reproduce),
+the [type assignment grader](m4/type-slots/README.md) and [semantic checks](m4/README.md#semantic-checks),
+`python -B docs/roadmap/v0.0.3/m4/pilot/score.py` and `git diff --check`.
+Use the common validation commands below for implementation.
 
 **Base checked 2026-12-27.** `origin/main` at `73eee2b79` includes
 [M1](m1/exit.md) via [#452](https://github.com/nahharris/vibra/pull/452)
@@ -18,7 +49,7 @@ M2 records changed between that freeze and the merge. The
 host and 527 matches per executor, with no pending, unavailable or failed
 execution. These counts describe M2.
 
-**Current assignment.** [Standing PR #503](https://github.com/nahharris/vibra/pull/503)
+**Historical M3 assignment.** [Standing PR #503](https://github.com/nahharris/vibra/pull/503)
 collects the M3 step PRs. [M3 01](m3/steps/01.md) records the
 [owner answers](contracts.md#decision-round) and the
 [independent vectors](m3/evidence/01-build-contract.md) and merged as

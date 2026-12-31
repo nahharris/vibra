@@ -830,23 +830,22 @@ fn a_link_out_of_the_granted_directory_is_denied() {
             "@std.env.EnvReadArgs @std.fs.DirReadText",
             &directories(&["notes"], ""),
         ),
-        "use @std.env.EnvReadArgs enduse
-        use @std.fs.DirReadText enduse
-        use @std.fs.FsError enduse
-        use @std.fs.RelativePath enduse
-        use @std.process.ExitCode enduse
-        proc main takes {args: EnvReadArgs notes: DirReadText}
-          returns code: ExitCode performs {DirReadText}
+        "use @std.env.EnvReadArgs
+        use @std.fs.DirReadText
+        use @std.fs.FsError
+        use @std.fs.RelativePath
+        use @std.process.ExitCode
+        proc main {args: EnvReadArgs notes: DirReadText} code: ExitCode performs {DirReadText}
           do
-            let Result.ok(value: at) be RelativePath([\"a.txt\"]) endlet
-            let outcome be await DirReadText.read(notes at) endlet
-            let Result.ok(value: _) be outcome else
-              let Result.err(error: FsError.denied()) be outcome else
-                return ExitCode(4u8)
+            let (Result.ok value = at) = (RelativePath [\"a.txt\"])
+            let outcome = await (DirReadText.read notes at)
+            let (Result.ok value = _) = outcome otherwise
+              let (Result.err error = (FsError.denied)) = outcome otherwise
+                return (ExitCode 4u8)
               endlet
-              return ExitCode(3u8)
+              return (ExitCode 3u8)
             endlet
-            return ExitCode(0u8)
+            return (ExitCode 0u8)
           endproc",
     );
     let built = build_target(&program, &options).unwrap();

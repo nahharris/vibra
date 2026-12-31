@@ -1,20 +1,48 @@
 {
-  subject: "src/app/main.vib:60"
-  resolvedKind: "position"
-  identity: {canonical: "sha256:31cafb86f4d347f5ed8a67c43830e2fd657ee509fa16df7ca3b86c5ec0add13e" kind: "@fn"}
-  metadata: {
-    context: [
-      "nodeId": "src/app/main.vib#60-61"
-      "role": {status: "exact" value: "@localBinding"}
-      "context": {status: "exact" value: "argument"}
-      "identity": {status: "exact" value: {canonical: "binder:src/app/main.vib:12-13" kind: "@localBinding"}}
-      "visibleLocals": {status: "exact" value: [{name: "x" identity: {canonical: "binder:src/app/main.vib:12-13" kind: "@localBinding"}}]}
-      "visibleImports": {status: "exact" value: []}
-      "declarationCandidates": {status: "exact" value: [{canonical: "sha256:31cafb86f4d347f5ed8a67c43830e2fd657ee509fa16df7ca3b86c5ec0add13e" kind: "@fn"}]}
-    ]
-    identity: {canonical: "sha256:31cafb86f4d347f5ed8a67c43830e2fd657ee509fa16df7ca3b86c5ec0add13e" kind: "@fn"}
-    nodeId: "src/app/main.vib#60-61"
-    resolvedKind: "position"
+  expansions = [=]
+  identity = {
+    canonical = "sha256:31cafb86f4d347f5ed8a67c43830e2fd657ee509fa16df7ca3b86c5ec0add13e"
+    kind = "@fn"
   }
-  expansions: [:]
+  metadata = {
+    context = {
+      context = {status = "exact" value = "argument"}
+      declarationCandidates = {
+        status = "exact"
+        value = [
+          {
+            canonical = "sha256:31cafb86f4d347f5ed8a67c43830e2fd657ee509fa16df7ca3b86c5ec0add13e"
+            kind = "@fn"
+          }
+        ]
+      }
+      identity = {
+        status = "exact"
+        value = {canonical = "binder:src/app/main.vib:6-7" kind = "@localBinding"}
+      }
+      nodeId = "src/app/main.vib#47-48"
+      role = {status = "exact" value = "@localBinding"}
+      visibleImports = {status = "exact" value = []}
+      visibleLocals = {
+        status = "exact"
+        value = [
+          {
+            identity = {
+              canonical = "binder:src/app/main.vib:6-7"
+              kind = "@localBinding"
+            }
+            name = "x"
+          }
+        ]
+      }
+    }
+    identity = {
+      canonical = "sha256:31cafb86f4d347f5ed8a67c43830e2fd657ee509fa16df7ca3b86c5ec0add13e"
+      kind = "@fn"
+    }
+    nodeId = "src/app/main.vib#47-48"
+    resolvedKind = "position"
+  }
+  resolvedKind = "position"
+  subject = "src/app/main.vib:47"
 }

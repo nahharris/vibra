@@ -293,8 +293,8 @@ fn second() -> Pair {
 /// of the same executable, with other bytes.
 fn repin(manifest: &[u8]) -> Vec<u8> {
     let text = std::str::from_utf8(manifest).unwrap();
-    let pinned = "linker: \"14.43.34808\"";
-    let moved = "linker: \"14.44.35207\"";
+    let pinned = "linker = \"14.43.34808\"";
+    let moved = "linker = \"14.44.35207\"";
     assert_eq!(text.matches(pinned).count(), 1, "one linker pin");
     text.replace(pinned, moved).into_bytes()
 }
@@ -327,10 +327,10 @@ fn verifies(pair: &Pair) -> bool {
 fn for_linux() -> Pair {
     let pair = first();
     let read = crate::manifest::read(&pair.manifest).unwrap();
-    let mut portable = String::from("{format: @buildIdentity.v2");
+    let mut portable = String::from("{format = @buildIdentity.v2");
     for field in PORTABLE {
         let value = read.slice(field).unwrap();
-        portable.push_str(&format!(" {field}: {value}"));
+        portable.push_str(&format!(" {field} = {value}"));
     }
     portable.push('}');
     let platform = read.slice("platform").unwrap();
@@ -355,9 +355,9 @@ fn selection(name: &str, pair: &Pair) -> String {
     let executable = digest(&pair.executable);
     let manifest = digest(&pair.manifest);
     format!(
-        "{{\n  format: @buildSelection.v1\n  target: {TARGET}\n  \
-         triple: \"{TRIPLE}\"\n  generation: \"{name}\"\n  \
-         executableDigest: \"{executable}\"\n  manifestDigest: \"{manifest}\"\n}}\n"
+        "{{\n  format = @buildSelection.v1\n  target = {TARGET}\n  \
+         triple = \"{TRIPLE}\"\n  generation = \"{name}\"\n  \
+         executableDigest = \"{executable}\"\n  manifestDigest = \"{manifest}\"\n}}\n"
     )
 }
 
@@ -371,18 +371,18 @@ fn malformed_records(record: &str) -> [(&'static str, String); 3] {
         ),
         (
             "unknown field",
-            record.replace("  target:", "  extra: true\n  target:"),
+            record.replace("  target =", "  extra = true\n  target ="),
         ),
         (
             "duplicate field",
-            record.replace("  target:", &format!("  target: {TARGET}\n  target:")),
+            record.replace("  target =", &format!("  target = {TARGET}\n  target =")),
         ),
     ]
 }
 
 /// Whether the selection file `record` names the generation `name`.
 fn selects(record: Option<&[u8]>, name: &str) -> bool {
-    let field = format!("generation: \"{name}\"\n");
+    let field = format!("generation = \"{name}\"\n");
     record.is_some_and(|record| String::from_utf8_lossy(record).contains(&field))
 }
 

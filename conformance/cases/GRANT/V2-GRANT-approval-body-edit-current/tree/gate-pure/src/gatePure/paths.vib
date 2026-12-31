@@ -1,33 +1,29 @@
-use @gatePure.errors.GateError enduse
+use @gatePure.errors.GateError
 
-fn noteName
-  takes {file: Str}
-  returns name: Result(Str GateError)
+fn noteName {file: Str} name: (Result Str GateError)
   visibility @public
   do
-    let length be Str.length(file) endlet
-    let Result.ok(value: cut) be U64.subChecked(length 4u64) else
-      return Result.err(error: GateError.notANote(name: file))
+    let length = (Str.length file)
+    let (Result.ok value = cut) = (U64.subChecked length 4u64) otherwise
+      return (Result.err error = (GateError.notANote name = file))
     endlet
-    let Option.some(value: suffix) be Str.slice(file cut length) else
-      return Result.err(error: GateError.notANote(name: file))
+    let (Option.some value = suffix) = (Str.slice file cut length) otherwise
+      return (Result.err error = (GateError.notANote name = file))
     endlet
-    if Bool.not(Equatable.equal(suffix ".txt")) then
-      return Result.err(error: GateError.notANote(name: file))
+    if (Bool.not (Equatable.equal suffix ".txt")) do
+      return (Result.err error = (GateError.notANote name = file))
     endif
-    let Option.some(value: stem) be Str.slice(file 0u64 cut) else
-      return Result.err(error: GateError.notANote(name: file))
+    let (Option.some value = stem) = (Str.slice file 0u64 cut) otherwise
+      return (Result.err error = (GateError.notANote name = file))
     endlet
-    if Equatable.equal(stem "") then
-      return Result.err(error: GateError.emptyName())
+    if (Equatable.equal stem "") do
+      return (Result.err error = (GateError.emptyName))
     endif
-    return Result.ok(value: stem)
+    return (Result.ok value = stem)
 endfn
 
-fn logName
-  takes {name: Str}
-  returns file: Str
+fn logName {name: Str} file: Str
   visibility @public
   do
-    return Str.concat(name ".log")
+    return (Str.concat name ".log")
 endfn

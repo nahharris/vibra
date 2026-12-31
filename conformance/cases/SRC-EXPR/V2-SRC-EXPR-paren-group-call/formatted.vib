@@ -1,1 +1,1 @@
-let n: I32 be f(a) endlet
+let n: I32 = (f a)

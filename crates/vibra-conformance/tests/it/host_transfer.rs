@@ -20,7 +20,7 @@ use vibra_workspace::{
 /// Only the in-memory module changes. The launch supplies its bound reader.
 fn checked(name: &'static str) -> (CheckedProgram, Scenario) {
     const MODULE: &str = "src/app/main.vib";
-    const AWAIT: &str = "await DirReadText.read(notes at)";
+    const AWAIT: &str = "await (DirReadText.read notes at)";
     let root = Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("../../conformance/cases/RUNTIME/V2-RUNTIME-slice-reads-twice/tree");
     let captured = SourceSnapshot::capture(
@@ -33,16 +33,15 @@ fn checked(name: &'static str) -> (CheckedProgram, Scenario) {
         hold.release();
     }
     let source = format!(
-        r#"use @std.fs.FsError enduse
+        r#"use @std.fs.FsError
 
 {}
 
 proc probe
-  takes {{notes: DirReadText}}
-  returns text: Result(Str FsError)
+  {{notes: DirReadText}} text: (Result Str FsError)
   performs {{DirReadText}}
   do
-    let Result.ok(value: at) be RelativePath(["{name}"]) endlet
+    let (Result.ok value = at) = (RelativePath ["{name}"])
     return {AWAIT}
 endproc
 "#,

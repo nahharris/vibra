@@ -1,0 +1,7 @@
+fn pick {a: Bool b: Bool c: Bool} r: I32 do
+  return if a do 1i32 elseif b do 2i32 elseif c do 3i32 else 4i32 endif
+endfn
+
+fn main {} r: {I32 I32 I32 I32} do
+  return {(pick true true true) (pick false true true) (pick false false true) (pick false false false)}
+endfn

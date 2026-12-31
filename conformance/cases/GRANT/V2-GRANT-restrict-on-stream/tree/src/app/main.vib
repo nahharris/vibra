@@ -1,7 +1,7 @@
-use @std.fs.FsPolicy enduse
+use @std.fs.FsPolicy
 
-use @std.io.StdoutText enduse
+use @std.io.StdoutText
 
-use @std.policy.ScopeError enduse
+use @std.policy.ScopeError
 
-fn f takes {out: StdoutText p: FsPolicy} returns r: Result(StdoutText ScopeError) do return StdoutText.restrict(out p) endfn
+fn f {out: StdoutText p: FsPolicy} r: (Result StdoutText ScopeError) do return (StdoutText.restrict out p) endfn

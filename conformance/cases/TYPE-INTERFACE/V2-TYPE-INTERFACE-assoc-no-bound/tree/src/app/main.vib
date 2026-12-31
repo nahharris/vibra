@@ -1,8 +1,7 @@
 interface Has
-  type Item endtype
+  do type Item
   fn get
-    takes {x: Self}
-    returns r: Item
-    given {Item: Ordered}
+    {x: Self} r: Item
+    where Item: Ordered
   endfn
 endinterface

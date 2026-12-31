@@ -40,7 +40,7 @@ fn a_position_answers_its_structural_record() {
     let expected = format!(
         "\"syntax\":{{\"schemaVersion\":2,\"offset\":{offset},\"sourceId\":\"src/app/math.vib\",\
          \"span\":{{\"sourceId\":\"src/app/math.vib\",\"start\":{offset},\"end\":{},\
-         \"startPosition\":{{\"line\":4,\"column\":18}},\"endPosition\":{{\"line\":4,\"column\":19}}}},\
+         \"startPosition\":{{\"line\":4,\"column\":19}},\"endPosition\":{{\"line\":4,\"column\":20}}}},\
          \"mode\":\"source\",\"syntaxKind\":\"@identifier\",\"category\":\"expression\",\
          \"status\":\"exact\",\"permittedForms\":null,\"permittedLabels\":null}}",
         offset + 1
@@ -68,10 +68,10 @@ fn a_subject_that_is_no_position_has_no_record() {
 /// read in `data` mode.
 #[test]
 fn recovery_and_data_mode() {
-    let broken = "fn f returns r: I32 do return 1i32 endfn\n}\n";
+    let broken = "fn f {} r: I32 do return 1i32 endfn\n}\n";
     let directory = tree("structural-recovered", &[("src/app/broken.vib", broken)]);
     let capture = captured(&directory);
-    let brace = broken.find('}').expect("the brace");
+    let brace = broken.rfind('}').expect("the brace");
     let result = answer(&capture, &format!("src/app/broken.vib:{brace}"));
     assert_eq!(member(&result).status, MemberStatus::Recovered);
     let rendered = result.payload().to_string();
@@ -91,7 +91,7 @@ fn recovery_and_data_mode() {
 /// An offset past the end or inside a character is invalid input.
 #[test]
 fn an_offset_outside_the_source_or_inside_a_character_is_refused() {
-    let text = "let s: Str be \"é\" endlet\n";
+    let text = "let s: Str = \"é\"\n";
     let directory = tree("structural-refused", &[("src/app/accent.vib", text)]);
     let capture = captured(&directory);
     let inside = text.find('é').expect("the scalar") + 1;

@@ -15,4 +15,4 @@ verdict = "refuted"
 code = "@data.invalidShape"
 level = "@error"
 source = "approvals/gate.vibon"
-span = { start = 2122, end = 2128 }
+span = { start = 2160, end = 2166 }

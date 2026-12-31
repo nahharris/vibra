@@ -18,40 +18,14 @@ use vibra_workspace::{Discovery, Expectations, WorkspaceCapture, check_snapshot}
 use crate::support::{LIBRARY, TempDir};
 
 /// The functions of `@app.math`.
-const MATH: &str = "fn double takes {n: I32} returns r: I32 do return I32.add(n n) endfn\n\
-fn half takes {n: I32} returns r: I32 requires Ordered.greater(n 0i32) do return n endfn\n\
-fn sum takes {a: I32 b: I32} returns r: I32 do return I32.add(a b) endfn\n\
-fn scaled takes {n: I32} labelled {by: I32 be 3i32} returns r: I32 do return I32.add(n by) endfn\n\
-fn first(T) takes {x: T} returns r: T do return x endfn\n\
-fn adder returns r: Fn({I32} I32) do return double endfn\n\
-fn hidden returns r: Any do return double endfn\n\
-fn planned returns r: Any do return work() endfn\n\
-fn built returns r: I32 do let p be work() endlet return 1i32 endfn\n\
-proc work returns r: I32 do return 1i32 endproc\n\
-fn spin takes {n: I32} returns r: I32 do return spin(n) endfn\n\
-fn grow takes {n: I32} returns r: List(I32) do return List.append(grow(n) n) endfn\n\
-let limit: I32 be 1i32 endlet\n\
-fn current returns r: I32 do return limit endfn\n";
+const MATH: &str = "fn double {n: I32} r: I32 do return (I32.add n n) endfn\nfn half {n: I32} r: I32 requires (Ordered.greater n 0i32) do return n endfn\nfn sum {a: I32 b: I32} r: I32 do return (I32.add a b) endfn\nfn scaled {n: I32 by: I32 = 3i32} r: I32 do return (I32.add n by) endfn\nfn first {x: T} r: T generic {T} do return x endfn\nfn adder {} r: (Fn {I32} I32) do return double endfn\nfn hidden {} r: Any do return double endfn\nfn planned {} r: Any do return (work) endfn\nfn built {} r: I32 do let p = (work) return 1i32 endfn\nproc work {} r: I32 do return 1i32 endproc\nfn spin {n: I32} r: I32 do return (spin n) endfn\nfn grow {n: I32} r: (List I32) do return (List.append (grow n) n) endfn\nlet limit: I32 = 1i32\nfn current {} r: I32 do return limit endfn\n";
 
 /// The types and functions of `@app.model`.
-const MODEL: &str = "type Positive of I32 where fn takes {raw: I32} returns ok: Bool do return Ordered.greater(raw 0i32) endfn endtype\n\
-type UserId of U64 endtype\n\
-type User of {name: Str id: UserId}\n  \
-fn nameLength takes {user: Self} returns n: U64 do return Str.length(user.name) endfn\n\
-endtype\n\
-type Shape\n  case circle {radius: F64}\n  case square {side: F64}\nendtype\n\
-fn idOf takes {user: User} returns r: U64 do let UserId(raw) be user.id endlet return raw endfn\n\
-fn rawId takes {id: UserId} returns r: U64 do let UserId(raw) be id endlet return raw endfn\n\
-fn echo takes {text: Str} returns r: Str do return text endfn\n\
-fn ignore takes {xs: List(Any)} returns r: I32 do return 42i32 endfn\n\
-fn positive takes {p: Positive} returns r: Positive do return p endfn\n\
-fn radius takes {s: Shape} returns r: F64 do match s case Shape.circle(radius: r) return r case Shape.square(side: x) return x endmatch endfn\n\
-fn count takes {xs: List(I32)} returns r: U64 do return List.length(xs) endfn\n\
-fn table takes {d: Dict(Str I32)} returns r: Dict(Str I32) do return d endfn\n";
+const MODEL: &str = "type Positive = I32 invariant lambda {raw: I32} ok: Bool do return (Ordered.greater raw 0i32) endlambda endtype\ntype UserId = U64\ntype User = {name: Str id: UserId}\n  do fn nameLength {user: Self} n: U64 do return (Str.length user.name) endfn\nendtype\ntype Shape\n  = enum {circle: {radius: F64}\n  square: {side: F64}}\nfn idOf {user: User} r: U64 do let (UserId raw) = user.id return raw endfn\nfn rawId {id: UserId} r: U64 do let (UserId raw) = id return raw endfn\nfn echo {text: Str} r: Str do return text endfn\nfn ignore {xs: (List Any)} r: I32 do return 42i32 endfn\nfn positive {p: Positive} r: Positive do return p endfn\nfn radius {s: Shape} r: F64 do match s case (Shape.circle radius = r) do return r endcase case (Shape.square side = x) do return x endcase endmatch endfn\nfn count {xs: (List I32)} r: U64 do return (List.length xs) endfn\nfn table {d: (Dict Str I32)} r: (Dict Str I32) do return d endfn\n";
 
 /// A module that imports an operation interface of `@std.io`.
-const IO: &str = "use @std.io.StdoutText enduse\n\
-fn quiet returns r: I32 do return 7i32 endfn\n";
+const IO: &str = "use @std.io.StdoutText\n\
+fn quiet {} r: I32 do return 7i32 endfn\n";
 
 /// The project with `@app.math`, `@app.model`, and `@app.io`.
 fn project(label: &str) -> TempDir {
@@ -95,7 +69,7 @@ fn run(
 
 /// The `@value.v2` document of `value` at the type `info`.
 fn document(info: &str, value: &str) -> String {
-    format!("{{format: @value.v2 typeInfo: {info} value: {value}}}")
+    format!("{{format = @value.v2 typeInfo = {info} value = {value}}}")
 }
 
 /// The type of the parameter `position` of the function `qualified`, and
@@ -156,7 +130,7 @@ fn a_scalar_argument_is_called_and_its_result_shown() {
     let EvalOutcome::Value { subject, value } = &result.outcome else {
         panic!("{result:?}");
     };
-    assert_eq!(value, "{format: @value.v2 typeInfo: @i32 value: 42i32}");
+    assert_eq!(value, "{format = @value.v2 typeInfo = @i32 value = 42i32}");
     assert_eq!(subject.kind, "@fn");
     assert!(subject.canonical.starts_with("sha256:"), "{subject:?}");
     assert_eq!(result.revision.as_deref(), capture.revision());
@@ -181,7 +155,7 @@ fn each_kind_of_argument_decodes_against_its_parameter() {
     let (_, user) = parameter(&capture, "app.model.idOf", 0);
     let (_, id) = parameter(&capture, "app.model.rawId", 0);
     let record = format!(
-        "{{kind: @record typeInfo: {user} fields: {{name: \"a\" id: {{kind: @wrapper typeInfo: {id} value: 1u64}}}}}}"
+        "{{kind = @record typeInfo = {user} fields = {{name = \"a\" id = {{kind = @wrapper typeInfo = {id} value = 1u64}}}}}}"
     );
     let result = run(
         &capture,
@@ -192,7 +166,7 @@ fn each_kind_of_argument_decodes_against_its_parameter() {
     assert_eq!(value(&result), document("@u64", "1u64"));
 
     let (_, positive) = parameter(&capture, "app.model.positive", 0);
-    let wrapped = format!("{{kind: @wrapper typeInfo: {positive} value: 5i32}}");
+    let wrapped = format!("{{kind = @wrapper typeInfo = {positive} value = 5i32}}");
     let result = run(
         &capture,
         "@app.model.positive",
@@ -203,7 +177,7 @@ fn each_kind_of_argument_decodes_against_its_parameter() {
 
     let (_, shape) = parameter(&capture, "app.model.radius", 0);
     let circle = format!(
-        "{{kind: @enum typeInfo: {shape} variant: @circle payload: {{radius: 1.5f64}}}}"
+        "{{kind = @enum typeInfo = {shape} variant = @circle payload = {{radius = 1.5f64}}}}"
     );
     let result = run(
         &capture,
@@ -213,8 +187,8 @@ fn each_kind_of_argument_decodes_against_its_parameter() {
     );
     assert_eq!(value(&result), document("@f64", "1.5f64"));
 
-    let list = "{kind: @list values: [1i32 2i32 3i32]}";
-    let info = "{kind: @list arguments: [@i32]}";
+    let list = "{kind = @list values = [1i32 2i32 3i32]}";
+    let info = "{kind = @list arguments = [@i32]}";
     let result = run(
         &capture,
         "@app.model.count",
@@ -224,7 +198,7 @@ fn each_kind_of_argument_decodes_against_its_parameter() {
     assert_eq!(value(&result), document("@u64", "3u64"));
 
     let (_, dict) = parameter(&capture, "app.model.table", 0);
-    let entries = "{kind: @dict entries: [{kind: @tuple values: [\"a\" 1i32]} {kind: @tuple values: [\"b\" 2i32]}]}";
+    let entries = "{kind = @dict entries = [{kind = @tuple values = [\"a\" 1i32]} {kind = @tuple values = [\"b\" 2i32]}]}";
     let result = run(
         &capture,
         "@app.model.table",
@@ -256,7 +230,7 @@ fn an_argument_that_does_not_decode_is_invalid_input() {
     refused("@app.math.double", &["21i32"]);
     refused(
         "@app.math.double",
-        &["{format: @type.v2 typeInfo: @i32 value: 21i32}"],
+        &["{format = @type.v2 typeInfo = @i32 value = 21i32}"],
     );
     // A missing argument, and one too many.
     refused("@app.math.sum", &[&document("@i32", "1i32")]);
@@ -266,28 +240,28 @@ fn an_argument_that_does_not_decode_is_invalid_input() {
     );
     // A refuted `where`.
     let (_, positive) = parameter(&capture, "app.model.positive", 0);
-    let zero = format!("{{kind: @wrapper typeInfo: {positive} value: 0i32}}");
+    let zero = format!("{{kind = @wrapper typeInfo = {positive} value = 0i32}}");
     refused("@app.model.positive", &[&document(&positive, &zero)]);
     // A wrong variant, and a payload with a wrong field.
     let (_, shape) = parameter(&capture, "app.model.radius", 0);
     let triangle = format!(
-        "{{kind: @enum typeInfo: {shape} variant: @triangle payload: {{radius: 1.5f64}}}}"
+        "{{kind = @enum typeInfo = {shape} variant = @triangle payload = {{radius = 1.5f64}}}}"
     );
     refused("@app.model.radius", &[&document(&shape, &triangle)]);
     let wrong = format!(
-        "{{kind: @enum typeInfo: {shape} variant: @circle payload: {{side: 1.5f64}}}}"
+        "{{kind = @enum typeInfo = {shape} variant = @circle payload = {{side = 1.5f64}}}}"
     );
     refused("@app.model.radius", &[&document(&shape, &wrong)]);
     // A record with a wrong field.
     let (_, user) = parameter(&capture, "app.model.idOf", 0);
     let (_, id) = parameter(&capture, "app.model.rawId", 0);
     let record = format!(
-        "{{kind: @record typeInfo: {user} fields: {{nom: \"a\" id: {{kind: @wrapper typeInfo: {id} value: 1u64}}}}}}"
+        "{{kind = @record typeInfo = {user} fields = {{nom = \"a\" id = {{kind = @wrapper typeInfo = {id} value = 1u64}}}}}}"
     );
     refused("@app.model.idOf", &[&document(&user, &record)]);
     // A dict whose keys are not in order.
     let (_, dict) = parameter(&capture, "app.model.table", 0);
-    let entries = "{kind: @dict entries: [{kind: @tuple values: [\"b\" 2i32]} {kind: @tuple values: [\"a\" 1i32]}]}";
+    let entries = "{kind = @dict entries = [{kind = @tuple values = [\"b\" 2i32]} {kind = @tuple values = [\"a\" 1i32]}]}";
     refused("@app.model.table", &[&document(&dict, entries)]);
 }
 
@@ -315,7 +289,7 @@ fn the_decoder_checks_the_type_then_the_value_then_the_invariant() {
     let (positive, text) = parameter(&capture, "app.model.positive", 0);
     let zero = document(
         &text,
-        &format!("{{kind: @wrapper typeInfo: {text} value: 0i32}}"),
+        &format!("{{kind = @wrapper typeInfo = {text} value = 0i32}}"),
     );
     assert!(matches!(
         decode_argument(set, &zero, &positive, EVAL_LIMITS),
@@ -389,7 +363,7 @@ fn the_call_boundary_discharges_a_bare_requires() {
     let [refuted] = diagnostics.as_slice() else {
         panic!("{diagnostics:?}");
     };
-    let predicate = "Ordered.greater(n 0i32)";
+    let predicate = "(Ordered.greater n 0i32)";
     let start = MATH
         .find(&format!("requires {predicate}"))
         .expect("the predicate")
@@ -411,17 +385,15 @@ fn the_call_boundary_discharges_a_bare_requires() {
 #[test]
 fn a_discharge_stopped_by_a_limit_is_unknown() {
     let mut chain = String::from(
-        "fn f0 takes {x: I32} returns r: Bool do return Ordered.greater(x 0i32) endfn\n",
+        "fn f0 {x: I32} r: Bool do return (Ordered.greater x 0i32) endfn\n",
     );
     for level in 1..=30 {
         let below = level - 1;
         chain.push_str(&format!(
-            "fn f{level} takes {{x: I32}} returns r: Bool do return Bool.and(f{below}(x) f{below}(x)) endfn\n"
+            "fn f{level} {{x: I32}} r: Bool do return (Bool.and (f{below} x) (f{below} x)) endfn\n"
         ));
     }
-    chain.push_str(
-        "fn heavy takes {n: I32} returns r: I32 requires f30(n) do return n endfn\n",
-    );
+    chain.push_str("fn heavy {n: I32} r: I32 requires (f30 n) do return n endfn\n");
     let tree =
         TempDir::project("eval-heavy", LIBRARY, &[("src/app/heavy.vib", &chain)]);
     let capture = captured(&tree);
@@ -443,11 +415,11 @@ fn a_discharge_stopped_by_a_limit_is_unknown() {
         panic!("{diagnostics:?}");
     };
     let start =
-        chain.find("requires f30(n)").expect("the predicate") + "requires ".len();
+        chain.find("requires (f30 n)").expect("the predicate") + "requires ".len();
     assert_eq!(limit.code(), DiagnosticCode::ToolLimitExceeded);
     assert_eq!(
         (limit.primary_span().start(), limit.primary_span().end()),
-        (start, start + "f30(n)".len())
+        (start, start + "(f30 n)".len())
     );
     assert_eq!(reached, &["compileTimeReductions".to_owned()]);
     assert!(unknown);
@@ -460,7 +432,7 @@ fn a_discharge_stopped_by_a_limit_is_unknown() {
 /// call the checker does not read, and nothing is evaluated.
 #[test]
 fn a_requires_outside_the_fragment_does_not_check() {
-    let source = "fn f takes {xs: List(I32)} returns r: I32 requires match Iter.collect(xs) case [] true case _ false endmatch do return 1i32 endfn\n";
+    let source = "fn f {xs: (List I32)} r: I32 requires match (Iter.collect xs) case [] do true endcase case _ do false endcase endmatch do return 1i32 endfn\n";
     let tree =
         TempDir::project("eval-unsupported", LIBRARY, &[("src/app/main.vib", source)]);
     let capture = captured(&tree);
@@ -468,8 +440,8 @@ fn a_requires_outside_the_fragment_does_not_check() {
         &capture,
         "@app.main.f",
         &[&document(
-            "{kind: @list arguments: [@i32]}",
-            "{kind: @list values: [1i32]}",
+            "{kind = @list arguments = [@i32]}",
+            "{kind = @list values = [1i32]}",
         )],
         EVAL_LIMITS,
     );
@@ -481,7 +453,7 @@ fn a_requires_outside_the_fragment_does_not_check() {
     else {
         panic!("{result:?}");
     };
-    let start = source.find("Iter.collect(xs)").expect("the call");
+    let start = source.find("(Iter.collect xs)").expect("the call");
     assert_eq!(
         diagnostics
             .iter()
@@ -494,7 +466,7 @@ fn a_requires_outside_the_fragment_does_not_check() {
         [(
             DiagnosticCode::ContractUnsupportedPredicate,
             start,
-            start + "Iter.collect(xs)".len()
+            start + "(Iter.collect xs)".len()
         )]
     );
     assert!(
@@ -518,7 +490,7 @@ fn a_workspace_that_does_not_check_is_not_evaluated() {
             ("src/app/math.vib", MATH),
             (
                 "src/app/broken.vib",
-                "fn bad returns r: I32 do return \"x\" endfn\n",
+                "fn bad {} r: I32 do return \"x\" endfn\n",
             ),
         ],
     );
@@ -661,7 +633,7 @@ fn each_call_runs_against_a_fresh_snapshot() {
     assert_eq!(one.revision, two.revision);
     tree.write(
         "src/app/math.vib",
-        &MATH.replace("let limit: I32 be 1i32", "let limit: I32 be 2i32"),
+        &MATH.replace("let limit: I32 = 1i32", "let limit: I32 = 2i32"),
     );
     let third = run(&captured(&tree), "@app.math.current", &[], EVAL_LIMITS);
     assert_eq!(value(&third), document("@i32", "2i32"));
@@ -835,16 +807,21 @@ fn ingress_checks_each_interface_payload_before_calling_the_body() {
     let (list, info) = parameter(&capture, "app.model.ignore", 0);
     let (_, positive) = parameter(&capture, "app.model.positive", 0);
     let held = |raw: &str| {
-        let wrapper = format!("{{kind: @wrapper typeInfo: {positive} value: {raw}}}");
+        let wrapper =
+            format!("{{kind = @wrapper typeInfo = {positive} value = {raw}}}");
         format!(
-            "{{kind: @interface held: {}}}",
+            "{{kind = @interface held = {}}}",
             document(&positive, &wrapper)
         )
     };
     let input = |last: &str| {
         document(
             &info,
-            &format!("{{kind: @list values: [{} {}]}}", held("1i32"), held(last)),
+            &format!(
+                "{{kind = @list values = [{} {}]}}",
+                held("1i32"),
+                held(last)
+            ),
         )
     };
     let check =

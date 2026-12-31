@@ -1,10 +1,9 @@
-use @app.model.User enduse
+use @app.model.User
 
 use @app.model.User as U enduse
 
 fn one
-  takes {u: User}
-  returns v: U
+  {u: User} v: U
   visibility @public
   do
     return u

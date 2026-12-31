@@ -15,5 +15,5 @@ verdict = "refuted"
 code = "@type.unsatisfiedBound"
 level = "@error"
 source = "src/app/main.vib"
-span = { start = 173, end = 178 }
-related = [{ source = "src/app/main.vib", span = { start = 30, end = 37 } }]
+span = { start = 149, end = 154 }
+related = [{ source = "src/app/main.vib", span = { start = 38, end = 45 } }]

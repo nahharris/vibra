@@ -1,5 +1,5 @@
-use @std.assert enduse
+use @std.assert
 
-use @app.main enduse
+use @app.main
 
-test "down" do assert.equal(0i32 await main.down(100000i32)) endtest
+test "down" {} do (assert.equal 0i32 await (main.down 100000i32)) endtest

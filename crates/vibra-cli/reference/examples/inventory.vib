@@ -1,139 +1,128 @@
-use @std.fs.DirReadText enduse
+use @std.fs.DirReadText
 
-use @std.fs.FsError enduse
+use @std.fs.FsError
 
-use @std.fs.RelativePath enduse
+use @std.fs.RelativePath
 
-type Percent of I32
-  where inBounds
+type Percent = I32
+  invariant inBounds
   visibility @public
 endtype
 
-type Item of {name: Str count: U64}
+type Item = {name: Str count: U64}
   visibility @public
 endtype
 
 type Stock
-  case empty
-  case low {remaining: U64}
-  case plenty
+  = enum {empty: {}
+  low: {remaining: U64}
+  plenty: {}}
   visibility @public
 endtype
 
 type StockError
-  case noThreshold
+  = enum {noThreshold: {}}
   visibility @public
 endtype
 
-let reorderLevel: U64 be 1u64 endlet
+let reorderLevel: U64 = 1u64
 
 fn inBounds
-  takes {value: I32}
-  returns ok: Bool
+  {value: I32} ok: Bool
   do
-    return Bool.and(
-      Ordered.greaterOrEqual(value 0i32)
-      Ordered.lessOrEqual(value 100i32)
+    return (Bool.and
+      (Ordered.greaterOrEqual value 0i32)
+      (Ordered.lessOrEqual value 100i32)
     )
 endfn
 
 // The branch on the same function proves the invariant of Percent.
 fn toPercent
-  takes {raw: I32}
-  returns made: Option(Percent)
+  {raw: I32} made: (Option Percent)
   visibility @public
   do
-    if inBounds(raw) then return Option.some(value: Percent(raw)) endif
-    return Option.none()
+    if (inBounds raw) do return (Option.some value = (Percent raw)) endif
+    return (Option.none)
 endfn
 
 // A zero threshold returns the error and skips the body.
 fn level
-  takes {item: Item threshold: U64}
-  returns stock: Result(Stock StockError)
-  requires Ordered.greater(threshold 0u64)
-    else Result.err(error: StockError.noThreshold())
+  {item: Item threshold: U64} stock: (Result Stock StockError)
+  requires (Ordered.greater threshold 0u64)
+    else (Result.err error = (StockError.noThreshold)) endrequires
   visibility @public
   do
-    let Item(name: _ count: count) be item endlet
-    if Equatable.equal(count 0u64) then return Result.ok(value: Stock.empty()) endif
-    if Ordered.less(count threshold) then
-      return Result.ok(value: Stock.low(remaining: count))
+    let (Item name = _ count = count) = item
+    if (Equatable.equal count 0u64) do return (Result.ok value = (Stock.empty)) endif
+    if (Ordered.less count threshold) do
+      return (Result.ok value = (Stock.low remaining = count))
     endif
-    return Result.ok(value: Stock.plenty())
+    return (Result.ok value = (Stock.plenty))
 endfn
 
 // reorderLevel is a constant pattern: it matches 1u64 and binds nothing.
 fn describe
-  takes {stock: Stock}
-  returns text: Str
+  {stock: Stock} text: Str
   visibility @public
   do
     return match stock
-      case Stock.empty()
-        "none"
-      case Stock.low(remaining: reorderLevel)
-        "reorder now"
-      case Stock.low(remaining: remaining)
-        Str.concat("only " From.convert(remaining))
-      case Stock.plenty()
-        "plenty"
+      case (Stock.empty) do
+        "none" endcase
+      case (Stock.low remaining = reorderLevel) do
+        "reorder now" endcase
+      case (Stock.low remaining = remaining) do
+        (Str.concat "only " (From.convert remaining)) endcase
+      case (Stock.plenty) do
+        "plenty" endcase
     endmatch
 endfn
 
 fn firstCount
-  takes {items: List(Item)}
-  returns count: Option(U64)
+  {items: (List Item)} count: (Option U64)
   visibility @public
   do
-    let first be try items(0u64) endlet
-    return Option.some(value: first.count)
+    let first = try (items 0u64)
+    return (Option.some value = first.count)
 endfn
 
 fn total
-  takes {items: List(Item)}
-  returns sum: U64
+  {items: (List Item)} sum: U64
   visibility @public
   do
-    return Iter.fold(
+    return (Iter.fold
       items
       0u64
-      fn
-        takes {gathered: U64 item: Item}
-        returns next: U64
+      lambda
+        {gathered: U64 item: Item} next: U64
         do
-          return U64.add(gathered item.count)
-      endfn
+          return (U64.add gathered item.count)
+      endlambda
     )
 endfn
 
 // Called as spread({1i32 5i32}) or spread({1i32 5i32} floor: 2i32).
 fn spread
-  takes {{low high}: {I32 I32}}
-  labelled {floor: I32 be 0i32}
-  returns width: I32
+  {{low high}: {I32 I32} floor: I32 = 0i32} width: I32
   visibility @public
   do
-    let gap be I32.sub(high low) endlet
-    return if Ordered.less(gap floor) then floor else gap endif
+    let gap = (I32.sub high low)
+    return if (Ordered.less gap floor) do floor else gap endif
 endfn
 
 proc joined
-  takes {reader: DirReadText first: RelativePath second: RelativePath}
-  returns text: Result(Str FsError)
+  {reader: DirReadText first: RelativePath second: RelativePath} text: (Result Str FsError)
   performs {DirReadText}
   visibility @public
   do
-    let head be try await DirReadText.read(reader first) endlet
-    let tail be try await DirReadText.read(reader second) endlet
-    return Result.ok(value: Str.concat(head tail))
+    let head = try await (DirReadText.read reader first)
+    let tail = try await (DirReadText.read reader second)
+    return (Result.ok value = (Str.concat head tail))
 endproc
 
 // Builds the plan of a read; the caller decides when to run it.
 fn later
-  takes {reader: DirReadText at: RelativePath}
-  returns plan: Intent(Result(Str FsError) {DirReadText})
+  {reader: DirReadText at: RelativePath} plan: (Intent (Result Str FsError) {DirReadText})
   visibility @public
   do
-    return DirReadText.read(reader at)
+    return (DirReadText.read reader at)
 endfn

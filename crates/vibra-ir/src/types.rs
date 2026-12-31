@@ -950,7 +950,7 @@ impl fmt::Display for Type {
             Self::Never => formatter.write_str("Never"),
             Self::Any => formatter.write_str("Any"),
             Self::AtomSingleton(atom) => write!(formatter, "@{atom}"),
-            Self::List(element) => write!(formatter, "List({element})"),
+            Self::List(element) => write!(formatter, "(List {element})"),
             Self::Tuple(values) => {
                 formatter.write_str("{")?;
                 write_list(formatter, values)?;
@@ -962,45 +962,81 @@ impl fmt::Display for Type {
                 formatter.write_str("}")
             }
             Self::Fn(signature) => {
-                formatter.write_str("Fn(")?;
+                formatter.write_str("(Fn ")?;
                 write_inputs(formatter, &signature.parameters, &signature.labels)?;
                 write!(formatter, " {})", signature.result)
             }
             Self::Proc(signature) => {
-                formatter.write_str("Proc(")?;
+                formatter.write_str("(Proc ")?;
                 write_inputs(formatter, &signature.parameters, &signature.labels)?;
                 write!(formatter, " {} {})", signature.result, signature.effects)
             }
             Self::Intent(intent) => {
-                write!(formatter, "Intent({} {})", intent.result, intent.effects)
+                write!(formatter, "(Intent {} {})", intent.result, intent.effects)
             }
             Self::Declared(id, arguments) => {
-                formatter.write_str(id.name())?;
-                if !arguments.is_empty() {
-                    formatter.write_str("(")?;
-                    write_list(formatter, arguments)?;
-                    formatter.write_str(")")?;
+                if let Some(text) = enum_display(id.path(), arguments) {
+                    return formatter.write_str(&text);
                 }
-                Ok(())
+                if arguments.is_empty() {
+                    return formatter.write_str(id.name());
+                }
+                write!(formatter, "({} ", id.name())?;
+                write_list(formatter, arguments)?;
+                formatter.write_str(")")
             }
             Self::Interface(id, arguments, choices) => {
-                formatter.write_str(id.name())?;
-                if !arguments.is_empty() || !choices.is_empty() {
-                    formatter.write_str("(")?;
-                    write_list(formatter, arguments)?;
-                    if !arguments.is_empty() && !choices.is_empty() {
-                        formatter.write_str(" ")?;
-                    }
-                    write_named(formatter, choices)?;
-                    formatter.write_str(")")?;
+                if arguments.is_empty() && choices.is_empty() {
+                    return formatter.write_str(id.name());
                 }
-                Ok(())
+                write!(formatter, "({}", id.name())?;
+                for argument in arguments {
+                    write!(formatter, " {argument}")?;
+                }
+                for (name, choice) in choices.entries() {
+                    write!(formatter, " {name} = {choice}")?;
+                }
+                formatter.write_str(")")
             }
             Self::Binder(index) => write!(formatter, "#{index}"),
             Self::SelfType => formatter.write_str("Self"),
             Self::Associated(name) => formatter.write_str(name),
         }
     }
+}
+
+/// Decode the canonical anonymous enum path for source diagnostics.
+fn enum_display(path: &str, arguments: &[Type]) -> Option<String> {
+    let mut parts = path.strip_prefix("enum.Case.")?.split(".Case.");
+    let mut slots = arguments.iter();
+    let mut cases = Vec::new();
+    for case in &mut parts {
+        let mut fields = case.split('.');
+        let name = fields.next()?;
+        let payload = match fields.next()? {
+            "Empty" => "{}".to_owned(),
+            "Arg" => slots.next()?.to_string(),
+            "Fields" => {
+                let mut entries = Vec::new();
+                for field in fields.by_ref() {
+                    entries.push(format!("{field}: {}", slots.next()?));
+                }
+                if entries.is_empty() {
+                    return None;
+                }
+                format!("{{{}}}", entries.join(" "))
+            }
+            _ => return None,
+        };
+        if fields.next().is_some() {
+            return None;
+        }
+        cases.push(format!("{name}: {payload}"));
+    }
+    slots
+        .next()
+        .is_none()
+        .then(|| format!("enum {{{}}}", cases.join(" ")))
 }
 
 #[cfg(test)]

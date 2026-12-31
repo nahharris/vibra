@@ -1,1 +1,1 @@
-{format: @hostWorld.v2 args: ["/missing"]}
+{format = @hostWorld.v2 args = ["/missing"]}

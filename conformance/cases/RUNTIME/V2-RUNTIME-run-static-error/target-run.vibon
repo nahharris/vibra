@@ -1,8 +1,8 @@
 {
-  format: @targetRun.v2
-  result: @command.diagnostics
-  stdout: {kind: @bytes values: []}
-  stderr: {kind: @bytes values: []}
-  startup: []
-  auditTrace: {format: @auditTrace.v2 revision: "sha256:d9fc88a2fac2ff597d024d953b78e00c437699222e5fd32a09aacb52efc21476" target: @hello drivers: [] policies: [:] redaction: @none events: []}
+  format = @targetRun.v2
+  result = @command.diagnostics
+  stdout = {kind = @bytes values = []}
+  stderr = {kind = @bytes values = []}
+  startup = []
+  auditTrace = {format = @auditTrace.v2 revision = "sha256:ecc43e3a339fb71e85dabaedbcc7d5089bc905103c57c78b2bd2d18d7c8d0f25" target = @hello drivers = [] policies = [=] redaction = @none events = []}
 }

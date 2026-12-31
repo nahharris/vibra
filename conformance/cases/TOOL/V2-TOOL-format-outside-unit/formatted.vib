@@ -1,5 +1,4 @@
-fn f
-  returns r: I32
+fn f {} r: I32
   do
     return nowhere
 endfn

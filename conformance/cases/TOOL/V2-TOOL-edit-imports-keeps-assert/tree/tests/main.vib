@@ -1,7 +1,7 @@
-use @std.str enduse
+use @std.str
 
-use @std.assert enduse
+use @std.assert
 
 test "runs"
-  do
+  {} do
 endtest

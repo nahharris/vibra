@@ -17,4 +17,4 @@ edit = "edit.vibon"
 code = "@syntax.invalidForm"
 level = "@error"
 source = "<operations>[0].text"
-span = { start = 7, end = 8 }
+span = { start = 16, end = 17 }

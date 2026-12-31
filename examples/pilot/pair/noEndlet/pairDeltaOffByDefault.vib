@@ -1,10 +1,8 @@
 fn normalizePair
-  takes {{low: low high: high}: {low: I32 high: I32}}
-  labelled {includeDelta: Bool be false}
-  returns pair: {first: I32 second: I32 delta: Option(I32)}
+  {{low = low high = high}: {low: I32 high: I32} includeDelta: Bool = false} pair: {first: I32 second: I32 delta: (Option I32)}
   visibility @public
   do
-    let {first second} be ordered(low high)
+    let {first second} = (ordered low high)
     if includeDelta then
       return {
         first: first
@@ -16,9 +14,8 @@ fn normalizePair
 endfn
 
 fn ordered
-  takes {a: I32 b: I32}
-  returns pair: {I32 I32}
+  {a: I32 b: I32} pair: {I32 I32}
   do
-    if Ordered.greater(a b) then return {b a} endif
+    if (Ordered.greater a b) do return {b a} endif
     return {a b}
 endfn

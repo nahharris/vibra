@@ -1,18 +1,14 @@
 interface Ranked
-  fn rank
-    takes {value: Self}
-    returns r: I32
-  endfn
+  do fn rank
+    {value: Self} r: I32
   fn twice
-    takes {value: Self}
-    returns r: I32
+    {value: Self} r: I32
     do
-      return I32.add(Ranked.rank(value) Ranked.rank(value))
+      return (I32.add (Ranked.rank value) (Ranked.rank value))
   endfn
   impl I32
-    fn rank
-      takes {value: Self}
-      returns r: I32
+    do fn rank
+      {value: Self} r: I32
       do
         return value
     endfn
@@ -20,28 +16,26 @@ interface Ranked
 endinterface
 
 fn direct
-  returns r: I32
+  {} r: I32
   do
-    return Ranked.rank(3i32)
+    return (Ranked.rank 3i32)
 endfn
 
 fn doubled
-  returns r: I32
+  {} r: I32
   do
-    return Ranked.twice(3i32)
+    return (Ranked.twice 3i32)
 endfn
 
-fn bounded(T)
-  takes {value: T}
-  returns r: I32
-  given {T: Ranked}
+fn bounded
+  {value: T} r: I32 generic {T}
+  where T: Ranked
   do
-    return Ranked.rank(value)
+    return (Ranked.rank value)
 endfn
 
 fn dynamic
-  takes {ranked: Ranked}
-  returns r: I32
+  {ranked: Ranked} r: I32
   do
-    return Ranked.rank(ranked)
+    return (Ranked.rank ranked)
 endfn

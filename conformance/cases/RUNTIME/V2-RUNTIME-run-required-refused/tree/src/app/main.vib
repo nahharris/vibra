@@ -1,24 +1,23 @@
-use @std.env.EnvReadArgs enduse
+use @std.env.EnvReadArgs
 
-use @std.fs.DirReadText enduse
+use @std.fs.DirReadText
 
-use @std.fs.RelativePath enduse
+use @std.fs.RelativePath
 
-use @std.io.StdoutText enduse
+use @std.io.StdoutText
 
-use @std.process.ExitCode enduse
+use @std.process.ExitCode
 
 proc main
-  takes {args: EnvReadArgs notes: DirReadText out: Option(StdoutText)}
-  returns code: ExitCode
+  {args: EnvReadArgs notes: DirReadText out: (Option StdoutText)} code: ExitCode
   performs {EnvReadArgs DirReadText StdoutText}
-  do    let Result.ok(value: path) be RelativePath(["a.txt"]) endlet
-    let Result.ok(value: text) be await DirReadText.read(notes path) else
-      return ExitCode(1u8)
+  do    let (Result.ok value = path) = (RelativePath ["a.txt"])
+    let (Result.ok value = text) = await (DirReadText.read notes path) otherwise
+      return (ExitCode 1u8)
     endlet
-    let Option.some(value: stdout) be out else
-      return ExitCode(2u8)
+    let (Option.some value = stdout) = out otherwise
+      return (ExitCode 2u8)
     endlet
-    let _ be await StdoutText.write(stdout text) endlet
-    return ExitCode(0u8)
+    let _ = await (StdoutText.write stdout text)
+    return (ExitCode 0u8)
 endproc

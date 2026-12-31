@@ -23,36 +23,36 @@ use crate::support::{LIMIT, Refusing, checked};
 
 /// `Naturals` has no end; `Range` holds the numbers from `at` below `end`.
 const SOURCES: &str = "
-fn pull takes {n: U64} returns r: U64 do return n endfn
-type Naturals of U64
-  impl Iter
-    type Item of U64 endtype
-    fn next takes {value: Self} returns step: Option({Item Self}) do
-      let Naturals(at) be value endlet
-      let n be pull(at) endlet
-      return Option.some(value: {n Naturals(U64.add(n 1u64))})
+fn pull {n: U64} r: U64 do return n endfn
+type Naturals = U64
+  do impl Iter
+    do type Item = U64
+    fn next {value: Self} step: (Option {Item Self}) do
+      let (Naturals at) = value
+      let n = (pull at)
+      return (Option.some value = {n (Naturals (U64.add n 1u64))})
     endfn
   endimpl
 endtype
-type Range of {at: U64 end: U64}
-  impl Iter
-    type Item of U64 endtype
-    fn next takes {value: Self} returns step: Option({Item Self}) do
-      let n be pull(value.at) endlet
-      if Equatable.equal(n value.end) then return Option.none()
-      else return Option.some(value: {n Range(at: U64.add(n 1u64) end: value.end)})
+type Range = {at: U64 end: U64}
+  do impl Iter
+    do type Item = U64
+    fn next {value: Self} step: (Option {Item Self}) do
+      let n = (pull value.at)
+      if (Equatable.equal n value.end) do return (Option.none)
+      else return (Option.some value = {n (Range at = (U64.add n 1u64) end = value.end)})
       endif
     endfn
   endimpl
 endtype
-fn double takes {n: U64} returns r: U64 do return U64.mul(n 2u64) endfn
-fn fourth takes {n: U64} returns r: Bool do
-  match U64.remChecked(n 4u64)
-    case Result.ok(value: 0u64) return true
-    case _ return false
+fn double {n: U64} r: U64 do return (U64.mul n 2u64) endfn
+fn fourth {n: U64} r: Bool do
+  match (U64.remChecked n 4u64)
+    case (Result.ok value = 0u64) do return true endcase
+    case _ do return false endcase
   endmatch
 endfn
-fn never takes {n: U64} returns r: Bool do return false endfn
+fn never {n: U64} r: Bool do return false endfn
 ";
 
 const MARKS: [&str; 5] = ["pull", "double", "fourth", "never", "slow"];
@@ -75,7 +75,7 @@ fn enters(rest: &str, expected: Value, entered: &str) -> Program {
 #[track_caller]
 fn collects(expression: &str, expected: &[u64], entered: &str) {
     enters(
-        &format!("fn sample returns r: List(U64) do return {expression} endfn"),
+        &format!("fn sample {{}} r: (List U64) do return {expression} endfn"),
         numbers(expected),
         entered,
     );
@@ -87,16 +87,16 @@ fn collects(expression: &str, expected: &[u64], entered: &str) {
 /// filter rejected included.
 #[test]
 fn one_result_enters_only_what_reaches_it() {
-    let chain = "fn chain returns r: Iter(Item: U64) do
-        return Iter.filter(Iter.map(Iter.skip(Naturals(0u64) 1u64) double) fourth)
+    let chain = "fn chain {} r: (Iter Item = U64) do
+        return (Iter.filter (Iter.map (Iter.skip (Naturals 0u64) 1u64) double) fourth)
       endfn";
     // 0 is skipped; 1 doubles to 2, which is rejected; 2 doubles to 4.
     let first = "pull pull double fourth pull double fourth";
     enters(
         &format!(
             "{chain}
-            fn sample returns r: U64 do
-              let Option.some(value: {{item _}}) be Iter.next(chain()) else return 0u64 endlet
+            fn sample {{}} r: U64 do
+              let (Option.some value = {{item _}}) = (Iter.next (chain)) otherwise return 0u64 endlet
               return item
             endfn"
         ),
@@ -107,9 +107,9 @@ fn one_result_enters_only_what_reaches_it() {
     enters(
         &format!(
             "{chain}
-            fn sample returns r: List(U64) do
-              let Option.some(value: {{one rest}}) be Iter.next(chain()) else return [] endlet
-              let Option.some(value: {{two _}}) be Iter.next(rest) else return [] endlet
+            fn sample {{}} r: (List U64) do
+              let (Option.some value = {{one rest}}) = (Iter.next (chain)) otherwise return [] endlet
+              let (Option.some value = {{two _}}) = (Iter.next rest) otherwise return [] endlet
               return [one two]
             endfn"
         ),
@@ -123,11 +123,11 @@ fn one_result_enters_only_what_reaches_it() {
 #[test]
 fn an_unused_adapter_enters_nothing() {
     enters(
-        "fn sample returns r: U8 do
-          let mapped be Iter.map(Naturals(0u64) double) endlet
-          let _ be Iter.filter(mapped fourth) endlet
-          let _ be Iter.skip(mapped 3u64) endlet
-          let _ be Iter.take(mapped 3u64) endlet
+        "fn sample {} r: U8 do
+          let mapped = (Iter.map (Naturals 0u64) double)
+          let _ = (Iter.filter mapped fourth)
+          let _ = (Iter.skip mapped 3u64)
+          let _ = (Iter.take mapped 3u64)
           return 7u8
         endfn",
         Value::U8(7),
@@ -139,15 +139,15 @@ fn an_unused_adapter_enters_nothing() {
 /// a filter over one that accepts no item, whose `next` would never end.
 #[test]
 fn take_zero_never_touches_its_source() {
-    collects("Iter.collect(Iter.take(Naturals(0u64) 0u64))", &[], "");
+    collects("(Iter.collect (Iter.take (Naturals 0u64) 0u64))", &[], "");
     collects(
-        "Iter.collect(Iter.take(Iter.filter(Naturals(0u64) never) 0u64))",
+        "(Iter.collect (Iter.take (Iter.filter (Naturals 0u64) never) 0u64))",
         &[],
         "",
     );
     // A map over it has no item to call its callback with.
     collects(
-        "Iter.collect(Iter.map(Iter.take(Naturals(0u64) 0u64) double))",
+        "(Iter.collect (Iter.map (Iter.take (Naturals 0u64) 0u64) double))",
         &[],
         "",
     );
@@ -158,13 +158,13 @@ fn take_zero_never_touches_its_source() {
 #[test]
 fn a_stopped_consumer_pulls_no_more() {
     collects(
-        "Iter.collect(Iter.take(Iter.map(Naturals(5u64) double) 2u64))",
+        "(Iter.collect (Iter.take (Iter.map (Naturals 5u64) double) 2u64))",
         &[10, 12],
         "pull double pull double",
     );
     // The bound inside the chain: the callback runs for the bounded items.
     collects(
-        "Iter.collect(Iter.map(Iter.take(Naturals(5u64) 2u64) double))",
+        "(Iter.collect (Iter.map (Iter.take (Naturals 5u64) 2u64) double))",
         &[10, 12],
         "pull double pull double",
     );
@@ -175,28 +175,28 @@ fn a_stopped_consumer_pulls_no_more() {
 #[test]
 fn exhaustion_ends_a_partial_chain() {
     collects(
-        "Iter.collect(Iter.take(Iter.map(Range(at: 0u64 end: 2u64) double) 5u64))",
+        "(Iter.collect (Iter.take (Iter.map (Range at = 0u64 end = 2u64) double) 5u64))",
         &[0, 2],
         "pull double pull double pull",
     );
     // The filter meets the end while it looks for an item to accept.
     collects(
-        "Iter.collect(Iter.filter(Range(at: 4u64 end: 7u64) fourth))",
+        "(Iter.collect (Iter.filter (Range at = 4u64 end = 7u64) fourth))",
         &[4],
         "pull fourth pull fourth pull fourth pull",
     );
     collects(
-        "Iter.collect(Iter.skip(Range(at: 0u64 end: 2u64) 5u64))",
+        "(Iter.collect (Iter.skip (Range at = 0u64 end = 2u64) 5u64))",
         &[],
         "pull pull pull",
     );
     collects(
-        "Iter.collect(Iter.skip(Range(at: 0u64 end: 2u64) 0u64))",
+        "(Iter.collect (Iter.skip (Range at = 0u64 end = 2u64) 0u64))",
         &[0, 1],
         "pull pull pull",
     );
     collects(
-        "Iter.collect(Iter.filter(Iter.map(Range(at: 3u64 end: 3u64) double) fourth))",
+        "(Iter.collect (Iter.filter (Iter.map (Range at = 3u64 end = 3u64) double) fourth))",
         &[],
         "pull",
     );
@@ -207,9 +207,9 @@ fn exhaustion_ends_a_partial_chain() {
 #[test]
 fn split_consumers_of_one_adapter_are_independent() {
     enters(
-        "fn sample returns r: {List(U64) List(U64)} do
-          let mapped be Iter.map(Range(at: 0u64 end: 4u64) double) endlet
-          return {Iter.collect(Iter.take(mapped 2u64)) Iter.collect(Iter.skip(mapped 2u64))}
+        "fn sample {} r: {(List U64) (List U64)} do
+          let mapped = (Iter.map (Range at = 0u64 end = 4u64) double)
+          return {(Iter.collect (Iter.take mapped 2u64)) (Iter.collect (Iter.skip mapped 2u64))}
         endfn",
         Value::Tuple(vec![numbers(&[0, 2]), numbers(&[4, 6])]),
         "pull double pull double
@@ -223,22 +223,22 @@ fn split_consumers_of_one_adapter_are_independent() {
 #[test]
 fn captures_and_the_source_live_as_long_as_an_adapter() {
     enters(
-        "fn shifted takes {base: List(U64) names: List(Str)} returns r: Iter(Item: U64) do
-          let more be List.append(base 1u64) endlet
-          return Iter.map(
-            Iter.filter(
+        "fn shifted {base: (List U64) names: (List Str)} r: (Iter Item = U64) do
+          let more = (List.append base 1u64)
+          return (Iter.map
+            (Iter.filter
               base
-              fn takes {n: U64} returns r: Bool do
-                return Equatable.equal(List.length(names) 2u64)
-              endfn
+              lambda {n: U64} r: Bool do
+                return (Equatable.equal (List.length names) 2u64)
+              endlambda
             )
-            fn takes {n: U64} returns r: U64 do return U64.add(n List.length(more)) endfn
+            lambda {n: U64} r: U64 do return (U64.add n (List.length more)) endlambda
           )
         endfn
-        fn sample returns r: {List(U64) List(U64) List(U64)} do
-          let held be shifted([10u64 20u64] [\"a\" \"b\"]) endlet
-          let Option.some(value: {_ rest}) be Iter.next(held) else return {[] [] []} endlet
-          return {Iter.collect(rest) Iter.collect(held) Iter.collect(shifted([30u64] [\"a\"]))}
+        fn sample {} r: {(List U64) (List U64) (List U64)} do
+          let held = (shifted [10u64 20u64] [\"a\" \"b\"])
+          let (Option.some value = {_ rest}) = (Iter.next held) otherwise return {[] [] []} endlet
+          return {(Iter.collect rest) (Iter.collect held) (Iter.collect (shifted [30u64] [\"a\"]))}
         endfn",
         Value::Tuple(vec![numbers(&[23]), numbers(&[13, 23]), numbers(&[])]),
         "",
@@ -298,16 +298,16 @@ impl Code for Watch<'_> {
 fn slowly(size: u64) -> Program {
     let source = format!(
         "{SOURCES}
-        fn grow takes {{xs: List(U64) n: U64}} returns r: List(U64) do
-          if Equatable.equal(n 0u64) then return xs
-          else return grow(List.concat(xs xs) U64.sub(n 1u64)) endif
+        fn grow {{xs: (List U64) n: U64}} r: (List U64) do
+          if (Equatable.equal n 0u64) do return xs
+          else return (grow (List.concat xs xs) (U64.sub n 1u64)) endif
         endfn
-        fn slow takes {{n: U64}} returns r: U64 do
-          let length be List.length(grow([n] {size}u64)) endlet
-          return U64.add(n length)
+        fn slow {{n: U64}} r: U64 do
+          let length = (List.length (grow [n] {size}u64))
+          return (U64.add n length)
         endfn
-        fn sample returns r: List(U64) do
-          return Iter.collect(Iter.take(Iter.map(Naturals(0u64) slow) 3u64))
+        fn sample {{}} r: (List U64) do
+          return (Iter.collect (Iter.take (Iter.map (Naturals 0u64) slow) 3u64))
         endfn"
     );
     lower(&checked(&source).1).unwrap()

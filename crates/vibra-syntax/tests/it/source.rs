@@ -24,16 +24,15 @@ fn diagnostics(text: &str) -> Vec<(DiagnosticCode, usize, usize)> {
 }
 
 #[test]
-fn the_reserved_words_are_47_and_each_has_exactly_one_role() {
-    assert_eq!(RESERVED_WORDS.len(), 47);
+fn each_reserved_word_has_exactly_one_role() {
+    assert_eq!(RESERVED_WORDS.len(), 40);
     let mut roles: Vec<&str> = CONSTRUCTS
         .iter()
         .flat_map(|(opener, closer)| [*opener, *closer])
-        .chain(SECTIONS.iter().copied())
         .chain(SEPARATORS.iter().copied())
         .chain(EXPRESSION_WORDS.iter().copied())
         .collect();
-    assert_eq!(roles.len(), 47);
+    assert_eq!(roles.len(), RESERVED_WORDS.len());
     roles.sort_unstable();
     let mut words = RESERVED_WORDS.to_vec();
     words.sort_unstable();
@@ -44,6 +43,22 @@ fn the_reserved_words_are_47_and_each_has_exactly_one_role() {
             "{word}"
         );
     }
+}
+
+#[test]
+fn contextual_sections_are_identifiers_in_operand_positions() {
+    for name in SECTIONS {
+        assert_eq!(lex(name).tokens[0].kind, TokenKind::Identifier);
+        let text = format!(
+            "fn {name} {{{name}: Bool}} result: Bool requires {name} ensures result do return {name} endfn"
+        );
+        assert!(
+            diagnostics(&text).is_empty(),
+            "{text} {:?}",
+            diagnostics(&text)
+        );
+    }
+    assert!(diagnostics("use @a as as enduse").is_empty());
 }
 
 #[test]
@@ -88,7 +103,7 @@ fn every_reserved_word_is_rejected_as_an_identifier() {
 
 #[test]
 fn use_plain() {
-    let document = source("use @std.io enduse");
+    let document = source("use @std.io");
     assert!(document.diagnostics().is_empty());
     let uses = module(&document).unwrap().uses();
     assert_eq!(uses.len(), 1);
@@ -97,10 +112,32 @@ fn use_plain() {
     assert_eq!(uses[0].name(), Some("io"));
     assert_eq!(
         tree_document(&document).unwrap(),
-        "{format: @tree.v2 root: {kind: @source children: [{kind: @use children: [\
-         {kind: @reservedWord text: \"use\"} {kind: @whitespace text: \" \"} \
-         {kind: @atom text: \"@std.io\"} {kind: @whitespace text: \" \"} \
-         {kind: @reservedWord text: \"enduse\"}]}]}}"
+        "{format = @tree.v2 root = {kind = @source children = [{kind = @use children = [\
+         {kind = @reservedWord text = \"use\"} {kind = @whitespace text = \" \"} \
+         {kind = @atom text = \"@std.io\"}]}]}}"
+    );
+}
+
+#[test]
+fn positional_import_boundaries() {
+    for separator in [" ", "\n", " // import\n"] {
+        let text = format!("use @a{separator}use @b as c enduse");
+        let doc = source(&text);
+        assert!(doc.diagnostics().is_empty());
+        let imports = module(&doc).unwrap().uses();
+        assert_eq!(imports.len(), 2);
+        assert!(imports[0].construct().closer().is_none());
+        assert_eq!(imports[0].construct().span().end(), 6);
+        assert_eq!(imports[1].name(), Some("c"));
+        assert!(imports[1].construct().closer().is_some());
+    }
+    assert_eq!(
+        diagnostics("use @a enduse"),
+        [(SyntaxUnmatchedDelimiter, 7, 13)]
+    );
+    assert_eq!(
+        diagnostics("use @a as x"),
+        [(SyntaxUnmatchedDelimiter, 0, 3)]
     );
 }
 
@@ -111,7 +148,7 @@ fn use_alias_and_exact_case() {
     let uses = module(&document).unwrap().uses();
     assert_eq!(uses[0].alias().unwrap().text(), "money");
     assert_eq!(uses[0].name(), Some("money"));
-    let document = source("use @Billing.CENTS enduse");
+    let document = source("use @Billing.CENTS");
     assert!(document.diagnostics().is_empty());
     let uses = module(&document).unwrap().uses();
     assert_eq!(
@@ -122,41 +159,38 @@ fn use_alias_and_exact_case() {
 
 #[test]
 fn use_alias_reserved() {
-    let document = source("use @billing.cents as where enduse");
+    let document = source("use @billing.cents as await enduse");
     assert_eq!(
         codes(document.diagnostics()),
         [(NameReservedDeclaration, 22, 27)]
     );
     let uses = module(&document).unwrap().uses();
-    assert_eq!(uses[0].alias().unwrap().text(), "where");
+    assert_eq!(uses[0].alias().unwrap().text(), "await");
 }
 
 #[test]
 fn use_late() {
-    let text = "type A of U8 endtype\n\nuse @std.io enduse";
-    assert_eq!(diagnostics(text), [(SyntaxInvalidForm, 22, 25)]);
+    let text = "type A = U8\n\nuse @std.io";
+    assert_eq!(diagnostics(text), [(SyntaxInvalidForm, 13, 16)]);
     let document = source(text);
     let declarations = module(&document).unwrap().declarations();
     assert!(matches!(declarations[0], Declaration::Type(_)));
     assert!(matches!(declarations[1], Declaration::Use(_)));
     // A use after a use is not late.
-    assert!(diagnostics("use @a enduse use @b enduse").is_empty());
+    assert!(diagnostics("use @a use @b").is_empty());
 }
 
 #[test]
 fn as_outside_use() {
     assert_eq!(
-        diagnostics("use @std.io enduse\nas"),
-        [(SyntaxInvalidForm, 19, 21)]
+        diagnostics("use @std.io as io enduse\nas"),
+        [(SyntaxInvalidForm, 25, 27)]
     );
     assert_eq!(
-        diagnostics("fn f returns r: I32 as x do return 1i32 endfn"),
-        [(SyntaxInvalidForm, 20, 22)]
+        diagnostics("fn f {} r: I32 as x do return 1i32 endfn"),
+        [(SyntaxInvalidForm, 15, 17)]
     );
-    assert_eq!(
-        diagnostics("fn f returns r: {as} do return 1i32 endfn"),
-        [(SyntaxInvalidForm, 17, 19)]
-    );
+    assert!(diagnostics("fn f {as: I32} r: I32 do return as endfn").is_empty());
 }
 
 #[test]
@@ -175,25 +209,22 @@ fn use_missing_locator_string_locator_and_missing_alias() {
 
 #[test]
 fn use_extra_tokens_repeated_as_and_other_sections() {
-    assert_eq!(
-        diagnostics("use @a @b enduse"),
-        [(SyntaxInvalidForm, 0, 16)]
-    );
+    assert_eq!(diagnostics("use @a @b"), [(SyntaxInvalidForm, 7, 9)]);
     assert_eq!(
         diagnostics("use @a as b c enduse"),
         [(SyntaxInvalidForm, 0, 20)]
     );
     assert_eq!(
-        diagnostics("use @a if x endif enduse"),
-        [(SyntaxInvalidForm, 0, 24)]
+        diagnostics("use @a if x endif"),
+        [(SyntaxInvalidForm, 7, 17)]
     );
     assert_eq!(
         diagnostics("use @a as b as c enduse"),
         [(SyntaxDuplicateSection, 12, 14)]
     );
     assert_eq!(
-        diagnostics("use @a visibility @public enduse"),
-        [(SyntaxInvalidSection, 7, 25)]
+        diagnostics("use @a as b visibility @public enduse"),
+        [(SyntaxInvalidSection, 12, 30)]
     );
 }
 
@@ -208,25 +239,19 @@ fn top_paren() {
 
 #[test]
 fn a_run_of_top_level_tokens_is_one_invalid_form_and_keeps_its_constructs_whole() {
-    assert_eq!(
-        diagnostics("x y z\nuse @a enduse"),
-        [(SyntaxInvalidForm, 0, 5)]
-    );
-    assert_eq!(
-        diagnostics("if c then x endif"),
-        [(SyntaxInvalidForm, 0, 17)]
-    );
+    assert_eq!(diagnostics("x y z\nuse @a"), [(SyntaxInvalidForm, 0, 5)]);
+    assert_eq!(diagnostics("if c do x endif"), [(SyntaxInvalidForm, 0, 15)]);
     assert_eq!(diagnostics("endfn"), [(SyntaxUnmatchedDelimiter, 0, 5)]);
 }
 
 #[test]
 fn closer_wrong() {
-    let document = source("use @std.io endfn");
+    let document = source("use @std.io as io endfn");
     assert_eq!(
         codes(document.diagnostics()),
         [
             (SyntaxUnmatchedDelimiter, 0, 3),
-            (SyntaxUnmatchedDelimiter, 12, 17)
+            (SyntaxUnmatchedDelimiter, 18, 23)
         ]
     );
     let uses = module(&document).unwrap().uses();
@@ -236,6 +261,7 @@ fn closer_wrong() {
         use_node
             .children()
             .iter()
+            .flat_map(|item| item.children())
             .any(|child| child.kind() == SyntaxKind::Error)
     );
     assert_eq!(
@@ -246,20 +272,20 @@ fn closer_wrong() {
 
 #[test]
 fn closer_by_kind() {
-    let document = source("fn f returns r: I32 do match x endfn");
+    let document = source("fn f {} r: I32 do match x endfn");
     assert_eq!(
         codes(document.diagnostics()),
-        [(SyntaxUnmatchedDelimiter, 31, 36)]
+        [(SyntaxUnmatchedDelimiter, 26, 31)]
     );
     let unmatched = &document.diagnostics()[0];
     assert_eq!(unmatched.related().len(), 1);
-    assert_eq!(unmatched.related()[0].span.start(), 23);
-    assert_eq!(unmatched.related()[0].span.end(), 28);
+    assert_eq!(unmatched.related()[0].span.start(), 18);
+    assert_eq!(unmatched.related()[0].span.end(), 23);
     // A bracket closer resolves by kind through constructs too.
-    let document = source("fn f takes {x: I32 endfn");
+    let document = source("fn f {x: I32 endfn");
     assert_eq!(
         codes(document.diagnostics()),
-        [(SyntaxUnmatchedDelimiter, 19, 24)]
+        [(SyntaxUnmatchedDelimiter, 13, 18)]
     );
 }
 
@@ -272,41 +298,46 @@ fn closer_eof() {
 
 #[test]
 fn do_comes_last_and_the_name_comes_first() {
-    // Each misplaced section is reported at that section.
+    // A clause word in the body is an identifier.
+    assert!(diagnostics("fn f {} r: I32 do return visibility endfn").is_empty());
     assert_eq!(
-        diagnostics("fn f returns r: I32 do return x visibility @public endfn"),
-        [(SyntaxInvalidForm, 32, 50)]
+        diagnostics("fn f do return 1i32 {x: I32} r: I32 endfn"),
+        [(SyntaxInvalidForm, 0, 41), (SyntaxInvalidForm, 20, 28)]
     );
     assert_eq!(
-        diagnostics("fn f do return 1i32 takes {x: I32} returns r: I32 endfn"),
-        [(SyntaxInvalidForm, 20, 34), (SyntaxInvalidForm, 35, 49)]
+        diagnostics("fn {} r: I32 f do return 1i32 endfn"),
+        [
+            (SyntaxInvalidForm, 0, 12),
+            (SyntaxInvalidForm, 13, 29),
+            (SyntaxUnmatchedDelimiter, 30, 35)
+        ]
     );
     assert_eq!(
-        diagnostics("fn returns r: I32 f do return 1i32 endfn"),
-        [(SyntaxInvalidForm, 3, 19)]
-    );
-    assert_eq!(
-        diagnostics("fn takes {x: I32} returns r: I32 f do return x endfn"),
-        [(SyntaxInvalidForm, 3, 17), (SyntaxInvalidForm, 18, 34)]
+        diagnostics("fn {x: I32} r: I32 f do return x endfn"),
+        [
+            (SyntaxInvalidForm, 0, 18),
+            (SyntaxInvalidForm, 19, 32),
+            (SyntaxUnmatchedDelimiter, 33, 38)
+        ]
     );
     // With no name, the sections before `do` are where the name belongs.
     assert_eq!(
-        diagnostics("fn returns r: I32 do return 1i32 endfn"),
-        [(SyntaxInvalidForm, 3, 17)]
+        diagnostics("fn {} r: I32 do return 1i32 endfn"),
+        [(SyntaxInvalidForm, 0, 33)]
     );
     // Inside a body, `do` opens a block closed by `enddo`.
-    assert!(diagnostics("fn f returns r: I32 do do return x enddo endfn").is_empty());
+    assert!(diagnostics("fn f {} r: I32 do block return x endblock endfn").is_empty());
 }
 
 #[test]
 fn every_form_is_read_in_its_own_grammar() {
     for text in [
-        "type A of U8 endtype",
-        "interface I endinterface",
-        "let x: I32 be 1i32 endlet",
-        "fn f returns r: I32 do return 1i32 endfn",
-        "proc p returns r: Void do return void endproc",
-        "test \"t\" do endtest",
+        "type A = U8",
+        "interface I",
+        "let x: I32 = 1i32",
+        "fn f {} r: I32 do return 1i32 endfn",
+        "proc p {} r: Void do return void endproc",
+        "test \"t\" {} do endtest",
     ] {
         assert!(diagnostics(text).is_empty(), "{text}");
     }
@@ -314,8 +345,8 @@ fn every_form_is_read_in_its_own_grammar() {
 
 #[test]
 fn recovery_then_valid() {
-    let document = source("use @a enduse\n???\nuse @b enduse");
-    assert_eq!(codes(document.diagnostics()), [(SyntaxInvalidForm, 14, 17)]);
+    let document = source("use @a\n???\nuse @b");
+    assert_eq!(codes(document.diagnostics()), [(SyntaxInvalidForm, 7, 10)]);
     let uses = module(&document).unwrap().uses();
     let locators: Vec<&str> = uses
         .iter()
@@ -403,8 +434,8 @@ fn random_keyword_sequences_never_panic_and_keep_every_byte_in_one_leaf() {
 fn deep_construct_nesting_is_parsed_checked_and_dropped_without_recursion() {
     const DEPTH: usize = 100_000;
     let text = format!(
-        "fn f returns r: I32 do {}x{} endfn",
-        "if c then ".repeat(DEPTH),
+        "fn f {{}} r: I32 do {}x{} endfn",
+        "if c do ".repeat(DEPTH),
         " endif".repeat(DEPTH)
     );
     let document = source(&text);

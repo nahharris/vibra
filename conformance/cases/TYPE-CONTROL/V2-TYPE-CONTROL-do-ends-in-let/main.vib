@@ -1,1 +1,1 @@
-fn main returns r: Void do let v be do let x be 1i32 endlet enddo endlet return v endfn
+fn main {} r: Void do let v = block let x = 1i32 endblock return v endfn

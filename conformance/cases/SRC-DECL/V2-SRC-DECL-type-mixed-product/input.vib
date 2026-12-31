@@ -1,1 +1,1 @@
-type A of {U8 name: Str} endtype
+type A = {U8 name: Str}

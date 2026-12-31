@@ -16,10 +16,10 @@ types = "types.vibon"
 code = "@contract.unusedEffect"
 level = "@warning"
 source = "src/app/main.vib"
-span = { start = 309, end = 312 }
+span = { start = 243, end = 246 }
 
 [[expect.diagnostics]]
 code = "@contract.unusedEffect"
 level = "@warning"
 source = "src/app/main.vib"
-span = { start = 313, end = 318 }
+span = { start = 247, end = 252 }

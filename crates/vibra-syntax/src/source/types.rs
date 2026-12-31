@@ -3,11 +3,9 @@
 //! `docs/spec/01-source-language.md`, "Grammar":
 //!
 //! ```text
-//! type-expr   = path, [ "(", { type-expr }, { identifier, ":", type-expr }, ")" ]
-//!             | atom | "{", { type-expr }, "}" | record-type
-//!             | "Fn", "(", inputs, type-expr, ")"
-//!             | "Proc", "(", inputs, type-expr, [ row ], ")"
-//!             | "Intent", "(", type-expr, [ row ], ")" ;
+//! type-expr = path | atom | tuple | record | "(" path arguments ")"
+//!           | "(" "Fn" inputs result ")" | "(" "Proc" inputs result [row] ")"
+//!           | "(" "Intent" result [row] ")" ;
 //! ```
 //!
 //! The construct matcher has already matched every bracket. This module types
@@ -22,8 +20,7 @@
 //! - `Fn`, `Proc`, `Intent`, and `Intrinsic` are reserved type heads: a type
 //!   expression that begins with one is parsed by that head's production and
 //!   never as an applied path; `Intrinsic` is a type body only;
-//! - `(` is never the start of a type: a `(…)` there is `@syntax.invalidForm`
-//!   over the parenthesized form;
+//! - a type application has a head and at least one operand;
 //! - a reserved word written as a label is the label, with
 //!   `@name.reservedLabel` at the word.
 //!
@@ -87,6 +84,7 @@ pub(crate) enum Role {
     Given,
     /// `(…)` after a path: the type arguments.
     Arguments,
+    Application,
     /// `(…)` after `Fn`, `Proc`, or `Intent`.
     Callable(Head),
     /// `(…)` after `Intrinsic`, in a type body.
@@ -110,14 +108,11 @@ enum Form {
         first: usize,
         last: usize,
         dangling: bool,
-        applied: Option<usize>,
     },
     /// A reserved type head and the `(…)` written after it.
-    Head {
-        head: usize,
-        kind: Head,
-        applied: Option<usize>,
-    },
+    Head { head: usize, kind: Head },
+    /// The enum marker followed by its nonempty case record.
+    Enum { marker: usize, cases: usize },
     /// Any other single item.
     Single(usize),
 }
@@ -137,7 +132,6 @@ impl Entry {
                 self.form,
                 Form::Path {
                     dangling: false,
-                    applied: None,
                     ..
                 }
             )
@@ -155,7 +149,7 @@ fn is_entry_item(node: &CstNode) -> bool {
 }
 
 /// Splits a list of items into entries.
-fn split_entries(items: &[CstNode], text: &str) -> Vec<Entry> {
+fn split_entries(items: &[CstNode], text: &str, delimiter: &str) -> Vec<Entry> {
     let positions: Vec<usize> = items
         .iter()
         .enumerate()
@@ -173,12 +167,7 @@ fn split_entries(items: &[CstNode], text: &str) -> Vec<Entry> {
                 node.kind(),
                 SyntaxKind::Identifier | SyntaxKind::ReservedWord
             )
-        }) && at(k + 1).is_some_and(|(_, node)| is_punctuation(node, text, ":"))
-    };
-    let applied_at = |k: usize| {
-        at(k)
-            .filter(|(_, node)| node.kind() == SyntaxKind::Paren)
-            .map(|(index, _)| index)
+        }) && at(k + 1).is_some_and(|(_, node)| is_punctuation(node, text, delimiter))
     };
     let mut entries = Vec::new();
     let mut k = 0;
@@ -200,14 +189,23 @@ fn split_entries(items: &[CstNode], text: &str) -> Vec<Entry> {
             continue;
         };
         let form = match node.kind() {
+            SyntaxKind::ReservedWord
+                if node.text(text) == "enum"
+                    && let Some((cases, group)) = at(k + 1)
+                    && group.kind() == SyntaxKind::Brace =>
+            {
+                k += 2;
+                Form::Enum {
+                    marker: index,
+                    cases,
+                }
+            }
             SyntaxKind::Identifier => {
                 if let Some(head) = Head::of(node.text(text)) {
-                    let applied = applied_at(k + 1);
-                    k += 1 + usize::from(applied.is_some());
+                    k += 1;
                     Form::Head {
                         head: index,
                         kind: head,
-                        applied,
                     }
                 } else {
                     let mut last_k = k;
@@ -225,17 +223,11 @@ fn split_entries(items: &[CstNode], text: &str) -> Vec<Entry> {
                         last_k += 1;
                     }
                     let last = at(last_k).map_or(index, |(last, _)| last);
-                    let applied = if dangling {
-                        None
-                    } else {
-                        applied_at(last_k + 1)
-                    };
-                    k = last_k + 1 + usize::from(applied.is_some());
+                    k = last_k + 1;
                     Form::Path {
                         first: index,
                         last,
                         dangling,
-                        applied,
                     }
                 }
             }
@@ -380,6 +372,20 @@ fn build(
         .iter()
         .map(|node| node.kind() == SyntaxKind::ReservedWord && node.text(text) == "as")
         .collect();
+    let intrinsic_index = rules
+        .body
+        .then(|| {
+            items.iter().position(|node| {
+                node.kind() == SyntaxKind::Paren
+                    && inner(node).iter().find(|n| is_entry_item(n)).is_some_and(
+                        |head| {
+                            head.kind() == SyntaxKind::Identifier
+                                && head.text(text) == "Intrinsic"
+                        },
+                    )
+            })
+        })
+        .flatten();
     let mut builder = Builder::new(items);
     let mut intrinsic = None;
     for (position, entry) in entries.iter().enumerate() {
@@ -399,7 +405,7 @@ fn build(
                     LabelKind::GivenKey => Diagnostic::new(
                         DiagnosticCode::SyntaxInvalidForm,
                         span,
-                        "a `given` key names a type parameter",
+                        "a `where` key names a type parameter",
                     ),
                 });
             }
@@ -408,48 +414,27 @@ fn build(
         }
         match entry.form {
             Form::Missing => {}
+            Form::Enum { marker, cases } => {
+                builder.ready(marker);
+                builder.visit(cases, Role::Record);
+            }
             Form::Path {
                 first,
                 last,
                 dangling,
-                applied,
             } => {
                 if dangling {
                     builder.invalid(first, last, "a path ends with a name", sink);
                 } else {
                     builder.wrap(first, last, SyntaxKind::Path);
-                    if let Some(applied) = applied {
-                        builder.visit(applied, Role::Arguments);
-                    }
                 }
             }
-            Form::Head {
+            Form::Head { head, .. } => builder.invalid(
                 head,
-                kind,
-                applied,
-            } => match (kind, applied) {
-                (Head::Intrinsic, Some(applied)) if rules.body => {
-                    intrinsic = Some(builder.span(head, applied));
-                    builder.ready(head);
-                    builder.visit(applied, Role::Intrinsic);
-                }
-                (Head::Intrinsic, _) => builder.invalid(
-                    head,
-                    applied.unwrap_or(head),
-                    "`Intrinsic` is written only as a type body",
-                    sink,
-                ),
-                (_, None) => builder.invalid(
-                    head,
-                    head,
-                    "a reserved type head is applied to its operands",
-                    sink,
-                ),
-                (head_kind, Some(applied)) => {
-                    builder.ready(head);
-                    builder.visit(applied, Role::Callable(head_kind));
-                }
-            },
+                head,
+                "a reserved type head needs an application",
+                sink,
+            ),
             Form::Single(index) => match kinds.get(index) {
                 Some(SyntaxKind::Atom) => builder.ready(index),
                 Some(SyntaxKind::Brace) => {
@@ -461,7 +446,12 @@ fn build(
                     builder.visit(index, role);
                 }
                 Some(SyntaxKind::Paren) => {
-                    builder.invalid(index, index, "`(` never starts a type", sink);
+                    if Some(index) == intrinsic_index {
+                        intrinsic = Some(builder.span(index, index));
+                        builder.visit(index, Role::Intrinsic);
+                    } else {
+                        builder.visit(index, Role::Application);
+                    }
                 }
                 _ if is_as.get(index) == Some(&true) => {
                     builder.wrap(index, index, SyntaxKind::Error);
@@ -529,7 +519,7 @@ fn accept(
             if labelled == entries.len() {
                 Ok((SyntaxKind::Brace, Vec::new(), LabelKind::GivenKey))
             } else {
-                Err("a `given` entry is `Parameter: Bound`")
+                Err("a `where` entry is `Parameter: Bound`")
             }
         }
         Role::Arguments if group == SyntaxKind::Paren => fits(
@@ -559,9 +549,9 @@ fn accept(
                 Ok((SyntaxKind::Paren, overrides, LabelKind::Label))
             } else {
                 Err(match head {
-                    Head::Fn => "a function type is `Fn(inputs Result)`",
-                    Head::Proc => "a procedure type is `Proc(inputs Result [row])`",
-                    Head::Intent | Head::Intrinsic => "a plan type is `Intent(Result [row])`",
+                    Head::Fn => "a function type is `(Fn inputs Result)`",
+                    Head::Proc => "a procedure type is `(Proc inputs Result [row])`",
+                    Head::Intent | Head::Intrinsic => "a plan type is `(Intent Result [row])`",
                 })
             }
         }
@@ -599,7 +589,66 @@ fn visit(
     let closer = children.pop();
     let mut contents = children;
     let opener = contents.remove(0);
-    let entries = split_entries(&contents, text);
+    let application = kind == SyntaxKind::Paren;
+    let mut entries =
+        split_entries(&contents, text, if application { "=" } else { ":" });
+    let mut prefix = vec![Slot::Ready(opener)];
+    let role = if application {
+        let head = entries
+            .first()
+            .filter(|e| e.label.is_none())
+            .map(|e| e.form);
+        let parsed = match (role, head) {
+            (
+                Role::Application,
+                Some(Form::Path {
+                    first,
+                    last,
+                    dangling: false,
+                }),
+            ) if entries.len() > 1 => Some((Role::Arguments, first, last, true)),
+            (Role::Application, Some(Form::Head { head, kind }))
+                if kind != Head::Intrinsic =>
+            {
+                Some((Role::Callable(kind), head, head, false))
+            }
+            (
+                Role::Intrinsic,
+                Some(Form::Head {
+                    head,
+                    kind: Head::Intrinsic,
+                }),
+            ) => Some((Role::Intrinsic, head, head, false)),
+            _ => None,
+        };
+        let Some((role, first, last, path)) = parsed else {
+            sink.push(Diagnostic::new(
+                DiagnosticCode::SyntaxInvalidForm,
+                span,
+                "a type application requires a type head and operands",
+            ));
+            prefix.extend(contents.into_iter().chain(closer).map(Slot::Ready));
+            return (SyntaxKind::Error, prefix);
+        };
+        prefix.extend(contents.drain(..first).map(Slot::Ready));
+        let mut head: Vec<_> = contents.drain(..=last - first).collect();
+        if path {
+            let start = head
+                .first()
+                .map_or(span.start(), |item| item.span().start());
+            prefix.push(Slot::Ready(CstNode::interior(
+                SyntaxKind::Path,
+                head,
+                start,
+            )));
+        } else {
+            prefix.push(Slot::Ready(head.remove(0)));
+        }
+        entries = split_entries(&contents, text, "=");
+        role
+    } else {
+        role
+    };
     match accept(role, kind, &entries, &contents) {
         Ok((accepted, overrides, labels)) => {
             let rules = ListRules {
@@ -608,11 +657,9 @@ fn visit(
                 body: false,
             };
             let (slots, _) = build(contents, &entries, &rules, text, sink);
-            let mut all = Vec::with_capacity(slots.len() + 2);
-            all.push(Slot::Ready(opener));
-            all.extend(slots);
-            all.extend(closer.map(Slot::Ready));
-            (accepted, all)
+            prefix.extend(slots);
+            prefix.extend(closer.map(Slot::Ready));
+            (accepted, prefix)
         }
         Err(message) => {
             sink.push(Diagnostic::new(
@@ -620,12 +667,8 @@ fn visit(
                 span,
                 message,
             ));
-            let all = std::iter::once(opener)
-                .chain(contents)
-                .chain(closer)
-                .map(Slot::Ready)
-                .collect();
-            (SyntaxKind::Error, all)
+            prefix.extend(contents.into_iter().chain(closer).map(Slot::Ready));
+            (SyntaxKind::Error, prefix)
         }
     }
 }
@@ -687,7 +730,7 @@ pub(crate) fn shape_type_list(
     text: &str,
     sink: &mut Vec<Diagnostic>,
 ) -> TypeList {
-    let entries = split_entries(&items, text);
+    let entries = split_entries(&items, text, ":");
     let rules = ListRules {
         overrides: &[],
         labels: LabelKind::Label,
@@ -705,7 +748,7 @@ pub(crate) fn shape_type_list(
 /// The number of entries of an operand and whether one is labelled, before
 /// it is shaped.
 pub(crate) fn entry_count(items: &[CstNode], text: &str) -> (usize, bool) {
-    let entries = split_entries(items, text);
+    let entries = split_entries(items, text, ":");
     (
         entries.len(),
         entries.iter().any(|entry| entry.label.is_some()),
@@ -730,9 +773,19 @@ fn inner(node: &CstNode) -> &[CstNode] {
         .unwrap_or_default()
 }
 
+fn operands(group: &CstNode) -> &[CstNode] {
+    let items = inner(group);
+    items
+        .iter()
+        .position(is_entry_item)
+        .and_then(|index| items.get(index + 1..))
+        .unwrap_or_default()
+}
+
 /// A type expression: a view over its head node and the `(…)` applied to it.
 #[derive(Clone, Copy, Debug)]
 pub struct TypeExpr<'a> {
+    marker: Option<&'a CstNode>,
     head: &'a CstNode,
     applied: Option<&'a CstNode>,
     text: &'a str,
@@ -741,6 +794,8 @@ pub struct TypeExpr<'a> {
 /// One level of a type expression, as [`TypeExpr::form`] reads it.
 #[derive(Clone, Debug)]
 pub enum TypeForm<'a> {
+    /// A structural sum in written order, with the original payload types.
+    Enum(Vec<(Ident<'a>, TypeExpr<'a>)>),
     /// `path` or `path(positional… label: T…)`.
     Path {
         /// The dotted name.
@@ -782,6 +837,43 @@ pub enum TypeForm<'a> {
 }
 
 impl<'a> TypeExpr<'a> {
+    pub(super) fn selector(head: &'a CstNode, text: &'a str) -> Option<Self> {
+        if head.kind() == SyntaxKind::Identifier {
+            return Some(Self {
+                head,
+                text,
+                marker: None,
+                applied: None,
+            });
+        }
+        read_type(&[head], &mut 0, text)
+    }
+
+    /// The anonymous enum types directly contained in this shaped list.
+    #[must_use]
+    pub fn enums_in(node: &'a CstNode, text: &'a str) -> Vec<Self> {
+        let items: Vec<_> = node
+            .children()
+            .iter()
+            .filter(|n| is_entry_item(n))
+            .collect();
+        items
+            .windows(2)
+            .filter_map(|pair| {
+                let [marker, head] = pair else { return None };
+                (marker.kind() == SyntaxKind::ReservedWord
+                    && marker.text(text) == "enum"
+                    && head.kind() == SyntaxKind::RecordType)
+                    .then_some(Self {
+                        marker: Some(marker),
+                        head,
+                        applied: None,
+                        text,
+                    })
+            })
+            .collect()
+    }
+
     /// The head node: a `@path`, an atom, a brace form, or a reserved type
     /// head.
     #[must_use]
@@ -798,8 +890,9 @@ impl<'a> TypeExpr<'a> {
     /// The bytes of the type expression.
     #[must_use]
     pub fn span(&self) -> ByteSpan {
-        let end = self.applied.unwrap_or(self.head).span().end();
-        ByteSpan::new(self.head.span().start(), end)
+        let span = self.applied.unwrap_or(self.head).span();
+        self.marker
+            .map_or(span, |m| ByteSpan::new(m.span().start(), span.end()))
     }
 
     /// The type expression's form, one level deep; `None` when it was not
@@ -808,10 +901,17 @@ impl<'a> TypeExpr<'a> {
     pub fn form(&self) -> Option<TypeForm<'a>> {
         let text = self.text;
         match self.head.kind() {
+            SyntaxKind::Identifier if self.applied.is_none() => Some(TypeForm::Path {
+                path: Path::of(self.head, text),
+                positional: Vec::new(),
+                labelled: Vec::new(),
+            }),
             SyntaxKind::Path => {
                 let (positional, labelled) = self
                     .applied
-                    .map(|applied| split_labelled(type_entries(inner(applied), text)))
+                    .map(|applied| {
+                        split_labelled(type_entries(operands(applied), text))
+                    })
                     .unwrap_or_default();
                 Some(TypeForm::Path {
                     path: Path {
@@ -829,6 +929,12 @@ impl<'a> TypeExpr<'a> {
                     .map(|(_, entry)| entry)
                     .collect(),
             )),
+            SyntaxKind::RecordType if self.marker.is_some() => Some(TypeForm::Enum(
+                type_entries(inner(self.head), text)
+                    .into_iter()
+                    .filter_map(|(name, ty)| Some((name?, ty)))
+                    .collect(),
+            )),
             SyntaxKind::RecordType => Some(TypeForm::Record(
                 type_entries(inner(self.head), text)
                     .into_iter()
@@ -837,7 +943,7 @@ impl<'a> TypeExpr<'a> {
             )),
             SyntaxKind::Identifier => {
                 let operands: Vec<TypeExpr<'a>> =
-                    type_entries(inner(self.applied?), text)
+                    type_entries(operands(self.applied?), text)
                         .into_iter()
                         .map(|(_, entry)| entry)
                         .collect();
@@ -907,32 +1013,16 @@ pub(crate) fn type_entries<'a>(
     let mut index = 0;
     while let Some(&first) = items.get(index) {
         let mut label = None;
-        if items
-            .get(index + 1)
-            .is_some_and(|colon| is_punctuation(colon, text, ":"))
-        {
+        if items.get(index + 1).is_some_and(|colon| {
+            is_punctuation(colon, text, ":") || is_punctuation(colon, text, "=")
+        }) {
             label = name_of(first, text);
             index += 2;
         }
-        let Some(&head) = items.get(index) else {
+        let Some(entry) = read_type(&items, &mut index, text) else {
             break;
         };
-        let appliable = head.kind() == SyntaxKind::Path
-            || (head.kind() == SyntaxKind::Identifier
-                && Head::of(head.text(text)).is_some());
-        let applied = items
-            .get(index + 1)
-            .copied()
-            .filter(|next| appliable && next.kind() == SyntaxKind::Paren);
-        index += 1 + usize::from(applied.is_some());
-        entries.push((
-            label,
-            TypeExpr {
-                head,
-                applied,
-                text,
-            },
-        ));
+        entries.push((label, entry));
     }
     entries
 }
@@ -944,25 +1034,39 @@ pub(crate) fn read_type<'a>(
     at: &mut usize,
     text: &'a str,
 ) -> Option<TypeExpr<'a>> {
-    let head = *items.get(*at)?;
-    let fits = match head.kind() {
-        SyntaxKind::Path
-        | SyntaxKind::Atom
-        | SyntaxKind::Brace
-        | SyntaxKind::RecordType => true,
-        SyntaxKind::Identifier => Head::of(head.text(text)).is_some(),
-        _ => false,
-    };
-    if !fits {
+    let marker = items
+        .get(*at)
+        .copied()
+        .filter(|n| n.kind() == SyntaxKind::ReservedWord && n.text(text) == "enum");
+    if marker.is_some() {
+        *at += 1;
+    }
+    let node = *items.get(*at)?;
+    if marker.is_some() && node.kind() != SyntaxKind::RecordType {
         return None;
     }
-    let appliable = matches!(head.kind(), SyntaxKind::Path | SyntaxKind::Identifier);
-    let applied = items
-        .get(*at + 1)
-        .copied()
-        .filter(|next| appliable && next.kind() == SyntaxKind::Paren);
-    *at += 1 + usize::from(applied.is_some());
+    let applied = (node.kind() == SyntaxKind::Paren).then_some(node);
+    let head = if applied.is_some() {
+        inner(node).iter().find(|n| is_entry_item(n))?
+    } else {
+        node
+    };
+    if !(matches!(
+        head.kind(),
+        SyntaxKind::Path
+            | SyntaxKind::Atom
+            | SyntaxKind::Brace
+            | SyntaxKind::RecordType
+            | SyntaxKind::Inputs
+            | SyntaxKind::Row
+    ) || (head.kind() == SyntaxKind::Identifier
+        && Head::of(head.text(text)).is_some()))
+    {
+        return None;
+    }
+    *at += 1;
     Some(TypeExpr {
+        marker,
         head,
         applied,
         text,
@@ -991,11 +1095,23 @@ impl<'a> Path<'a> {
     /// The names, in written order.
     #[must_use]
     pub fn segments(&self) -> Vec<Ident<'a>> {
+        if self.node.kind() == SyntaxKind::Identifier {
+            return name_of(self.node, self.text).into_iter().collect();
+        }
         self.node
             .children()
             .iter()
             .filter_map(|child| name_of(child, self.text))
             .collect()
+    }
+
+    /// A leading dot selects a case of the scrutinee's structural enum.
+    #[must_use]
+    pub fn anonymous(&self) -> bool {
+        self.node
+            .children()
+            .first()
+            .is_some_and(|n| is_punctuation(n, self.text, "."))
     }
 
     /// The dotted name without trivia: `io.Stdout`.

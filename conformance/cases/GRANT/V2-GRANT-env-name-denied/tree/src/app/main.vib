@@ -1,18 +1,17 @@
-use @std.env.EnvError enduse
+use @std.env.EnvError
 
-use @std.env.EnvReadVar enduse
+use @std.env.EnvReadVar
 
-use @std.process.ExitCode enduse
+use @std.process.ExitCode
 
 proc main
-  takes {vars: EnvReadVar}
-  returns code: ExitCode
+  {vars: EnvReadVar} code: ExitCode
   performs {EnvReadVar}
   do
-    match await EnvReadVar.read(vars "PATH")
-      case Result.err(error: EnvError.denied())
-        return ExitCode(6u8)
-      case _
-        return ExitCode(0u8)
+    match await (EnvReadVar.read vars "PATH")
+      case (Result.err error = (EnvError.denied)) do
+        return (ExitCode 6u8) endcase
+      case _ do
+        return (ExitCode 0u8) endcase
     endmatch
 endproc

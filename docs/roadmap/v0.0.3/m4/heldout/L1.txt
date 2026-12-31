@@ -1,0 +1,10 @@
+fn stamp {station: Str parcel: Str separator: Str = "/"} Str @public do
+  let enclose = lambda {value: Str} Str do
+    return (Str.concat (Str.concat station separator) value)
+  endlambda
+  return (twice f = enclose value = parcel)
+endfn
+
+fn twice {T} {f: (Fn {T} T) value: T} T do
+  return (f (f value))
+endfn

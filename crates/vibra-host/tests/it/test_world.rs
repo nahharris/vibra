@@ -86,8 +86,10 @@ fn call(
 
 fn rule(text: &str) -> Policy {
     policy::decode(
-        format!("{{format: @scopePolicy.v1 family: @filesystem expression: {text}}}")
-            .as_bytes(),
+        format!(
+            "{{format = @scopePolicy.v1 family = @filesystem expression = {text}}}"
+        )
+        .as_bytes(),
     )
     .expect("a policy")
 }
@@ -204,9 +206,9 @@ fn directory_issues_six_roots_in_field_name_order() {
 /// a `stat` of a directory is decided by the directory rules and of any
 /// other entry by the file rules, so the root holds one of each, the
 /// directory rule first by its canonical bytes.
-const STAT_POLICY: &str = "{kind: @anyOf items: [{kind: @directoryRule root: @testWorld \
-     prefix: [] depth: @tree actions: [@stat]} {kind: @fileRule root: @testWorld prefix: [] \
-     depth: @tree actions: [@stat] names: {kind: @anyName}}]}";
+const STAT_POLICY: &str = "{kind = @anyOf items = [{kind = @directoryRule root = @testWorld \
+     prefix = [] depth = @tree actions = [@stat]} {kind = @fileRule root = @testWorld prefix = [] \
+     depth = @tree actions = [@stat] names = {kind = @anyName}}]}";
 
 #[test]
 fn each_directory_root_has_the_policy_of_the_chapter() {
@@ -223,35 +225,35 @@ fn each_directory_root_has_the_policy_of_the_chapter() {
             "readBytes",
             HostOp::FsReadFile,
             vec![HostArgument::Path(&at)],
-            "{kind: @fileRule root: @testWorld prefix: [] depth: @tree actions: [@read] \
-             names: {kind: @anyName}}",
+            "{kind = @fileRule root = @testWorld prefix = [] depth = @tree actions = [@read] \
+             names = {kind = @anyName}}",
         ),
         (
             "readText",
             HostOp::FsReadText,
             vec![HostArgument::Path(&at)],
-            "{kind: @fileRule root: @testWorld prefix: [] depth: @tree actions: [@read] \
-             names: {kind: @anyName}}",
+            "{kind = @fileRule root = @testWorld prefix = [] depth = @tree actions = [@read] \
+             names = {kind = @anyName}}",
         ),
         (
             "writeBytes",
             HostOp::FsWriteFile,
             vec![HostArgument::Path(&at), HostArgument::Bytes(b"y")],
-            "{kind: @fileRule root: @testWorld prefix: [] depth: @tree actions: [@create \
-             @replace] names: {kind: @anyName}}",
+            "{kind = @fileRule root = @testWorld prefix = [] depth = @tree actions = [@create \
+             @replace] names = {kind = @anyName}}",
         ),
         (
             "writeText",
             HostOp::FsWriteText,
             vec![HostArgument::Path(&at), HostArgument::Text("z")],
-            "{kind: @fileRule root: @testWorld prefix: [] depth: @tree actions: [@create \
-             @replace] names: {kind: @anyName}}",
+            "{kind = @fileRule root = @testWorld prefix = [] depth = @tree actions = [@create \
+             @replace] names = {kind = @anyName}}",
         ),
         (
             "list",
             HostOp::FsReadEntries,
             vec![HostArgument::Path(&[])],
-            "{kind: @directoryRule root: @testWorld prefix: [] depth: @tree actions: \
+            "{kind = @directoryRule root = @testWorld prefix = [] depth = @tree actions = \
              [@list]}",
         ),
         (
@@ -563,7 +565,7 @@ fn a_member_with_arguments_it_does_not_take_is_an_invalid_host_value() {
 fn repeated_world_restarts_interleaved_clocks_and_random() {
     let fixture = vibra_host::world::decode_world(
         Some("world.vibon"),
-        b"{format: @hostWorld.v2 clock: {wall: -5i64 monotonic: 18446744073709551614u64 step: 1u64} random: {seed: 42u64}}",
+        b"{format = @hostWorld.v2 clock = {wall = -5i64 monotonic = 18446744073709551614u64 step = 1u64} random = {seed = 42u64}}",
     ).expect("world");
     for _ in 0..2 {
         let mut world = WorldDriver::new(&fixture);

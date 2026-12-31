@@ -12,10 +12,10 @@ use vibra_schema::{
 use crate::support::{LIBRARY, TempDir, codes, envelope, envelope_in, run_in};
 
 /// The canonical text of `src/app/math.vib`.
-const MATH: &str = "fn double\n  takes {n: I32}\n  returns twice: I32\n  do\n    return I32.add(n n)\nendfn\n\nfn quad\n  takes {n: I32}\n  returns q: I32\n  do\n    return double(double(n))\nendfn\n";
+const MATH: &str = "fn double {n: I32} twice: I32\n  do\n    return (I32.add n n)\nendfn\n\nfn quad {n: I32} q: I32\n  do\n    return (double (double n))\nendfn\n";
 
 /// The canonical text of `src/app/model.vib`.
-const MODEL: &str = "type Single\n  case only\nendtype\n";
+const MODEL: &str = "type Single = enum {only: {}}\n";
 
 fn tree(label: &str) -> TempDir {
     TempDir::project(
@@ -67,7 +67,7 @@ fn a_body_replaced_is_previewed() {
         &[
             "replace",
             "@app.math.double.do",
-            "\"return I32.mul(n 2i32)\"",
+            "\"return (I32.mul n 2i32)\"",
         ],
     );
     assert_eq!(code, 0, "{document}");
@@ -82,7 +82,7 @@ fn a_body_replaced_is_previewed() {
     assert!(document["workspaceRevision"].is_string());
     assert_eq!(
         plan["operations"],
-        json!([{"kind": "@replace", "subject": "@app.math.double.do", "text": "return I32.mul(n 2i32)"}])
+        json!([{"kind": "@replace", "subject": "@app.math.double.do", "text": "return (I32.mul n 2i32)"}])
     );
     assert_eq!(plan["edits"].as_array().map(Vec::len), Some(1), "{plan}");
     assert_eq!(plan["edits"][0]["path"], "src/app/math.vib");
@@ -106,7 +106,7 @@ fn an_equal_text_is_an_empty_preview() {
     let directory = tree("edit-cli-equal");
     let (code, document) = edit(
         &directory,
-        &["replace", "@app.math.double.do", "\"return I32.add(n n)\""],
+        &["replace", "@app.math.double.do", "\"return (I32.add n n)\""],
     );
     assert_eq!(code, 0, "{document}");
     assert_eq!(document["result"], "@command.ok");
@@ -128,7 +128,7 @@ fn the_human_report_is_a_unified_diff() {
             "edit",
             "replace",
             "@app.math.double.do",
-            "\"return I32.mul(n 2i32)\"",
+            "\"return (I32.mul n 2i32)\"",
         ],
     );
     assert_eq!(outcome.code, 0, "{}", outcome.stderr);
@@ -140,12 +140,12 @@ fn the_human_report_is_a_unified_diff() {
         outcome.stdout
     );
     assert!(
-        outcome.stdout.contains("\n-    return I32.add(n n)\n"),
+        outcome.stdout.contains("\n-    return (I32.add n n)\n"),
         "{}",
         outcome.stdout
     );
     assert!(
-        outcome.stdout.contains("\n+    return I32.mul(n 2i32)\n"),
+        outcome.stdout.contains("\n+    return (I32.mul n 2i32)\n"),
         "{}",
         outcome.stdout
     );
@@ -156,7 +156,7 @@ fn the_human_report_is_a_unified_diff() {
 #[test]
 fn a_syntax_rejection_names_the_text() {
     let directory = tree("edit-cli-syntax");
-    let text = "return 1i32 endfn fn evil returns n: I32 do return 2i32";
+    let text = "return 1i32 endfn fn evil {} n: I32 do return 2i32";
     let (code, document) = edit(
         &directory,
         &["replace", "@app.math.double.do", &format!("\"{text}\"")],
@@ -218,7 +218,11 @@ fn a_resulting_error_returns_the_plan() {
     let directory = tree("edit-cli-resulting");
     let (code, document) = edit(
         &directory,
-        &["replace", "@app.math.double.returns", "\"twice: I64\""],
+        &[
+            "replace",
+            "@app.math.double.signature",
+            "\"{n: I32} twice: I64\"",
+        ],
     );
     assert_eq!(code, 1, "{document}");
     assert_eq!(document["result"], "@command.diagnostics");
@@ -238,7 +242,7 @@ fn a_resulting_error_returns_the_plan() {
 #[test]
 fn nesting_slots_return_the_plan() {
     let directory = tree("edit-cli-nesting");
-    let operations = "[{kind: @replace subject: @app.math.double text: \"fn double takes {n: I32} returns twice: I32 do return n endfn\"} {kind: @replace subject: @app.math.double.do text: \"return n\"}]";
+    let operations = "[{kind = @replace subject = @app.math.double text = \"fn double {n: I32} twice: I32 do return n endfn\"} {kind = @replace subject = @app.math.double.do text = \"return n\"}]";
     let (code, document) = edit(&directory, &["plan", operations]);
     assert_eq!(code, 1, "{document}");
     assert_eq!(codes(&document), ["@tool.invalidPlan"]);
@@ -254,7 +258,7 @@ fn nesting_slots_return_the_plan() {
 #[test]
 fn a_plan_of_two_inserts_is_one_preview() {
     let directory = tree("edit-cli-plan");
-    let operations = "[{kind: @insert subject: @app.math text: \"fn b returns r: I32 do return 2i32 endfn\"} {kind: @insert subject: @app.math text: \"fn a returns r: I32 do return 1i32 endfn\"}]";
+    let operations = "[{kind = @insert subject = @app.math text = \"fn b {} r: I32 do return 2i32 endfn\"} {kind = @insert subject = @app.math text = \"fn a {} r: I32 do return 1i32 endfn\"}]";
     let (code, document) = edit(&directory, &["plan", operations]);
     assert_eq!(code, 0, "{document}");
     let replacement = document["payload"]["plan"]["edits"][0]["replacement"]
@@ -273,19 +277,22 @@ fn a_plan_of_two_inserts_is_one_preview() {
 fn ill_formed_operands_are_invalid_input() {
     let directory = tree("edit-cli-invalid");
     for line in [
-        &["replace", "@app.math.double.do", "{body: \"x\"}"][..],
+        &["replace", "@app.math.double.do", "{body = \"x\"}"][..],
         &["replace", "@app.math.double.do", "\"return n\" "],
         &["replace", "@app.math.double.do", "\"\\u{72}eturn n\""],
         &["replace", "src/app/math.vib:2", "\"return n\""],
-        &["remove", "@app.math.double.returns"],
+        &["remove", "@app.math.double.signature"],
         &[
             "insert",
             "@nope.util",
-            "\"fn f returns r: I32 do return 1i32 endfn\"",
+            "\"fn f {} r: I32 do return 1i32 endfn\"",
         ],
-        &["plan", "[ {kind: @remove subject: @app.math.quad}]"],
-        &["plan", "{kind: @remove subject: @app.math.quad}"],
-        &["plan", "[{kind: @remove subject: @app.math.quad extra: 1}]"],
+        &["plan", "[ {kind = @remove subject = @app.math.quad}]"],
+        &["plan", "{kind = @remove subject = @app.math.quad}"],
+        &[
+            "plan",
+            "[{kind = @remove subject = @app.math.quad extra = 1}]",
+        ],
         &["plan", "[]"],
     ] {
         let (code, document) = edit(&directory, line);
@@ -339,7 +346,7 @@ fn a_plan_with_a_rename_is_planned() {
         &directory,
         &[
             "plan",
-            "[{kind: @rename subject: @app.math.quad name: \"four\"}]",
+            "[{kind = @rename subject = @app.math.quad name = \"four\"}]",
         ],
     );
     assert_ne!(code, 4, "{document}");

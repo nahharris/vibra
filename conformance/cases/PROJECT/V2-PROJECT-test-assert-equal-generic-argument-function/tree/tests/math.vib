@@ -1,8 +1,8 @@
-use @std.assert enduse
+use @std.assert
 
-fn one takes {} returns r: I32 do return 1i32 endfn
+fn one {} r: I32 do return 1i32 endfn
 
 // A generic wrapper, applied to a callable argument.
-type Box(T) of T endtype
+type Box = T generic {T} endtype
 
-test "box" do assert.equal(Box(one) Box(one)) endtest
+test "box" {} do (assert.equal (Box one) (Box one)) endtest

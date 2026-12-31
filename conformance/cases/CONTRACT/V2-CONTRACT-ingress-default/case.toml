@@ -15,4 +15,4 @@ verdict = "refuted"
 code = "@type.notConstant"
 level = "@error"
 source = "src/app/main.vib"
-span = { start = 168, end = 188 }
+span = { start = 161, end = 182 }

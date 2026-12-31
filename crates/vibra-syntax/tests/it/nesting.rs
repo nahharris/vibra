@@ -40,24 +40,22 @@ fn a_data_value_is_nested_one_level_in_each_bracket_form() {
     assert_eq!(deepest(&data("1u8")), 0);
     assert_eq!(deepest(&data("[1u8]")), 1);
     assert_eq!(deepest(&data("[[1u8]]")), 2);
-    assert_eq!(deepest(&data("{a: [1u8] b: 2u8}")), 2);
-    assert_eq!(deepest(&data("[\"k\": [1u8]]")), 2);
+    assert_eq!(deepest(&data("{a = [1u8] b = 2u8}")), 2);
+    assert_eq!(deepest(&data("[\"k\" = [1u8]]")), 2);
     // The innermost brackets are tokens of the outer form only.
     assert_eq!(deepest(&data("[[]]")), 1);
 }
 
 #[test]
 fn a_declaration_encloses_nothing() {
-    assert_eq!(deepest(&source("let x: I32 be 1i32 endlet")), 0);
+    assert_eq!(deepest(&source("let x: I32 = 1i32")), 0);
     assert_eq!(
-        deepest(&source(
-            "fn f takes {x: I32} returns r: I32 do return x endfn"
-        )),
+        deepest(&source("fn f {x: I32} r: I32 do return x endfn")),
         1
     );
     assert_eq!(
         deepest(&source(
-            "type Box of {value: I32}\n  fn get takes {self: Self} returns r: I32 do self.value endfn\nendtype"
+            "type Box = {value: I32}\n  do fn get {self: Self} r: I32 do self.value endfn\nendtype"
         )),
         1
     );
@@ -65,10 +63,10 @@ fn a_declaration_encloses_nothing() {
 
 #[test]
 fn a_type_and_a_pattern_nest_in_their_brackets() {
-    assert_eq!(deepest(&source("let x: List(List(I32)) be [] endlet")), 2);
+    assert_eq!(deepest(&source("let x: (List (List I32)) = []")), 2);
     assert_eq!(
         deepest(&source(
-            "let n: I32 be match v case Option.some(Option.some(x)) 1i32 case _ 0i32 endmatch endlet"
+            "let n: I32 = match v case (Option.some (Option.some x)) do 1i32 endcase case _ do 0i32 endcase endmatch"
         )),
         3
     );
@@ -77,24 +75,24 @@ fn a_type_and_a_pattern_nest_in_their_brackets() {
 #[test]
 fn an_expression_construct_and_a_let_statement_are_forms() {
     assert_eq!(
-        deepest(&source("let x: I32 be do do 1i32 enddo enddo endlet")),
+        deepest(&source("let x: I32 = block block 1i32 endblock endblock")),
         2
     );
     assert_eq!(
         deepest(&source(
-            "let x: I32 be do let a be do 1i32 enddo endlet a enddo endlet"
+            "let x: I32 = block let a = block 1i32 endblock a endblock"
         )),
         3
     );
     assert_eq!(
         deepest(&source(
-            "let x: I32 be if c then 1i32 else if d then 2i32 else 3i32 endif endif endlet"
+            "let x: I32 = if c do 1i32 else if z do 2i32 else 3i32 endif endif"
         )),
         2
     );
     assert_eq!(
         deepest(&source(
-            "let g: Fn({I32} I32) be fn takes {x: I32} returns r: I32 do x endfn endlet"
+            "let g: (Fn {I32} I32) = lambda {x: I32} r: I32 do x endlambda"
         )),
         2
     );
@@ -102,25 +100,23 @@ fn an_expression_construct_and_a_let_statement_are_forms() {
 
 #[test]
 fn applications_field_reads_and_prefix_words_enclose_what_they_apply_to() {
-    let text = "let x: I32 be f(a)(b) endlet";
+    let text = "let x: I32 = ((f a) b)";
     let document = source(text);
     assert_eq!(deepest(&document), 2);
     // `f` and `a` are nested two levels, `b` one.
     assert_eq!(nesting(&document, 1).first_over, Some(at(text, "f")));
-    assert_eq!(deepest(&source("let x: I32 be x.a.b endlet")), 2);
+    assert_eq!(deepest(&source("let x: I32 = x.a.b")), 2);
     // `f` is enclosed by `do`, `return`, `try`, `await`, and its
     // application.
     assert_eq!(
-        deepest(&source(
-            "let x: I32 be do return try await f() enddo endlet"
-        )),
+        deepest(&source("let x: I32 = block return try await (f) endblock")),
         5
     );
 }
 
 #[test]
 fn the_first_token_over_the_limit_is_found_in_source_order() {
-    let text = "let x: List(List(I32)) be [[1i32] [[2i32]] [[[3i32]]]] endlet";
+    let text = "let x: (List (List I32)) = [[1i32] [[2i32]] [[[3i32]]]]";
     let document = source(text);
     assert_eq!(deepest(&document), 4);
     assert_eq!(nesting(&document, 2).first_over, Some(at(text, "2i32")));
@@ -135,17 +131,17 @@ fn the_measure_needs_no_host_stack_in_proportion_to_depth() {
         .stack_size(256 * 1024)
         .spawn(|| {
             let text = format!(
-                "let x: I32 be {}1i32{} endlet",
-                "do ".repeat(DEPTH),
-                " enddo".repeat(DEPTH)
+                "let x: I32 = {}1i32{}",
+                "block ".repeat(DEPTH),
+                " endblock".repeat(DEPTH)
             );
             let document = source(&text);
             let found = nesting(&document, 1_024);
             assert_eq!(found.deepest, DEPTH);
-            // The 1,026th `do` is the first token that 1,025 forms enclose;
-            // `let x: I32 be ` is 14 bytes and each `do ` is 3.
-            let offset = 14 + 1_025 * 3;
-            assert_eq!(found.first_over, Some(ByteSpan::new(offset, offset + 2)));
+            // The 1,026th `block` is the first token that 1,025 forms enclose;
+            // `let x: I32 = ` is 13 bytes and each `block ` is 6.
+            let offset = 13 + 1_025 * 6;
+            assert_eq!(found.first_over, Some(ByteSpan::new(offset, offset + 5)));
             let data_text = format!("{}1u8{}", "[".repeat(DEPTH), "]".repeat(DEPTH));
             assert_eq!(deepest(&data(&data_text)), DEPTH);
         })
@@ -157,9 +153,9 @@ fn the_measure_needs_no_host_stack_in_proportion_to_depth() {
 fn exactly_the_limit_passes_and_one_more_level_does_not() {
     let nested = |depth: usize| {
         format!(
-            "let x: I32 be {}1i32{} endlet",
-            "do ".repeat(depth),
-            " enddo".repeat(depth)
+            "let x: I32 = {}1i32{}",
+            "block ".repeat(depth),
+            " endblock".repeat(depth)
         )
     };
     let at_limit = nested(1_024);
@@ -176,15 +172,15 @@ fn exactly_the_limit_passes_and_one_more_level_does_not() {
 #[test]
 fn the_examples_of_the_definition_count_as_written() {
     let examples = [
-        ("let x: I32 be do [q] enddo endlet\n", "q", 2),
-        ("fn f returns r: I32 do return try await q endfn\n", "q", 3),
-        ("let x: I32 be q.a.b endlet\n", "q", 2),
-        ("let x: I32 be q()() endlet\n", "q", 2),
+        ("let x: I32 = block [q] endblock\n", "q", 2),
+        ("fn f {} r: I32 do return try await q endfn\n", "q", 3),
+        ("let x: I32 = q.a.b\n", "q", 2),
+        ("let x: I32 = ((q))\n", "q", 2),
         (
-            "let x: I32 be if c then 1i32 else if d then 2i32 else 3i32 endif endif endlet\n",
-            // Past a limit of 1 the first token is `d`, not the second `if`,
+            "let x: I32 = if c do 1i32 else if z do 2i32 else 3i32 endif endif\n",
+            // Past a limit of 1 the first token is `z`, not the second `if`,
             // which the first `if` encloses: the second `if` is one level.
-            "d",
+            "z",
             2,
         ),
     ];

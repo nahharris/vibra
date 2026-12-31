@@ -1,4 +1,4 @@
-fn f returns r: I32 do
-  let x: I32 be "a" endlet
+fn f {} r: I32 do
+  let x: I32 = "a"
   return x
 endfn

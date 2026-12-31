@@ -1,16 +1,13 @@
-fn main returns r: I32 do return 1i32 endfn
+fn main {} r: I32 do return 1i32 endfn
 
-type Celsius of I32 endtype
+type Celsius = I32
 
 interface Printable
-  fn render
-    takes {value: Self}
-    returns text: Str
-  endfn
+  do fn render
+    {value: Self} text: Str
   impl Celsius
-    fn render
-      takes {value: Self}
-      returns text: Str
+    do fn render
+      {value: Self} text: Str
       do
         return "warm"
     endfn

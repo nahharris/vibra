@@ -1,30 +1,28 @@
 fn main
-  returns r: U8
+  {} r: U8
   do
-    return Iter.fold(
-      Once(Option.some(value: 5u8))
+    return (Iter.fold
+      (Once (Option.some value = 5u8))
       1u8
-      fn
-        takes {acc: U8 item: U8}
-        returns sum: U8
+      lambda
+        {acc: U8 item: U8} sum: U8
         do
-          return U8.add(acc item)
-      endfn
+          return (U8.add acc item)
+      endlambda
     )
 endfn
 
-type Once of Option(U8)
-  impl Iter
-    type Item of U8 endtype
+type Once = (Option U8)
+  do impl Iter
+    do type Item = U8
     fn next
-      takes {value: Self}
-      returns step: Option({Item Self})
+      {value: Self} step: (Option {Item Self})
       do
         match value
-          case Once(Option.some(value: item))
-            return Option.some(value: {item Once(Option.none())})
-          case Once(Option.none())
-            return Option.none()
+          case (Once (Option.some value = item)) do
+            return (Option.some value = {item (Once (Option.none))}) endcase
+          case (Once (Option.none)) do
+            return (Option.none) endcase
         endmatch
     endfn
   endimpl

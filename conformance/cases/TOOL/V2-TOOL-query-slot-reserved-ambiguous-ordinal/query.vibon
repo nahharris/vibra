@@ -1,11 +1,17 @@
 {
-  subject: "@app.show.Show.doc.(1)"
-  resolvedKind: "slot"
-  identity: {canonical: "sha256:654e718af6c97f6c448938d5efcd8a498983462192b145065ef1408dedbef97a" kind: "@associatedType"}
-  metadata: {
-    identity: {canonical: "sha256:654e718af6c97f6c448938d5efcd8a498983462192b145065ef1408dedbef97a" kind: "@associatedType"}
-    nodeId: "src/app/show.vib#17-33"
-    resolvedKind: "slot"
+  expansions = [=]
+  identity = {
+    canonical = "sha256:654e718af6c97f6c448938d5efcd8a498983462192b145065ef1408dedbef97a"
+    kind = "@associatedType"
   }
-  expansions: [:]
+  metadata = {
+    identity = {
+      canonical = "sha256:654e718af6c97f6c448938d5efcd8a498983462192b145065ef1408dedbef97a"
+      kind = "@associatedType"
+    }
+    nodeId = "src/app/show.vib#20-28"
+    resolvedKind = "slot"
+  }
+  resolvedKind = "slot"
+  subject = "@app.show.Show.doc.(1)"
 }

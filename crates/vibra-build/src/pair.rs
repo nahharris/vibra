@@ -63,8 +63,8 @@ pub fn checked_archive(
     let hash = digest(bytes);
     let triple = profile.target.triple();
     let expected = format!(
-        "{{\n  format: @archivePin.v1\n  triple: \"{triple}\"\n  \
-         digest: \"{hash}\"\n}}\n"
+        "{{\n  format = @archivePin.v1\n  triple = \"{triple}\"\n  \
+         digest = \"{hash}\"\n}}\n"
     );
     if pin != Some(expected.as_bytes()) {
         return Err(mismatch("system archive disagrees with the installed pin"));
@@ -86,7 +86,7 @@ fn platform(
     flags.sort_unstable();
     let settings = flags
         .into_iter()
-        .map(|(key, value)| format!("{}: {}", quote(key), quote(value)))
+        .map(|(key, value)| format!("{} = {}", quote(key), quote(value)))
         .collect::<Vec<_>>()
         .join(" ");
     let (options, libraries) = match profile.driver {
@@ -100,12 +100,12 @@ fn platform(
         .join(" ");
     let object = digest(object.as_bytes());
     let mut links = format!(
-        "{{kind: @object digest: \"{object}\"}} \
-         {{kind: @archive profile: @system digest: \"{archive}\"}}"
+        "{{kind = @object digest = \"{object}\"}} \
+         {{kind = @archive profile = @system digest = \"{archive}\"}}"
     );
     for library in libraries {
         let argument = quote(library);
-        links.push_str(&format!(" {{kind: @library argument: {argument}}}"));
+        links.push_str(&format!(" {{kind = @library argument = {argument}}}"));
     }
     let sdk = quote(&versions.sdk);
     let compiler = quote(&versions.compiler);
@@ -113,12 +113,12 @@ fn platform(
     let launch = digest(&inputs.launch_record);
     let origins = &inputs.origins_digest;
     format!(
-        "{{cpu: {cpu} callingConvention: {convention} \
-         generator: {{name: \"cranelift\" version: \"{GENERATOR_VERSION}\" \
-         settings: [{settings}]}} descriptor: {{runtimeAbi: {RUNTIME_ABI}u32 \
-         launchRecord: \"{launch}\" origins: \"{origins}\"}} \
-         sdk: {sdk} compiler: {compiler} linker: {linker} \
-         options: [{options}] inputs: [{links}]}}"
+        "{{cpu = {cpu} callingConvention = {convention} \
+         generator = {{name = \"cranelift\" version = \"{GENERATOR_VERSION}\" \
+         settings = [{settings}]}} descriptor = {{runtimeAbi = {RUNTIME_ABI}u32 \
+         launchRecord = \"{launch}\" origins = \"{origins}\"}} \
+         sdk = {sdk} compiler = {compiler} linker = {linker} \
+         options = [{options}] inputs = [{links}]}}"
     )
 }
 
@@ -333,8 +333,8 @@ fn stage_runtime(
     let imports = files.read(&source.join(WORKER_IMPORTS))?;
     let entry = files.read(&source.join(WORKER_ENTRY))?;
     let pin = format!(
-        "{{\n  format: @developmentRuntime.v1\n  archivePin: \"{}\"\n  \
-         runtime: \"{}\"\n  imports: \"{}\"\n  entry: \"{}\"\n}}\n",
+        "{{\n  format = @developmentRuntime.v1\n  archivePin = \"{}\"\n  \
+         runtime = \"{}\"\n  imports = \"{}\"\n  entry = \"{}\"\n}}\n",
         digest(&archive_pin),
         digest(&dll),
         digest(&imports),

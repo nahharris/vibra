@@ -1,8 +1,9 @@
-let n: U64 be
+let n: U64 =
   match value
-    case Option.some(value: text)
-      Str.length(text)
-    case Option.none()
+    case (Option.some value = text) do
+      (Str.length text)
+    endcase
+    case (Option.none) do
       0u64
+    endcase
   endmatch
-endlet

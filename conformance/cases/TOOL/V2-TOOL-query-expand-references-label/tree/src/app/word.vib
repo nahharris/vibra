@@ -1,12 +1,11 @@
-use @app.source.Source enduse
+use @app.source.Source
 
-type Word of Str
+type Word = Str
   visibility @public
-  impl Source
-    type Item of Str endtype
+  do impl Source
+    do type Item = Str
     fn first
-      takes {value: Self}
-      returns item: Item
+      {value: Self} item: Item
       do
         return "w"
     endfn

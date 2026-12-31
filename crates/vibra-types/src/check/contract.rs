@@ -49,8 +49,23 @@ pub(crate) struct CheckedGuard {
 pub(crate) struct Guards {
     /// The `requires`.
     pub(crate) entry: Option<CheckedGuard>,
+    pub(crate) following: Vec<CheckedGuard>,
     /// The `ensures`, with the slot its result name is bound to.
     pub(crate) exit: Option<(usize, CheckedGuard)>,
+}
+
+impl Guards {
+    pub(crate) fn push_entry(&mut self, guard: CheckedGuard) {
+        if self.entry.is_none() {
+            self.entry = Some(guard);
+        } else {
+            self.following.push(guard);
+        }
+    }
+
+    pub(crate) fn preconditions(&self) -> impl Iterator<Item = &CheckedGuard> {
+        self.entry.iter().chain(&self.following)
+    }
 }
 
 /// The guards of one anonymous callable, which a checked body holds: the
@@ -102,6 +117,7 @@ pub(crate) struct CheckedInvariant {
     pub(crate) operand: Node,
     /// The guards of each anonymous callable in the operand.
     pub(crate) closures: Vec<ClosureContract>,
+    pub(crate) arm_guards: Vec<Node>,
 }
 
 /// A place where a bare guard states an obligation, or where a constant
@@ -609,7 +625,11 @@ pub(crate) fn review(
                 checked.guards.entry.as_ref(),
                 checked.guards.exit.as_ref().map(|(_, guard)| guard),
             ];
-            for guard in guards.into_iter().flatten() {
+            for guard in guards
+                .into_iter()
+                .flatten()
+                .chain(&checked.guards.following)
+            {
                 bodies.push(&guard.predicate);
                 bodies.extend(guard.consequence.as_ref());
             }
@@ -660,6 +680,35 @@ type Certified = BTreeMap<usize, (bool, bool)>;
 fn guards(context: &mut Context<'_, '_>, facts: &Facts) -> Certified {
     let mut certified = BTreeMap::new();
     let inputs = context.inputs;
+    let predicates = inputs
+        .functions
+        .iter()
+        .map(|(i, c)| (Owner::Function(*i), &c.arm_guards))
+        .chain(
+            inputs
+                .values
+                .iter()
+                .map(|(i, c)| (Owner::Value(*i), &c.arm_guards)),
+        )
+        .chain(
+            inputs
+                .tests
+                .iter()
+                .map(|(i, c)| (Owner::Test(*i), &c.arm_guards)),
+        )
+        .chain(
+            inputs
+                .invariants
+                .iter()
+                .map(|(i, c)| (Owner::Type(*i), &c.arm_guards)),
+        );
+    for (owner, nodes) in predicates {
+        if !nodes.is_empty()
+            && let Some((module, _)) = context.owner(owner)
+        {
+            context.certify(facts, module, &nodes.iter().collect::<Vec<_>>());
+        }
+    }
     for (index, checked) in inputs.functions {
         let Some(module) = inputs.program.functions.get(*index).map(|data| data.module)
         else {
@@ -673,7 +722,11 @@ fn guards(context: &mut Context<'_, '_>, facts: &Facts) -> Certified {
             }
             None => false,
         };
-        let entry = check(checked.guards.entry.as_ref());
+        let entry = checked
+            .guards
+            .preconditions()
+            .map(|g| check(Some(g)))
+            .fold(true, |all, certified| all & certified);
         let exit = check(checked.guards.exit.as_ref().map(|(_, guard)| guard));
         certified.insert(*index, (entry, exit));
     }
@@ -723,7 +776,11 @@ fn closure_guards(context: &mut Context<'_, '_>, facts: &Facts) -> ClosureCertif
                 }
                 None => false,
             };
-            let entry = check(closure.guards.entry.as_ref());
+            let entry = closure
+                .guards
+                .preconditions()
+                .map(|g| check(Some(g)))
+                .fold(true, |all, certified| all & certified);
             let exit = check(closure.guards.exit.as_ref().map(|(_, guard)| guard));
             certified.insert(closure.body.clone(), (entry, exit));
         }
@@ -741,14 +798,12 @@ fn contract_guards(context: &mut Context<'_, '_>, facts: &Facts) -> ContractCert
     let mut certified = BTreeMap::new();
     let inputs = context.inputs;
     for (key, contract) in inputs.contracts {
-        let entry = match &contract.guards.entry {
-            Some(guard) => {
-                let mut roots = vec![&guard.predicate];
-                roots.extend(guard.consequence.as_ref());
-                context.certify(facts, contract.module, &roots)
-            }
-            None => false,
-        };
+        let mut entry = contract.guards.entry.is_some();
+        for guard in contract.guards.preconditions() {
+            let mut roots = vec![&guard.predicate];
+            roots.extend(guard.consequence.as_ref());
+            entry &= context.certify(facts, contract.module, &roots);
+        }
         certified.insert(key.clone(), entry);
     }
     certified

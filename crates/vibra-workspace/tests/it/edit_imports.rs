@@ -36,21 +36,17 @@ const PINNED: &str = "V2-TOOL-edit-imports-pinned-voids";
 const MAIN: &str = "src/app/main.vib";
 
 /// The bodies every tree of the sorted rows shares, after its imports.
-const BODIES: &str = "fn origin
-  returns cents: model.Cents
+const BODIES: &str = "fn origin {} cents: model.Cents
   do
-    return model.Cents(0i32)
+    return (model.Cents 0i32)
 endfn
 
-fn success
-  returns code: ExitCode
+fn success {} code: ExitCode
   do
-    return ExitCode(0u8)
+    return (ExitCode 0u8)
 endfn
 
-fn same
-  takes {text: str.Str}
-  returns copy: str.Str
+fn same {text: str.Str} copy: str.Str
   do
     return text
 endfn
@@ -153,7 +149,7 @@ fn the_imports_are_sorted_by_the_bytes_of_their_paths() {
     assert_eq!(
         staged(&proposal, MAIN),
         format!(
-            "use @app.model enduse\n\nuse @std.process.ExitCode enduse\n\nuse @std.str enduse\n\n{BODIES}"
+            "use @app.model\n\nuse @std.process.ExitCode\n\nuse @std.str\n\n{BODIES}"
         )
     );
     assert!(
@@ -172,17 +168,14 @@ fn a_written_as_is_kept() {
         staged(&proposal, MAIN),
         "use @app.model as money enduse
 
-use @std.str enduse
+use @std.str
 
-fn origin
-  returns cents: money.Cents
+fn origin {} cents: money.Cents
   do
-    return money.Cents(0i32)
+    return (money.Cents 0i32)
 endfn
 
-fn same
-  takes {text: str.Str}
-  returns copy: str.Str
+fn same {text: str.Str} copy: str.Str
   do
     return text
 endfn
@@ -198,19 +191,16 @@ fn a_comment_moves_with_its_use() {
     assert_eq!(
         staged(&proposal, MAIN),
         "// The money of the app.
-use @app.model enduse
+use @app.model
 
-use @std.str enduse
+use @std.str
 
-fn origin
-  returns cents: model.Cents
+fn origin {} cents: model.Cents
   do
-    return model.Cents(0i32)
+    return (model.Cents 0i32)
 endfn
 
-fn same
-  takes {text: str.Str}
-  returns copy: str.Str
+fn same {text: str.Str} copy: str.Str
   do
     return text
 endfn
@@ -272,12 +262,11 @@ fn an_unused_import_is_removed_with_its_comment() {
     let (_tree, proposal) = proposal(REMOVES);
     assert_eq!(
         staged(&proposal, MAIN),
-        "use @app.model enduse
+        "use @app.model
 
-fn origin
-  returns cents: model.Cents
+fn origin {} cents: model.Cents
   do
-    return model.Cents(0i32)
+    return (model.Cents 0i32)
 endfn
 "
     );
@@ -315,16 +304,13 @@ fn an_import_used_only_in_a_row_a_type_a_pattern_or_an_impl_target_is_kept() {
         used,
         [
             (
-                "use @app.shapes.Printable enduse".to_owned(),
+                "use @app.shapes.Printable".to_owned(),
                 "Printable".to_owned()
             ),
+            ("use @std.io.StdoutText".to_owned(), "StdoutText".to_owned()),
+            ("use @std.process".to_owned(), "process".to_owned()),
             (
-                "use @std.io.StdoutText enduse".to_owned(),
-                "StdoutText".to_owned()
-            ),
-            ("use @std.process enduse".to_owned(), "process".to_owned()),
-            (
-                "use @std.process.ExitCode enduse".to_owned(),
+                "use @std.process.ExitCode".to_owned(),
                 "ExitCode".to_owned()
             ),
         ]
@@ -335,13 +321,13 @@ fn an_import_used_only_in_a_row_a_type_a_pattern_or_an_impl_target_is_kept() {
     let staged = staged(&proposal, MAIN);
     assert!(
         staged.starts_with(
-            "use @app.shapes.Printable enduse
+            "use @app.shapes.Printable
 
-use @std.io.StdoutText enduse
+use @std.io.StdoutText
 
-use @std.process enduse
+use @std.process
 
-use @std.process.ExitCode enduse
+use @std.process.ExitCode
 
 proc quiet"
         ),
@@ -381,7 +367,7 @@ fn the_required_import_of_a_test_module_is_kept() {
     let (_tree, proposal) = proposal(ASSERT);
     let test_module = staged(&proposal, "tests/main.vib");
     assert!(
-        test_module.starts_with("use @std.assert enduse\n\ntest "),
+        test_module.starts_with("use @std.assert\n\ntest "),
         "{test_module}"
     );
     assert!(!test_module.contains("@std.str"), "{test_module}");
@@ -391,11 +377,11 @@ fn the_required_import_of_a_test_module_is_kept() {
     for (path, text) in [
         (
             "project.vibon",
-            "{format: @project.v2 package: {name: \"t\" version: \"0.1.0\"} targets: [{name: @app kind: @lib root: \"src/app\"}] dependencies: [:]}\n",
+            "{format = @project.v2 package = {name = \"t\" version = \"0.1.0\"} targets = [{name = @app kind = @lib root = \"src/app\"}] dependencies = [=]}\n",
         ),
         (
             MAIN,
-            "use @std.assert enduse\n\nfn one\n  returns r: I32\n  do\n    return 1i32\nendfn\n",
+            "use @std.assert\n\nfn one {} r: I32\n  do\n    return 1i32\nendfn\n",
         ),
     ] {
         tree.write(path, text);
@@ -405,7 +391,7 @@ fn the_required_import_of_a_test_module_is_kept() {
     };
     assert_eq!(
         staged(&proposal, MAIN),
-        "fn one\n  returns r: I32\n  do\n    return 1i32\nendfn\n"
+        "fn one {} r: I32\n  do\n    return 1i32\nendfn\n"
     );
 }
 
@@ -417,7 +403,7 @@ fn a_name_in_a_comment_or_a_string_is_no_use() {
     let staged = staged(&proposal, MAIN);
     assert!(!staged.contains("use @std.str"), "{staged}");
     assert!(
-        staged.starts_with("use @app.model enduse\n\n// Returns"),
+        staged.starts_with("use @app.model\n\n// Returns"),
         "{staged}"
     );
     assert!(staged.contains("return \"str\""), "{staged}");
@@ -430,15 +416,15 @@ fn an_import_used_only_as_a_constant_pattern_is_kept() {
     for (path, text) in [
         (
             "project.vibon",
-            "{format: @project.v2 package: {name: \"t\" version: \"0.1.0\"} targets: [{name: @app kind: @lib root: \"src/app\"}] dependencies: [:]}\n",
+            "{format = @project.v2 package = {name = \"t\" version = \"0.1.0\"} targets = [{name = @app kind = @lib root = \"src/app\"}] dependencies = [=]}\n",
         ),
         (
             "src/app/limits.vib",
-            "let zero: I32 visibility @public be 0i32 endlet\n",
+            "let zero: I32 = 0i32 visibility @public endlet\n",
         ),
         (
             MAIN,
-            "use @std.str enduse\n\nuse @app.limits.zero enduse\n\nfn f\n  takes {x: I32}\n  returns r: I32\n  do\n    match x case zero return 1i32 case _ return 0i32 endmatch\nendfn\n",
+            "use @std.str\n\nuse @app.limits.zero\n\nfn f {x: I32} r: I32\n  do\n    match x case zero do return 1i32 endcase case _ do return 0i32 endcase endmatch\nendfn\n",
         ),
     ] {
         tree.write(path, text);
@@ -453,7 +439,7 @@ fn an_import_used_only_as_a_constant_pattern_is_kept() {
     );
     assert_eq!(
         staged(&proposal, MAIN),
-        "use @app.limits.zero enduse\n\nfn f\n  takes {x: I32}\n  returns r: I32\n  do\n    match x case zero return 1i32 case _ return 0i32 endmatch\nendfn\n"
+        "use @app.limits.zero\n\nfn f {x: I32} r: I32\n  do\n    match x case zero do return 1i32 endcase case _ do return 0i32 endcase endmatch\nendfn\n"
     );
 }
 
@@ -467,11 +453,11 @@ fn a_binder_spelled_as_an_import_is_no_use_of_it() {
     for (path, text) in [
         (
             "project.vibon",
-            "{format: @project.v2 package: {name: \"t\" version: \"0.1.0\"} targets: [{name: @app kind: @lib root: \"src/app\"}] dependencies: [:]}\n",
+            "{format = @project.v2 package = {name = \"t\" version = \"0.1.0\"} targets = [{name = @app kind = @lib root = \"src/app\"}] dependencies = [=]}\n",
         ),
         (
             MAIN,
-            "use @std.str enduse\n\nfn same\n  takes {str: Str}\n  returns copy: Str\n  do\n    let model be str endlet\n    return model\nendfn\n",
+            "use @std.str\n\nfn same {str: Str} copy: Str\n  do\n    let model = str\n    return model\nendfn\n",
         ),
     ] {
         tree.write(path, text);
@@ -500,7 +486,7 @@ fn a_binder_spelled_as_an_import_is_no_use_of_it() {
     assert!(proposal.plan.resulting_diagnostics.is_empty());
     assert_eq!(
         staged(&proposal, MAIN),
-        "fn same\n  takes {str: Str}\n  returns copy: Str\n  do\n    let model be str endlet\n    return model\nendfn\n"
+        "fn same {str: Str} copy: Str\n  do\n    let model = str\n    return model\nendfn\n"
     );
 }
 
@@ -547,8 +533,8 @@ fn organizing_a_pinned_test_module_voids_its_approval() {
     assert!(
         staged.starts_with(
             "// The release program under a test world: every grant the entry takes comes\n\
-             // from the `TestWorld` the test receives.\n\nuse @gate.main enduse\n\n\
-             use @std.assert enduse\n\n"
+             // from the `TestWorld` the test receives.\n\nuse @gate.main\n\n\
+             use @std.assert\n\n"
         ),
         "{staged}"
     );
@@ -639,11 +625,11 @@ fn an_insert_of_a_use_or_a_change_of_an_import_overlaps_the_block() {
     let atom = |text: &str| AtomText::parse(text).expect("an atom");
     let insert_use = Operation::Insert {
         subject: atom("@app.main"),
-        text: "use @std.str enduse".to_owned(),
+        text: "use @std.str".to_owned(),
     };
     let replace_use = Operation::Replace {
         subject: atom("@app.main.str"),
-        text: "use @std.str enduse".to_owned(),
+        text: "use @std.str".to_owned(),
     };
     for other in [insert_use, replace_use] {
         for list in [
@@ -659,13 +645,13 @@ fn an_insert_of_a_use_or_a_change_of_an_import_overlaps_the_block() {
     }
     let insert = Operation::Insert {
         subject: atom("@app.main"),
-        text: "fn two returns r: I32 do return 2i32 endfn".to_owned(),
+        text: "fn two {} r: I32 do return 2i32 endfn".to_owned(),
     };
     let body = Operation::Replace {
         subject: atom("@app.main.origin.do"),
-        text: "return model.Cents(1i32)".to_owned(),
+        text: "return (model.Cents 1i32)".to_owned(),
     };
-    for (other, written) in [(insert, "fn two"), (body, "return model.Cents(1i32)")] {
+    for (other, written) in [(insert, "fn two"), (body, "return (model.Cents 1i32)")] {
         let first = planned_in(&tree, &[imports(MAIN), other.clone()]);
         let second = planned_in(&tree, &[other, imports(MAIN)]);
         let (Planned::Plan(first), Planned::Plan(second)) = (&first, &second) else {
@@ -673,7 +659,7 @@ fn an_insert_of_a_use_or_a_change_of_an_import_overlaps_the_block() {
         };
         assert_eq!(first.overlay, second.overlay);
         let staged = staged(first, MAIN);
-        assert!(staged.starts_with("use @app.model enduse\n\n"), "{staged}");
+        assert!(staged.starts_with("use @app.model\n\n"), "{staged}");
         assert!(staged.contains(written), "{staged}");
     }
 }

@@ -6,6 +6,18 @@ implemented runtime behavior and drivers. The
 [conformance gate](07-diagnostics-and-conformance.md#full-conformance-gate)
 defines the evidence for a release claim.
 
+## M4 evaluation order
+
+A call evaluates its head exactly once before its written operands.
+Defaults fill missing labelled slots without reordering caller work.
+Static constants are selected by complete implementation key. A failed
+entry predicate evaluates only its own consequence and returns immediately.
+A guarded match MUST retain the original subject until an arm is selected.
+Discard failed bindings and continue at the next arm on false. Anonymous
+enum tags are indexed from zero in UTF-8 name order. Named tags retain
+declaration order. Preserve each case slot kind independently of its
+substituted type. No executor may evaluate VIBON as source.
+
 ## Semantic reference
 
 The meaning of a program does not depend on what executes it.
@@ -44,11 +56,11 @@ Evaluation is strict and, apart from explicit host inputs, deterministic.
   the caller.
 - **Statements** of a body run first to last. Every path that returns
   normally MUST use `return` or a supported `try`. The final expression of
-  an `if`, `match`, or `do` expression is that block's value; it is not an
+  an `if`, `match`, or `block` expression is that block's value; it is not an
   implicit return from the enclosing callable.
 - **`let`** evaluates its initializer once, before its binders exist. When
-  the pattern matches, the binders exist after `endlet` for the rest of the
-  directly enclosing sequence. When a refutable `let … else` fails, only the
+  the pattern matches, the binders exist after the binding for the rest of the
+  directly enclosing sequence. When a refutable `let … otherwise` fails, only the
   fallback runs, and every path of it MUST leave the sequence.
 - **`return`** evaluates its operand and leaves the nearest callable
   activation, subject to
@@ -56,20 +68,23 @@ Evaluation is strict and, apart from explicit host inputs, deterministic.
   remaining statements are skipped.
 - **`try`** evaluates its operand once and propagates only as the type
   chapter specifies. It converts no error.
-- **`if`** runs only the selected branch. **`match`** evaluates its subject
-  once and runs the first arm that matches; no other arm's body is
-  evaluated.
+- **`if`** tests the condition and each `elseif` in order, stopping at
+  the first true condition. Only its branch runs. When all are false the
+  `else` branch runs if present. **`match`** evaluates its subject once.
+  Each arm tests its pattern before evaluating its optional `when` guard
+  with the pattern bindings. False continues with the next arm. The first
+  successful arm alone evaluates its body.
 - **Tuples, records, lists, and dicts** evaluate their operands in written
   order. Every key and value of a dict literal is evaluated, including a
   later duplicate key, whose value replaces the earlier one. A dict is
   traversed in `Ordered.compare` key order, never in insertion or
   hash-table order.
-- **Construction** assembles a value and applies the type's `where`. It is
-  not a method call. A discharged bare `where` leaves no run-time check.
+- **Construction** assembles a value and applies the type's `invariant`. It is
+  not a method call. A discharged bare `invariant` leaves no run-time check.
 - **Reads.** A field read yields the selected component. Tuple components
   are obtained by pattern; there is no tuple index. A lookup by application
-  on a `List`, `Dict`, `Str`, or `Bytes` yields `Option.some(value: item)`
-  or `Option.none()`. A missing key or an index out of range MUST NOT trap
+  on a `List`, `Dict`, `Str`, or `Bytes` yields `(Option.some value = item)`
+  or `(Option.none)`. A missing key or an index out of range MUST NOT trap
   and MUST NOT produce a default.
 - **Procedures.** Applying a `proc` builds a cold plan. `await` runs it, as
   [cold plans and invocation identity](#cold-plans-and-invocation-identity)
@@ -112,18 +127,18 @@ introduce a trap for a failed guard.
 
 **Bare guards leave no code.** A bare `requires` is established at each
 direct call, or where a plan is built. A bare `ensures` is established for
-every return of the body. A bare `where` leaves the constructor returning
+every return of the body. A bare `invariant` leaves the constructor returning
 its own type. An obligation that is unproved or unsupported MUST NOT become
 a run-time assertion. Proved, refuted, and "the tool ran out of budget" are
 three different statuses.
 
-**`requires C else V`.** On entry the runtime evaluates `C` once.
+**`requires C else V endrequires`.** The runtime evaluates entry guards in written order, once each until the first failure.
 
 - False: `V` is evaluated once and returned at the declared result type.
   **The body and the `ensures` are both skipped.**
-- True: the body runs with `C` established.
+- True: proceed to the next guard. The body runs only after all guards pass.
 
-**`ensures C else V`.** The value the body returns, including one
+**`ensures C else V endensures`.** The value the body returns, including one
 propagated by `try`, is the candidate. It is bound to the result name, and
 `C` is evaluated once.
 
@@ -136,11 +151,11 @@ So an `ensures … else` does not promise `C` of the final value, and a tool
 MUST NOT present it as if it did. Specifying it needs no run-time equality
 operation.
 
-**`where P else E`.** The predicate is applied to the complete raw
+**`invariant P else E endinvariant`.** The predicate is applied to the complete raw
 representation before any value of the type exists.
 
-- True: the constructor returns `Result.ok(value: validated)`.
-- False: it returns `Result.err(error: E)`, where `E` is the written
+- True: the constructor returns `(Result.ok value = validated)`.
+- False: it returns `(Result.err error = E)`, where `E` is the written
   constant.
 
 The constructor always has this `Result` type, even when a particular
@@ -148,7 +163,7 @@ construction is proven. Taking a valid value apart by pattern is infallible
 and does not run the predicate again. A decoder or driver that produces a
 value of the type MUST validate the raw data or hold checked evidence that
 the predicate holds; it MUST NOT construct an invalid value by going around
-`where`.
+`invariant`.
 
 **Failures inside a guard.** Predicates and consequences are certified
 expressions, which cannot fault. If a defect, or exhaustion of a host or
@@ -197,7 +212,7 @@ treated as "it did not run".
 A generic activation MUST behave as if its body had been written at its
 actual type arguments.
 
-- A `List(T)` built where `T` is `I32` is a `List(I32)` wherever it goes.
+- A `(List T)` built where `T` is `I32` is a `(List I32)` wherever it goes.
 - Member selection uses the closed
   [substitution](02-type-system.md#substitution) of the type chapter: the
   instantiated receiver, the interface's positional arguments, and the
@@ -209,7 +224,7 @@ actual type arguments.
 - A destination-dispatched conversion uses the instantiated destination
   type.
 - A type parameter bound to a choice by label, as in
-  `given {T: Ordered I: Iter(Item: T)}`, is instantiated at the choice of
+  `where T: Ordered where I: (Iter Item = T)`, is instantiated at the choice of
   the selected implementation, and its own bound's evidence comes from that
   type.
 - A closure and a plan keep the type arguments and the dispatch evidence of
@@ -246,7 +261,7 @@ caller of the enclosing activation with no work left to do.
 | the final value of a `do`, `if`, or `match` | only if the whole expression is in tail position |
 | a condition, a `match` subject, any other operand | no |
 | a `let` initializer; pattern matching | no |
-| a `return` inside a `let … else` fallback | yes, under the same rule |
+| a `return` inside a `let … otherwise` fallback | yes, under the same rule |
 | the operand of `try` | no: the carrier is inspected after the call |
 | the plan of `return await p` | yes, under the same rule as a call: the invocation replaces the activation |
 
@@ -357,8 +372,8 @@ requires.
 The three narrowing members of the [effects chapter](03-effects.md#narrowing)
 are the rows `grant.restrict`, `grant.sub`, and `grant.limit`, generic over
 the grant type `G` and bound with `external @compiler` in every standard
-operation interface: `Fn({G FsPolicy} Result(G ScopeError))`,
-`Fn({G RelativePath} Result(G ScopeError))`, and `Fn({G GrantLimits} G)`.
+operation interface: `(Fn {G FsPolicy} (Result G ScopeError))`,
+`(Fn {G RelativePath} (Result G ScopeError))`, and `(Fn {G GrantLimits} G)`.
 They are rows of 2.0, with `since` 0. Bound in an interface, each is the
 implementation of a sealed grant only, which the broker provides; it
 performs no host operation and appends no event. A refusal the broker gives
@@ -374,7 +389,7 @@ its parameter types, and it cannot fault, so a function of the library bound
 to it is a total compiler primitive, which the
 [type chapter](02-type-system.md#predicates) admits in a certified
 expression. The one total row is `fs.validNames`, of 2.0 with `since` 0:
-`Fn({List(Str)} Bool)`, true exactly when every name of the list satisfies
+`(Fn {(List Str)} Bool)`, true exactly when every name of the list satisfies
 the name profile of the
 [filesystem policies](03-effects.md#filesystem-policies). `@std.fs` binds it
 as `validNames`, the predicate of `RelativePath`.
@@ -387,8 +402,12 @@ Three core types are used below:
 | `ArithmeticError` | `overflow`, `divisionByZero`, `invalidShift` |
 | `ConversionError` | `outOfRange`, `invalidFormat`, `unrepresentable` |
 
-A case without fields is constructed by a call with no arguments, such as
-`Ordering.less()`.
+A case with a written `{}` payload MUST be constructed by a call with
+no arguments, such as `(Ordering.less)`. A record payload supplies named
+fields. Every other payload supplies one positional argument. The case
+signature records these shapes as the empty tuple, the record, or a
+one-element tuple containing the payload type, respectively. Substitution
+MUST preserve the slot shape.
 
 ### Integer operations
 
@@ -399,16 +418,16 @@ and `negChecked` exist only for signed `T`.
 
 | Member | Signature | Meaning |
 | --- | --- | --- |
-| `add`, `sub`, `mul` | `Fn({T T} T)` | the exact mathematical result, clamped to the bounds of `T` |
-| `neg` | `Fn({T} T)` | exact negation; the minimum negates to the maximum |
-| `shiftLeft` | `Fn({T U32} T)` | the value times 2^amount, clamped to the bounds of `T`, for every amount; zero stays zero |
-| `shiftRight` | `Fn({T U32} T)` | floor division by 2^amount, for every amount; an amount of at least the width gives zero, or -1 for a negative value |
-| `addChecked`, `subChecked`, `mulChecked` | `Fn({T T} Result(T ArithmeticError))` | the exact result, or `overflow` |
-| `divChecked` | `Fn({T T} Result(T ArithmeticError))` | the quotient truncated toward zero; `divisionByZero` for a zero divisor; `overflow` for the signed minimum divided by -1 |
-| `remChecked` | `Fn({T T} Result(T ArithmeticError))` | the remainder, with the sign of the dividend; `divisionByZero` for a zero divisor; the signed minimum with -1 gives zero |
-| `negChecked` | `Fn({T} Result(T ArithmeticError))` | exact negation, or `overflow` for the minimum |
-| `shiftLeftChecked` | `Fn({T U32} Result(T ArithmeticError))` | `invalidShift` if the amount is at least the width; otherwise the exact product, or `overflow` |
-| `shiftRightChecked` | `Fn({T U32} Result(T ArithmeticError))` | `invalidShift` if the amount is at least the width; otherwise floor division |
+| `add`, `sub`, `mul` | `(Fn {T T} T)` | the exact mathematical result, clamped to the bounds of `T` |
+| `neg` | `(Fn {T} T)` | exact negation; the minimum negates to the maximum |
+| `shiftLeft` | `(Fn {T U32} T)` | the value times 2^amount, clamped to the bounds of `T`, for every amount; zero stays zero |
+| `shiftRight` | `(Fn {T U32} T)` | floor division by 2^amount, for every amount; an amount of at least the width gives zero, or -1 for a negative value |
+| `addChecked`, `subChecked`, `mulChecked` | `(Fn {T T} (Result T ArithmeticError))` | the exact result, or `overflow` |
+| `divChecked` | `(Fn {T T} (Result T ArithmeticError))` | the quotient truncated toward zero; `divisionByZero` for a zero divisor; `overflow` for the signed minimum divided by -1 |
+| `remChecked` | `(Fn {T T} (Result T ArithmeticError))` | the remainder, with the sign of the dividend; `divisionByZero` for a zero divisor; the signed minimum with -1 gives zero |
+| `negChecked` | `(Fn {T} (Result T ArithmeticError))` | exact negation, or `overflow` for the minimum |
+| `shiftLeftChecked` | `(Fn {T U32} (Result T ArithmeticError))` | `invalidShift` if the amount is at least the width; otherwise the exact product, or `overflow` |
+| `shiftRightChecked` | `(Fn {T U32} (Result T ArithmeticError))` | `invalidShift` if the amount is at least the width; otherwise floor division |
 
 The identity `left = quotient × right + remainder` holds for the
 mathematical quotient, which for the signed minimum and -1 is outside `T`.
@@ -420,9 +439,9 @@ through an extra static member:
 | --- | --- |
 | `Equatable.equal` on `T` | numeric equality |
 | `Ordered.compare` on `T` | numeric order |
-| `From(T)` on `Str` | the shortest decimal digits, with a leading minus only for a negative value, and no suffix |
-| `TryFrom(Str)` on `T` | an optional minus (signed `T` only), then one or more ASCII decimal digits, and nothing else. Anything else is `invalidFormat`. A well-formed value outside `T` is `outOfRange` |
-| `From(S)` or `TryFrom(S)` on `T`, for another integer type `S` | the same integer. `From` exists exactly when every value of `S` fits `T`; otherwise `TryFrom` returns `outOfRange` for a value that does not fit |
+| `(From T)` on `Str` | the shortest decimal digits, with a leading minus only for a negative value, and no suffix |
+| `(TryFrom Str)` on `T` | an optional minus (signed `T` only), then one or more ASCII decimal digits, and nothing else. Anything else is `invalidFormat`. A well-formed value outside `T` is `outOfRange` |
+| `(From S)` or `(TryFrom S)` on `T`, for another integer type `S` | the same integer. `From` exists exactly when every value of `S` fits `T`; otherwise `TryFrom` returns `outOfRange` for a value that does not fit |
 
 The registry rows `<t>.equal`, `<t>.compare`, `<t>.toStr`, `<t>.parse`, and
 `<s>.to<T>`, such as `i16.equal` and `i16.toI32`, are the bodies these
@@ -445,7 +464,7 @@ For `F32` and `F64`:
   the IEEE `totalOrder` over canonicalized values. Both are static members.
   The float types implement neither `Equatable` nor `Ordered`, because IEEE
   equality is not reflexive.
-- Parsing is `TryFrom(Str)` and formatting is `From` on `Str`. A parse
+- Parsing is `(TryFrom Str)` and formatting is `From` on `Str`. A parse
   accepts exactly the unsuffixed decimal float-literal grammar. Other input
   is `invalidFormat`. A value that rounds to infinity is `outOfRange`.
 
@@ -471,40 +490,40 @@ Negative zero is normalized only where an operation says so.
 
 | Operation | Signature | Meaning |
 | --- | --- | --- |
-| `Char.toU32` | `Fn({Char} U32)` | the Unicode scalar value |
-| `Char.fromU32` | `Fn({U32} Option(Char))` | none for a surrogate or a value above U+10FFFF |
-| `Str.length` | `Fn({Str} U64)` | the count of Unicode scalars, not of bytes or graphemes |
-| `Str.concat` | `Fn({Str Str} Str)` | concatenation |
-| `Str.slice` | `Fn({Str U64 U64} Option(Str))` | a half-open range of scalars, start then end; none if the start exceeds the end or the end exceeds the length |
-| `Char.isAsciiDigit` | `Fn({Char} Bool)` | `Ordered.inRange(value '0' '9')` |
-| `Char.isAsciiAlphabetic` | `Fn({Char} Bool)` | `Ordered.inRange(value 'A' 'Z')` or `Ordered.inRange(value 'a' 'z')` |
-| `Char.isAsciiWhitespace` | `Fn({Char} Bool)` | the value is U+0020 space, U+0009 tab, U+000A LF, or U+000D CR |
-| `Str.trim` | `Fn({Str} Str)` | the string without the longest prefix and the longest suffix of scalars for which `Char.isAsciiWhitespace` holds; an all-whitespace string gives the empty string |
-| `Str.toUtf8` | `Fn({Str} Bytes)` | the UTF-8 encoding |
-| `Str.fromUtf8` | `Fn({Bytes} Result(Str ConversionError))` | `invalidFormat` for ill-formed UTF-8 |
-| `Str(…)` and its pattern | `List(Char)` to and from `Str` | the characters in order |
+| `Char.toU32` | `(Fn {Char} U32)` | the Unicode scalar value |
+| `Char.fromU32` | `(Fn {U32} (Option Char))` | none for a surrogate or a value above U+10FFFF |
+| `Str.length` | `(Fn {Str} U64)` | the count of Unicode scalars, not of bytes or graphemes |
+| `Str.concat` | `(Fn {Str Str} Str)` | concatenation |
+| `Str.slice` | `(Fn {Str U64 U64} (Option Str))` | a half-open range of scalars, start then end; none if the start exceeds the end or the end exceeds the length |
+| `Char.isAsciiDigit` | `(Fn {Char} Bool)` | `(Ordered.inRange value '0' '9')` |
+| `Char.isAsciiAlphabetic` | `(Fn {Char} Bool)` | `(Ordered.inRange value 'A' 'Z')` or `(Ordered.inRange value 'a' 'z')` |
+| `Char.isAsciiWhitespace` | `(Fn {Char} Bool)` | the value is U+0020 space, U+0009 tab, U+000A LF, or U+000D CR |
+| `Str.trim` | `(Fn {Str} Str)` | the string without the longest prefix and the longest suffix of scalars for which `Char.isAsciiWhitespace` holds; an all-whitespace string gives the empty string |
+| `Str.toUtf8` | `(Fn {Str} Bytes)` | the UTF-8 encoding |
+| `Str.fromUtf8` | `(Fn {Bytes} (Result Str ConversionError))` | `invalidFormat` for ill-formed UTF-8 |
+| `(Str …)` and its pattern | `(List Char)` to and from `Str` | the characters in order |
 | `Equatable` and `Ordered` on `Str` | | equal scalar sequences; lexicographic order by scalar |
-| `Bytes.length` | `Fn({Bytes} U64)` | the byte count |
-| `Bytes.concat` | `Fn({Bytes Bytes} Bytes)` | concatenation |
-| `Bytes.slice` | `Fn({Bytes U64 U64} Option(Bytes))` | a half-open range of bytes, with the same bounds rule |
-| `Bytes(…)` and its pattern | `List(U8)` to and from `Bytes` | the bytes in order |
+| `Bytes.length` | `(Fn {Bytes} U64)` | the byte count |
+| `Bytes.concat` | `(Fn {Bytes Bytes} Bytes)` | concatenation |
+| `Bytes.slice` | `(Fn {Bytes U64 U64} (Option Bytes))` | a half-open range of bytes, with the same bounds rule |
+| `(Bytes …)` and its pattern | `(List U8)` to and from `Bytes` | the bytes in order |
 | `Equatable` and `Ordered` on `Bytes` | | equal byte sequences; lexicographic order by byte |
-| list literal | values to `List(T)` | the elements in written order; `T` comes from the expected type where inference cannot find it |
-| `List.length` | `Fn({List(T)} U64)` | the element count |
-| `List.append` | `Fn({List(T) T} List(T))` | a new list with one more element at the end |
-| `List.concat` | `Fn({List(T) List(T)} List(T))` | the first list's elements, then the second's |
-| `List.slice` | `Fn({List(T) U64 U64} Option(List(T)))` | a half-open range of elements, with the same bounds rule |
-| dict literal | pairs to `Dict(K V)` | every pair evaluated; key order; a later duplicate wins; the empty literal is `[:]` |
-| `From(List({K V}))` on `Dict(K V)` | `Fn({List({K V})} Dict(K V))` | the same ordering and duplicate rule; its body is the registry row `dict.fromList` |
-| `Dict.entries` | `Fn({Dict(K V)} List({K V}))` | the entries in key order |
-| `dict.next` | `Fn({Dict(K V)} Option({{K V} Dict(K V)}))` | the first entry in key order and the remainder; the pure primitive behind `Dict`'s nested `Iter` implementation |
+| list literal | values to `(List T)` | the elements in written order; `T` comes from the expected type where inference cannot find it |
+| `List.length` | `(Fn {(List T)} U64)` | the element count |
+| `List.append` | `(Fn {(List T) T} (List T))` | a new list with one more element at the end |
+| `List.concat` | `(Fn {(List T) (List T)} (List T))` | the first list's elements, then the second's |
+| `List.slice` | `(Fn {(List T) U64 U64} (Option (List T)))` | a half-open range of elements, with the same bounds rule |
+| dict literal | pairs to `(Dict K V)` | every pair evaluated; key order; a later duplicate wins; the empty literal is `[=]` |
+| `(From (List {K V}))` on `(Dict K V)` | `(Fn {(List {K V})} (Dict K V))` | the same ordering and duplicate rule; its body is the registry row `dict.fromList` |
+| `Dict.entries` | `(Fn {(Dict K V)} (List {K V}))` | the entries in key order |
+| `dict.next` | `(Fn {(Dict K V)} (Option {{K V} (Dict K V)}))` | the first entry in key order and the remainder; the pure primitive behind `Dict`'s nested `Iter` implementation |
 
 There is no `List.of`, `Dict.of`, or `Dict.fromEntries`.
 
 - **One walk.** `Str` and `Bytes` delegate their lexicographic comparison to
-  one generic helper, `fn compareLexicographic(T I)` with
-  `takes {left: I right: I}`, `returns order: Ordering`, and
-  `given {T: Ordered I: Iter(Item: T)}`, which walks both iterators with
+  one generic helper, `fn compareLexicographic … generic {T I}` with
+  `{left: I right: I}`, `order: Ordering`, and
+  `where T: Ordered where I: (Iter Item = T)`, which walks both iterators with
   `Iter.next` and compares items with `Ordered.compare`. Their `Equatable`
   implementations stay explicit and small.
 - **`Bool`.** `Bool.not`, `and`, `or`, and `xor` are ordinary members and
@@ -525,9 +544,9 @@ rows.
 
 | Wire symbol | Signature | Meaning |
 | --- | --- | --- |
-| `assert.true` | `Fn({Bool} Void)` | returns `void` when the operand is `true` |
-| `assert.false` | `Fn({Bool} Void)` | returns `void` when the operand is `false` |
-| `assert.equal` | generic over `T` with `given {T: Encodable}`: `Fn({T T} Void)`, expected then actual | returns `void` when both operands have the same [canonical value encoding](#canonical-value-encoding) |
+| `assert.true` | `(Fn {Bool} Void)` | returns `void` when the operand is `true` |
+| `assert.false` | `(Fn {Bool} Void)` | returns `void` when the operand is `false` |
+| `assert.equal` | generic over `T` with `where T: Encodable`: `(Fn {T T} Void)`, expected then actual | returns `void` when both operands have the same [canonical value encoding](#canonical-value-encoding) |
 
 Otherwise the row does not return: it records the structured failure of
 [Test assertions](#test-assertions) and ends the body of the running
@@ -670,14 +689,14 @@ source and is never evaluated as source. Its field names, like every
 schema's, are identifiers and never reserved words.
 
 - A complete observation is a closed record with the fields
-  `format: @value.v2`, `typeInfo: T`, and `value: v`, in that order.
-- A type description alone is a closed record with `format: @type.v2` and
+  `format = @value.v2`, `typeInfo: T`, and `value: v`, in that order.
+- A type description alone is a closed record with `format = @type.v2` and
   `typeInfo: T`.
 - The format version is part of every stored observation. An incompatible
   shape MUST NOT reuse a version.
 
 ```vibon
-{format: @value.v2 typeInfo: @u8 value: 200u8}
+{format = @value.v2 typeInfo = @u8 value = 200u8}
 ```
 
 ### Types
@@ -695,10 +714,10 @@ its identity is a placeholder:
 
 ```vibon
 {
-  kind: @declared
-  path: @example.count.Positive
-  seed: "sha256:213e3a01ef10d7c10032616f8ab0da9a97fb729b9f98d723f4beb3158a25e2ad"
-  arguments: []
+  kind = @declared
+  path = @example.count.Positive
+  seed = "sha256:213e3a01ef10d7c10032616f8ab0da9a97fb729b9f98d723f4beb3158a25e2ad"
+  arguments = []
 }
 ```
 
@@ -713,21 +732,33 @@ and `R` a row.
 
 | Type | Fields |
 | --- | --- |
-| declared type | `kind: @declared`; `path: P`; `seed: S`; `arguments`: list of `T` in parameter order, written even when empty |
-| `List` | `kind: @list`; `arguments`: list holding the element `T` |
-| structural tuple | `kind: @tuple`; `arguments`: list of component `T` |
-| structural record | `kind: @record`; `fields`: record of `name: T` in canonical name order |
-| atom singleton | `kind: @atomSingleton`; `atom`: the atom |
-| interface value | `kind: @interface`; `path: P`; `seed: S`; `arguments`: list of positional `T`, written even when empty; `choices`: dict from `Str` associated type name to `T`, one entry per associated type, written even when empty |
-| `Fn` | `kind: @fn`; `parameters`: list of positional `T`; `labels`: dict from `Str` label to `T`; `result: T` |
-| `Proc` | `kind: @proc`; `parameters`; `labels`; `result: T`; `effects: R` |
-| `Intent` | `kind: @intent`; `result: T`; `effects: R` |
+| declared type | `kind = @declared`; `path: P`; `seed: S`; `arguments`: list of `T` in parameter order, written even when empty |
+| `List` | `kind = @list`; `arguments`: list holding the element `T` |
+| structural tuple | `kind = @tuple`; `arguments`: list of component `T` |
+| structural record | `kind = @record`; `fields`: record of `name: T` in canonical name order |
+| atom singleton | `kind = @atomSingleton`; `atom`: the atom |
+| interface value | `kind = @interface`; `path: P`; `seed: S`; `arguments`: list of positional `T`, written even when empty; `choices`: dict from `Str` associated type name to `T`, one entry per associated type, written even when empty |
+| `Fn` | `kind = @fn`; `parameters`: list of positional `T`; `labels`: dict from `Str` label to `T`; `result: T` |
+| `Proc` | `kind = @proc`; `parameters`; `labels`; `result: T`; `effects: R` |
+| `Intent` | `kind = @intent`; `result: T`; `effects: R` |
+
+An anonymous enum MUST use the declared descriptor above with a structural
+key. The path starts with `@enum`. Append `.Case.name` for each case in
+UTF-8 name order, replacing `name` with the actual case name. Append
+`.Empty`, `.Arg` or `.Fields` for zero, one positional or named slots
+respectively. After `.Fields` append each field name as a path segment in
+UTF-8 order. Case and field names begin with lowercase letters. The seed
+is the SHA-256 identity of the UTF-8 path without its leading `@`.
+Arguments are the slot types in that same traversal. For example,
+`enum {miss: {} hit: I32}` uses `@enum.Case.hit.Arg.Case.miss.Empty`
+and `[@i32]`. This path identifies a structural shape and MUST NOT be
+resolved as an import or a declaration.
 
 - `List` has the wire tag `@list`. `Bool`, `Str`, `Bytes`, `Dict`,
   `Option`, and `Result` are ordinary declared library types and are encoded
   with their declared identities.
 - An interface value type names the interface and fixes every associated
-  type, exactly as source must. `Iter(Item: U8)` and `Iter(Item: Str)` are
+  type, exactly as source must. `(Iter Item = U8)` and `(Iter Item = Str)` are
   two descriptors.
 - This encoding is **closed**: it describes a value or an activation, where
   every type is known, so it holds no type parameter, no `Self`, and no
@@ -746,25 +777,33 @@ The example is shape only; its identity is a placeholder:
 
 ```vibon
 {
-  format: @type.v2
-  typeInfo: {
-    kind: @fn
-    parameters: [
+  format = @type.v2
+  typeInfo = {
+    kind = @fn
+    parameters = [
       {
-        kind: @interface
-        path: @std.iter.Iter
-        seed: "sha256:213e3a01ef10d7c10032616f8ab0da9a97fb729b9f98d723f4beb3158a25e2ad"
-        arguments: []
-        choices: ["Item": @u8]
+        kind = @interface
+        path = @std.iter.Iter
+        seed = "sha256:213e3a01ef10d7c10032616f8ab0da9a97fb729b9f98d723f4beb3158a25e2ad"
+        arguments = []
+        choices = ["Item" = @u8]
       }
     ]
-    labels: [:]
-    result: {kind: @list arguments: [@u8]}
+    labels = [=]
+    result = {kind = @list arguments = [@u8]}
   }
 }
 ```
 
 ### Open signatures
+
+A required or supplied associated constant MUST use a zero-parameter pure
+member signature with the declared result type, no defaults and no receiver
+slot. Its initializer MUST pass the constant-expression check before
+lowering. The selector supplies the receiver type and all positional type
+arguments to dispatch. No receiver value is passed. The implementation
+member returns the checked initializer. The source remains an `@assocConst`
+and does not support call syntax.
 
 The checker accepts a generic declaration and an interface member before any
 activation exists. Such a declaration is described by a **signature
@@ -799,9 +838,9 @@ are `@data.invalidShape`:
 
 | Reference | Fields | Valid in |
 | --- | --- | --- |
-| binder reference | `kind: @binder`; `index: U64`, the zero-based position in `binders` | any open type encoding |
-| receiver slot | `kind: @self` | a member of an interface |
-| association slot | `kind: @associated`; `name: Str` | a member of the interface that declares that associated type |
+| binder reference | `kind = @binder`; `index: U64`, the zero-based position in `binders` | any open type encoding |
+| receiver slot | `kind = @self` | a member of an interface |
+| association slot | `kind = @associated`; `name: Str` | a member of the interface that declares that associated type |
 
 - A binder is referred to by position, never by name or by a path.
 - Inside a `type`, `Self` is the enclosing type applied to its own
@@ -821,31 +860,31 @@ are `@data.invalidShape`:
   written under its substitution, so they hold no `@self` and no
   association slot.
 
-The signature record of `fn first(T)` of the
+The signature record of `fn first … generic {T}` of the
 [type chapter](02-type-system.md#generics) is, in shape, with a placeholder
 identity:
 
 ```vibon
 {
-  binders: [{name: "T"}]
-  typeInfo: {
-    kind: @fn
-    parameters: [{kind: @list arguments: [{kind: @binder index: 0u64}]}]
-    labels: [:]
-    result: {
-      kind: @declared
-      path: @std.option.Option
-      seed: "sha256:213e3a01ef10d7c10032616f8ab0da9a97fb729b9f98d723f4beb3158a25e2ad"
-      arguments: [{kind: @binder index: 0u64}]
+  binders = [{name = "T"}]
+  typeInfo = {
+    kind = @fn
+    parameters = [{kind = @list arguments = [{kind = @binder index = 0u64}]}]
+    labels = [=]
+    result = {
+      kind = @declared
+      path = @std.option.Option
+      seed = "sha256:213e3a01ef10d7c10032616f8ab0da9a97fb729b9f98d723f4beb3158a25e2ad"
+      arguments = [{kind = @binder index = 0u64}]
     }
   }
 }
 ```
 
 The signature record of `Iter.next`, whose written type is
-`Fn({Self} Option({Item Self}))`, has `binders: []`, `receiver: 0u64`, a
-parameter `{kind: @self}`, and a result whose argument is
-`{kind: @tuple arguments: [{kind: @associated name: "Item"} {kind: @self}]}`.
+`(Fn {Self} (Option {Item Self}))`, has `binders = []`, `receiver: 0u64`, a
+parameter `{kind = @self}`, and a result whose argument is
+`{kind = @tuple arguments = [{kind = @associated name = "Item"} {kind = @self}]}`.
 
 ### Values
 
@@ -857,15 +896,15 @@ record. Every other compound value is one of these closed records:
 
 | Value | Fields |
 | --- | --- |
-| non-finite float | `kind: @nonFinite`; `value`: `@nan`, `@positiveInfinity`, or `@negativeInfinity` |
-| bytes | `kind: @bytes`; `values`: list of `U8` literals |
-| tuple | `kind: @tuple`; `typeInfo: T`, present only for a declared tuple; `values`: list of encoded components |
-| list | `kind: @list`; `values`: list of encoded elements in order |
-| dict | `kind: @dict`; `entries`: list of entries in `Ordered` key order, each the encoding of the anonymous tuple of its key and value, `{kind: @tuple values: [k v]}` |
-| record | `kind: @record`; `typeInfo: T`, present only for a declared record; `fields`: record of encoded fields |
-| variant | `kind: @enum`; `typeInfo: T`; `variant`: the case name as an atom; `payload`: a record of the case's encoded fields in declaration order, only for a case that has fields |
-| wrapper | `kind: @wrapper`; `typeInfo: T`; `value`: the encoded representation |
-| interface value | `kind: @interface`; `held`: the held value's complete observation, the record `{format: @value.v2 typeInfo: T value: v}` of its concrete type |
+| non-finite float | `kind = @nonFinite`; `value`: `@nan`, `@positiveInfinity`, or `@negativeInfinity` |
+| bytes | `kind = @bytes`; `values`: list of `U8` literals |
+| tuple | `kind = @tuple`; `typeInfo: T`, present only for a declared tuple; `values`: list of encoded components |
+| list | `kind = @list`; `values`: list of encoded elements in order |
+| dict | `kind = @dict`; `entries`: list of entries in `Ordered` key order, each the encoding of the anonymous tuple of its key and value, `{kind = @tuple values = [k v]}` |
+| record | `kind = @record`; `typeInfo: T`, present only for a declared record; `fields`: record of encoded fields |
+| variant | `kind = @enum`; `typeInfo: T`; `variant`: the case name as an atom; omit both payload keys for an empty case, use `payload` for the record of named fields in declaration order, or `argument` for the single encoded positional argument |
+| wrapper | `kind = @wrapper`; `typeInfo: T`; `value`: the encoded representation |
+| interface value | `kind = @interface`; `held`: the held value's complete observation, the record `{format = @value.v2 typeInfo = T value = v}` of its concrete type |
 
 - A `@nonFinite` record is valid only where the enclosing type is `@f32` or
   `@f64`. There is one canonical NaN, written `@nan`, whatever the sign or
@@ -876,11 +915,13 @@ record. Every other compound value is one of these closed records:
   field, because the observation's own type already gives its shape.
 - Declared fields and cases keep declaration order. Anonymous record fields
   use canonical name order. A variant's `payload` has no `kind` and no
-  `typeInfo` of its own: `payload: {radius: 1.5f64}`.
+  `typeInfo` of its own. For example, `payload = {radius = 1.5f64}`
+  and `argument = 1.5f64` encode different case shapes. An encoder MUST
+  never invent a field name for a positional slot.
 - A case name is the resolved source name.
 - `Bool` has no form of its own. A `Bool` value is the variant record of
-  its declaration, `{kind: @enum typeInfo: T variant: @true}` or
-  `variant: @false`; the `true` and `false` literals of the data grammar
+  its declaration, `{kind = @enum typeInfo = T variant = @true}` or
+  `variant = @false`; the `true` and `false` literals of the data grammar
   never encode one.
 - An interface value is encoded as the complete observation of the value it
   holds, format included, because an observation is for tools, which may
@@ -891,17 +932,21 @@ record. Every other compound value is one of these closed records:
   arguments and choices, and restores no authority.
 - A decoder MUST check the expected type, every width and scalar invariant,
   the completeness of fields and cases, the nominal identity, and any
-  `where`, before it exposes a typed value.
+  `invariant`, before it exposes a typed value.
 
 ```vibon
-{format: @value.v2 typeInfo: @f64 value: {kind: @nonFinite value: @negativeInfinity}}
+{
+  format = @value.v2
+  typeInfo = @f64
+  value = {kind = @nonFinite value = @negativeInfinity}
+}
 ```
 
 ```vibon
 {
-  format: @value.v2
-  typeInfo: {kind: @record fields: {ratio: @f32 scale: @f64}}
-  value: {kind: @record fields: {ratio: -0.0f32 scale: 1e20f64}}
+  format = @value.v2
+  typeInfo = {kind = @record fields = {ratio = @f32 scale = @f64}}
+  value = {kind = @record fields = {ratio = -0.0f32 scale = 1e20f64}}
 }
 ```
 
@@ -909,7 +954,7 @@ A value of the interface value type `Any` that holds the `U8` 200 has this
 value encoding:
 
 ```vibon
-{kind: @interface held: {format: @value.v2 typeInfo: @u8 value: 200u8}}
+{kind = @interface held = {format = @value.v2 typeInfo = @u8 value = 200u8}}
 ```
 
 ### What has no encoding
@@ -987,23 +1032,23 @@ canonical mapping from source names to these rows.
 
 | Wire symbol | Operation | Owner module | Further parameters | Result of an invocation |
 | --- | --- | --- | --- | --- |
-| `io.stdinText` | `StdinText.read` | `@std.io` | `max: U64` | `Result(Str IoError)` |
-| `io.stdinBytes` | `StdinBytes.read` | `@std.io` | `max: U64` | `Result(Bytes IoError)` |
-| `io.stdoutText` | `StdoutText.write` | `@std.io` | `value: Str` | `Result(Void IoError)` |
-| `io.stdoutBytes` | `StdoutBytes.write` | `@std.io` | `value: Bytes` | `Result(Void IoError)` |
-| `io.stderrText` | `StderrText.write` | `@std.io` | `value: Str` | `Result(Void IoError)` |
-| `io.stderrBytes` | `StderrBytes.write` | `@std.io` | `value: Bytes` | `Result(Void IoError)` |
-| `fs.readFile` | `DirReadBytes.read` | `@std.fs` | `at: RelativePath` | `Result(Bytes FsError)` |
-| `fs.readText` | `DirReadText.read` | `@std.fs` | `at: RelativePath` | `Result(Str FsError)` |
-| `fs.readEntries` | `DirList.entries` | `@std.fs` | `at: RelativePath` | `Result(List(Str) FsError)` |
-| `fs.writeFile` | `DirWriteBytes.write` | `@std.fs` | `at: RelativePath`, `contents: Bytes` | `Result(Void FsError)` |
-| `fs.writeText` | `DirWriteText.write` | `@std.fs` | `at: RelativePath`, `contents: Str` | `Result(Void FsError)` |
-| `fs.metadataStat` | `DirStat.stat` | `@std.fs` | `at: RelativePath` | `Result(FsMetadata FsError)` |
-| `env.readVar` | `EnvReadVar.read` | `@std.env` | `name: Str` | `Result(Str EnvError)` |
-| `env.readArgs` | `EnvReadArgs.read` | `@std.env` | none | `Result(List(Str) EnvError)` |
-| `time.nowWall` | `WallClock.read` | `@std.time` | none | `Result(I64 TimeError)` |
-| `time.nowMonotonic` | `MonotonicClock.read` | `@std.time` | none | `Result(U64 TimeError)` |
-| `random.generateBytes` | `RandomBytes.generate` | `@std.random` | `count: U64` | `Result(Bytes RandomError)` |
+| `io.stdinText` | `StdinText.read` | `@std.io` | `max: U64` | `(Result Str IoError)` |
+| `io.stdinBytes` | `StdinBytes.read` | `@std.io` | `max: U64` | `(Result Bytes IoError)` |
+| `io.stdoutText` | `StdoutText.write` | `@std.io` | `value: Str` | `(Result Void IoError)` |
+| `io.stdoutBytes` | `StdoutBytes.write` | `@std.io` | `value: Bytes` | `(Result Void IoError)` |
+| `io.stderrText` | `StderrText.write` | `@std.io` | `value: Str` | `(Result Void IoError)` |
+| `io.stderrBytes` | `StderrBytes.write` | `@std.io` | `value: Bytes` | `(Result Void IoError)` |
+| `fs.readFile` | `DirReadBytes.read` | `@std.fs` | `at: RelativePath` | `(Result Bytes FsError)` |
+| `fs.readText` | `DirReadText.read` | `@std.fs` | `at: RelativePath` | `(Result Str FsError)` |
+| `fs.readEntries` | `DirList.entries` | `@std.fs` | `at: RelativePath` | `(Result (List Str) FsError)` |
+| `fs.writeFile` | `DirWriteBytes.write` | `@std.fs` | `at: RelativePath`, `contents: Bytes` | `(Result Void FsError)` |
+| `fs.writeText` | `DirWriteText.write` | `@std.fs` | `at: RelativePath`, `contents: Str` | `(Result Void FsError)` |
+| `fs.metadataStat` | `DirStat.stat` | `@std.fs` | `at: RelativePath` | `(Result FsMetadata FsError)` |
+| `env.readVar` | `EnvReadVar.read` | `@std.env` | `name: Str` | `(Result Str EnvError)` |
+| `env.readArgs` | `EnvReadArgs.read` | `@std.env` | none | `(Result (List Str) EnvError)` |
+| `time.nowWall` | `WallClock.read` | `@std.time` | none | `(Result I64 TimeError)` |
+| `time.nowMonotonic` | `MonotonicClock.read` | `@std.time` | none | `(Result U64 TimeError)` |
+| `random.generateBytes` | `RandomBytes.generate` | `@std.random` | `count: U64` | `(Result Bytes RandomError)` |
 
 ### Error types
 
@@ -1406,14 +1451,17 @@ field is omitted instead. The members of `clock` are written in the order
 
 ```vibon
 {
-  format: @hostWorld.v2
-  stdin: "x\ny"
-  directories: ["/notes"]
-  files: ["/notes/a.txt": "hello" "/notes/raw.bin": {kind: @bytes values: [0u8 255u8]}]
-  env: ["HOME": "/home/vibra"]
-  args: ["/notes"]
-  clock: {wall: 1700000000000000000i64 monotonic: 0u64 step: 1000u64}
-  random: {seed: 42u64}
+  format = @hostWorld.v2
+  stdin = "x\ny"
+  directories = ["/notes"]
+  files = [
+    "/notes/a.txt" = "hello"
+    "/notes/raw.bin" = {kind = @bytes values = [0u8 255u8]}
+  ]
+  env = ["HOME" = "/home/vibra"]
+  args = ["/notes"]
+  clock = {wall = 1700000000000000000i64 monotonic = 0u64 step = 1000u64}
+  random = {seed = 42u64}
 }
 ```
 
@@ -1520,7 +1568,7 @@ is `kind`:
 | `provider` | the issuer's atom |
 | `status` | `@acquired`, `@refused`, or `@failed`: the three outcomes of the [startup order](04-programs-and-packages.md#startup-order) |
 | `grant` | optional, present when acquired: the grant projection |
-| `failure` | optional, present exactly when this leaf stopped startup: `{code: Atom message: Str}`. `code` is `@grant.requiredUnavailable` for a refused required leaf and `@grant.acquisitionFailed` for a failed one; `message` is text for a person, not part of the contract, and conformance compares the record by its fields and its `code` only. A refused optional leaf, bound to `Option.none()`, has none |
+| `failure` | optional, present exactly when this leaf stopped startup: `{code: Atom message: Str}`. `code` is `@grant.requiredUnavailable` for a refused required leaf and `@grant.acquisitionFailed` for a failed one; `message` is text for a person, not part of the contract, and conformance compares the record by its fields and its `code` only. A refused optional leaf, bound to `(Option.none)`, has none |
 
 One `@startup` event is appended for each processed leaf, in processing
 order. A leaf that startup never reached has no event.
@@ -1560,7 +1608,7 @@ atom, as the
 defines), and the half-open byte offsets of the node. Nothing
 numbers origins. Where no source origin is known, a document omits its
 optional `origin` field, a JSON projection writes `null`, and a value holds
-`Option.none()`; where one is known, a JSON projection writes it as a
+`(Option.none)`; where one is known, a JSON projection writes it as a
 [`SpanDocument`](07-diagnostics-and-conformance.md#diagnostic-documents-and-spans).
 The interpreter, native code, and the trace of a [trap](#traps) write the
 same record, so the executors agree on origins because they agree on spans.
@@ -1584,8 +1632,8 @@ has no ordinal, since no event projects it.
 
 The **origin record** says where the grant's authority began, and has
 exactly two forms. A grant that descends from a startup leaf has
-`{kind: @binding leaf: L}`, where `L` is the leaf's atom. A grant that
-descends from a `TestWorld` has `{kind: @testWorld}`: a test has no startup
+`{kind = @binding leaf = L}`, where `L` is the leaf's atom. A grant that
+descends from a `TestWorld` has `{kind = @testWorld}`: a test has no startup
 leaf, and no leaf name can be mistaken for this form. Narrowing keeps the
 origin record of the grant it narrows.
 
@@ -1594,68 +1642,68 @@ placeholders:
 
 ```vibon
 {
-  format: @auditTrace.v2
-  revision: "sha256:5fdc01744c45544c5765d4ec386b7a45bb990bc4b4c0ca415493546c7f36c8ec"
-  target: @hello
-  drivers: [{provider: @host.io.stdout version: "0.0.2"}]
-  policies: [:]
-  redaction: @none
-  events: [
+  format = @auditTrace.v2
+  revision = "sha256:5fdc01744c45544c5765d4ec386b7a45bb990bc4b4c0ca415493546c7f36c8ec"
+  target = @hello
+  drivers = [{provider = @host.io.stdout version = "0.0.2"}]
+  policies = [=]
+  redaction = @none
+  events = [
     {
-      kind: @startup
-      binding: @out
-      provider: @host.io.stdout
-      status: @acquired
-      grant: {
-        issuedBy: {kind: @binding leaf: @out}
-        policy: ""
-        rights: [
+      kind = @startup
+      binding = @out
+      provider = @host.io.stdout
+      status = @acquired
+      grant = {
+        issuedBy = {kind = @binding leaf = @out}
+        policy = ""
+        rights = [
           {
-            path: @std.io.StdoutText
-            seed: "sha256:213e3a01ef10d7c10032616f8ab0da9a97fb729b9f98d723f4beb3158a25e2ad"
+            path = @std.io.StdoutText
+            seed = "sha256:213e3a01ef10d7c10032616f8ab0da9a97fb729b9f98d723f4beb3158a25e2ad"
           }
         ]
-        root: 1u64
+        root = 1u64
       }
     }
     {
-      kind: @host
-      invocation: 2u64
-      parent: 1u64
-      phase: @entry
-      op: "io.stdoutText"
-      driver: {provider: @host.io.stdout version: "0.0.2"}
-      origin: {sourceId: "src/hello/main.vib" start: 42u64 end: 68u64}
-      grant: {
-        issuedBy: {kind: @binding leaf: @out}
-        policy: ""
-        rights: [
+      kind = @host
+      invocation = 2u64
+      parent = 1u64
+      phase = @entry
+      op = "io.stdoutText"
+      driver = {provider = @host.io.stdout version = "0.0.2"}
+      origin = {sourceId = "src/hello/main.vib" start = 42u64 end = 68u64}
+      grant = {
+        issuedBy = {kind = @binding leaf = @out}
+        policy = ""
+        rights = [
           {
-            path: @std.io.StdoutText
-            seed: "sha256:213e3a01ef10d7c10032616f8ab0da9a97fb729b9f98d723f4beb3158a25e2ad"
+            path = @std.io.StdoutText
+            seed = "sha256:213e3a01ef10d7c10032616f8ab0da9a97fb729b9f98d723f4beb3158a25e2ad"
           }
         ]
-        root: 1u64
+        root = 1u64
       }
-      args: ["hello\n"]
-      result: {
-        kind: @enum
-        typeInfo: {
-          kind: @declared
-          path: @std.result.Result
-          seed: "sha256:213e3a01ef10d7c10032616f8ab0da9a97fb729b9f98d723f4beb3158a25e2ad"
-          arguments: [
+      args = ["hello\n"]
+      result = {
+        kind = @enum
+        typeInfo = {
+          kind = @declared
+          path = @std.result.Result
+          seed = "sha256:213e3a01ef10d7c10032616f8ab0da9a97fb729b9f98d723f4beb3158a25e2ad"
+          arguments = [
             @void
             {
-              kind: @declared
-              path: @std.io.IoError
-              seed: "sha256:213e3a01ef10d7c10032616f8ab0da9a97fb729b9f98d723f4beb3158a25e2ad"
-              arguments: []
+              kind = @declared
+              path = @std.io.IoError
+              seed = "sha256:213e3a01ef10d7c10032616f8ab0da9a97fb729b9f98d723f4beb3158a25e2ad"
+              arguments = []
             }
           ]
         }
-        variant: @ok
-        payload: {value: void}
+        variant = @ok
+        payload = {value = void}
       }
     }
   ]
@@ -1732,7 +1780,7 @@ signature and its binding recipes.
   programs chapter, which also lists each issuer's refusals.
 - A required grant that is refused fails startup before the entry runs,
   with `@grant.requiredUnavailable`.
-- An optional grant that is refused is bound to `Option.none()`.
+- An optional grant that is refused is bound to `(Option.none)`.
 - An acquisition that fails, as the issuer's row of the startup order
   classifies it, fails startup with `@grant.acquisitionFailed`, for a
   required and an optional grant alike. A failure, a malformed recipe, and
@@ -1809,7 +1857,7 @@ shell's own.
 ## Traps
 
 No trap can be triggered by user data in supported checked source. Partial
-primitives, `where … else`, operation refusals, and values that cannot be
+primitives, `invariant … else`, operation refusals, and values that cannot be
 encoded give typed results or explicit tool and test errors. A static guard
 that fails rejects compilation. This is an obligation on the conformance
 gate. It is not a claim that a process cannot crash, or that every
@@ -2001,5 +2049,5 @@ Nothing in the wire encodings provides an untagged union, union injection,
 a narrowing pattern, a tuple index, an ascription expression, a variadic
 call, or unchecked integer division and remainder. There is no implicit `await`, no permission prompt,
 no ambient grant, no widening of a resource, no default error substituted
-for a bare `where`, no trap for a failed contract, and no erasing of a
+for a bare `invariant`, no trap for a failed contract, and no erasing of a
 proof obligation by sampling.

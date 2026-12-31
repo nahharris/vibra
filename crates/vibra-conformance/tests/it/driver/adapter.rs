@@ -43,9 +43,9 @@ impl Fixture {
             .versions()
             .expect("NOT RUN: SDK version required");
         let binary = target(
-            &project("", "[:]"),
-            "use @std.process.ExitCode enduse
-        proc main returns code: ExitCode do return ExitCode(0u8) endproc",
+            &project("", "[=]"),
+            "use @std.process.ExitCode
+        proc main {} code: ExitCode do return (ExitCode 0u8) endproc",
         );
         let source =
             archive(ArchiveProfile::Harness).expect("NOT RUN: build harness first");
@@ -191,7 +191,7 @@ fn launch(path: &Path) -> process::Ended {
     }
     let ran = process::run(
         &mut command,
-        b"{format: @hostWorld.v2 directories: [] files: [:] args: []}",
+        b"{format = @hostWorld.v2 directories = [] files = [=] args = []}",
         process::Limits::default(),
     )
     .unwrap();

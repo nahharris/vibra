@@ -230,7 +230,7 @@ mod tests {
         ));
         assert!(!same_place(
             &insert("tests/a.vib", import),
-            &insert("tests/a.vib", "use @std.text enduse")
+            &insert("tests/a.vib", "use @std.text")
         ));
         assert!(same_place(&remove("a.vib", 4, 9), &remove("a.vib", 8, 12)));
         assert!(same_place(&remove("a.vib", 4, 9), &remove("a.vib", 4, 9)));

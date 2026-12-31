@@ -14,4 +14,4 @@ verdict = "refuted"
 code = "@data.invalidValue"
 level = "@error"
 source = "project.vibon"
-span = { start = 54, end = 60 }
+span = { start = 58, end = 64 }

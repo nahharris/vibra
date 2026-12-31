@@ -1,1 +1,1 @@
-let n: U8 be match u case void 0u8 endmatch endlet
+let n: U8 = match u case void do 0u8 endcase endmatch

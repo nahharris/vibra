@@ -39,7 +39,7 @@ fn summary(
 }
 
 const DOUBLE: &str =
-    "fn twice takes {n: I32} returns r: I32 do\n  // note\n  return double(n)\nendfn\n";
+    "fn twice {n: I32} r: I32 do\n  // note\n  return (double n)\nendfn\n";
 
 #[test]
 fn inside_a_token_the_leaf_is_selected() {
@@ -61,7 +61,7 @@ fn inside_a_token_the_leaf_is_selected() {
 #[test]
 fn at_a_boundary_the_later_token_wins() {
     let document = source(DOUBLE);
-    let open = offset_of(DOUBLE, "double(", 0, "double".len());
+    let open = offset_of(DOUBLE, "(double", 0, 0);
     let structural = record(&document, open);
     assert_eq!(structural.syntax_kind(), Some("@punctuation"));
     assert_eq!(structural.span().start(), open);
@@ -110,7 +110,7 @@ fn in_a_comment_the_comment_leaf_is_trivia() {
             "// note".to_owned()
         )
     );
-    let space = offset_of(DOUBLE, " takes", 0, 0);
+    let space = offset_of(DOUBLE, " {n", 0, 0);
     assert_eq!(summary(&document, space).1, Category::Trivia);
 }
 
@@ -118,7 +118,7 @@ fn in_a_comment_the_comment_leaf_is_trivia() {
 fn a_zero_width_recovery_node_at_the_offset_wins() {
     // The `endfn` is missing: a `@missing` leaf stands at the end of the
     // `fn`, before the trailing newline, which also starts there.
-    let text = "fn f returns r: I32 do\n  return 1i32\n";
+    let text = "fn f {} r: I32 do\n  return 1i32\n";
     let document = source(text);
     let at_end_of_fn = text.len() - 1;
     let structural = record(&document, at_end_of_fn);
@@ -136,9 +136,9 @@ fn a_zero_width_recovery_node_at_the_offset_wins() {
 
 #[test]
 fn a_closer_that_closes_nothing_is_recovery() {
-    let text = "fn f returns r: I32 do return 1i32 endfn\n}\n";
+    let text = "fn f {} r: I32 do return 1i32 endfn\n}\n";
     let document = source(text);
-    let brace = offset_of(text, "}", 0, 0);
+    let brace = offset_of(text, "}", 1, 0);
     assert_eq!(
         summary(&document, brace),
         (
@@ -155,7 +155,7 @@ fn a_closer_that_closes_nothing_is_recovery() {
 
 #[test]
 fn an_offset_past_the_end_or_inside_a_character_is_refused() {
-    let text = "let s: Str be \"é\" endlet\n";
+    let text = "let s: Str = \"é\"\n";
     let document = source(text);
     let e = offset_of(text, "é", 0, 0);
     assert_eq!(
@@ -174,7 +174,7 @@ fn an_offset_past_the_end_or_inside_a_character_is_refused() {
 
 #[test]
 fn a_takes_brace_holds_patterns_before_each_colon_and_types_after() {
-    let text = "fn pick takes {Pair(a b): Pair(I32 I32) c: {I32 Str}} labelled {k: Fn({I32} Bool) be f} returns r: Proc({Str} Void {DirWrite}) do return r endfn\n";
+    let text = "fn pick {(Pair a b): (Pair I32 I32) c: {I32 Str} k: (Fn {I32} Bool) = f} r: (Proc {Str} Void {DirWrite}) do return r endfn\n";
     let document = source(text);
     let category = |needle: &str, nth: usize| {
         record(&document, offset_of(text, needle, nth, 0)).category()
@@ -184,42 +184,42 @@ fn a_takes_brace_holds_patterns_before_each_colon_and_types_after() {
     assert_eq!(category("Pair", 1), Category::Type);
     assert_eq!(category("I32 I32", 0), Category::Type);
     assert_eq!(category("c:", 0), Category::Pattern);
-    assert_eq!(category("Str}}", 0), Category::Type);
-    assert_eq!(category("k:", 0), Category::Declaration);
-    assert_eq!(category("Fn(", 0), Category::Type);
+    assert_eq!(category("Str}", 0), Category::Type);
+    assert_eq!(category("k:", 0), Category::Pattern);
+    assert_eq!(category("Fn ", 0), Category::Type);
     assert_eq!(category("Bool", 0), Category::Type);
     assert_eq!(category("f}", 0), Category::Expression);
-    assert_eq!(category("returns", 0), Category::Declaration);
+    assert_eq!(category("} r:", 0), Category::Declaration);
     assert_eq!(category("r:", 0), Category::Declaration);
     assert_eq!(category("Proc", 0), Category::Type);
     assert_eq!(category("DirWrite", 0), Category::EffectRow);
-    assert_eq!(category("takes", 0), Category::Declaration);
-    assert_eq!(category("{Pair", 0), Category::Declaration);
+    assert_eq!(category("{(Pair", 0), Category::Declaration);
+    assert_eq!(category("pick", 0), Category::Declaration);
 }
 
 #[test]
 fn a_body_holds_expressions_and_its_let_and_case_patterns() {
-    let text = "fn f takes {x: Option(I32)} returns r: I32 do\n  let Some(v): I32 be g(k: x) else return 0i32 endlet\n  match x case Some(y) return y endmatch\nendfn\n";
+    let text = "fn f {x: (Option I32)} r: I32 do\n  let (Some v): I32 = (g k = x) otherwise return 0i32 endlet\n  match x case (Some y) do return y endcase endmatch\nendfn\n";
     let document = source(text);
     let category = |needle: &str, nth: usize| {
         record(&document, offset_of(text, needle, nth, 0)).category()
     };
     assert_eq!(category("let", 0), Category::Expression);
-    assert_eq!(category("Some(v)", 0), Category::Pattern);
+    assert_eq!(category("Some v", 0), Category::Pattern);
     assert_eq!(category("v)", 0), Category::Pattern);
-    assert_eq!(category("I32 be", 0), Category::Type);
-    assert_eq!(category("g(", 0), Category::Expression);
-    assert_eq!(category("k:", 0), Category::Expression);
+    assert_eq!(category("I32 =", 0), Category::Type);
+    assert_eq!(category("g k", 0), Category::Expression);
+    assert_eq!(category("k =", 0), Category::Expression);
     assert_eq!(category("0i32", 0), Category::Expression);
     assert_eq!(category("match", 0), Category::Expression);
-    assert_eq!(category("Some(y)", 0), Category::Pattern);
+    assert_eq!(category("Some y", 0), Category::Pattern);
     assert_eq!(category("y)", 0), Category::Pattern);
     assert_eq!(category("return y", 0), Category::Expression);
 }
 
 #[test]
 fn declarations_attributes_guards_and_rows() {
-    let text = "let limit: Option(I32) visibility @public be Some(3i32) endlet\n\ntype Box of {n: I32}\n  doc \"A box.\"\n  impl Show\n    fn show takes {b: Self} returns t: Str do return \"\" endfn\n  endimpl\nendtype\n\nproc p(T) takes {line: Str} returns r: Void given {T: Show} requires ok(line) performs {DirReadText} do return void endproc\n";
+    let text = "let limit: (Option I32) = (Some 3i32) visibility @public endlet\n\ntype Box = {n: I32}\n  doc \"A box.\"\n  do impl Show\n    do fn show {b: Self} t: Str do return \"\" endfn\n  endimpl\nendtype\n\nproc p {line: Str} r: Void generic {T} where T: Show requires (ok line) performs {DirReadText} do return void endproc\n";
     let document = source(text);
     let category = |needle: &str, nth: usize| {
         record(&document, offset_of(text, needle, nth, 0)).category()
@@ -228,18 +228,18 @@ fn declarations_attributes_guards_and_rows() {
     assert_eq!(category("Option", 0), Category::Type);
     assert_eq!(category("@public", 0), Category::DeclarationAttribute);
     assert_eq!(category("visibility", 0), Category::DeclarationAttribute);
-    assert_eq!(category("Some(3", 0), Category::Expression);
+    assert_eq!(category("Some 3", 0), Category::Expression);
     assert_eq!(category("endlet", 0), Category::Declaration);
     assert_eq!(category("Box", 0), Category::Declaration);
     assert_eq!(category("{n", 0), Category::Type);
     assert_eq!(category("\"A box.\"", 0), Category::DeclarationAttribute);
     assert_eq!(category("Show\n", 0), Category::Type);
     assert_eq!(category("show", 0), Category::Declaration);
-    assert_eq!(category("T)", 0), Category::Declaration);
+    assert_eq!(category("T}", 0), Category::Declaration);
     assert_eq!(category("T:", 0), Category::Declaration);
-    assert_eq!(category("Show}", 0), Category::Type);
+    assert_eq!(category("Show requires", 0), Category::Type);
     assert_eq!(category("requires", 0), Category::Declaration);
-    assert_eq!(category("ok(", 0), Category::Expression);
+    assert_eq!(category("ok line", 0), Category::Expression);
     assert_eq!(category("performs", 0), Category::Declaration);
     assert_eq!(category("{DirReadText", 0), Category::EffectRow);
     assert_eq!(category("DirReadText", 0), Category::EffectRow);
@@ -247,7 +247,7 @@ fn declarations_attributes_guards_and_rows() {
 
 #[test]
 fn a_declaration_lists_the_sections_it_still_admits_in_order() {
-    let text = "fn double takes {n: I32} endfn\n";
+    let text = "fn double {n: I32} r: I32 requires true endfn\n";
     let document = source(text);
     let closer = offset_of(text, "endfn", 0, 0);
     let structural = record(&document, closer);
@@ -256,9 +256,8 @@ fn a_declaration_lists_the_sections_it_still_admits_in_order() {
         structural.permitted_forms(),
         Some(
             &[
-                "labelled",
-                "returns",
-                "given",
+                "generic",
+                "where",
                 "requires",
                 "ensures",
                 "visibility",
@@ -288,39 +287,37 @@ fn a_declaration_lists_the_sections_it_still_admits_in_order() {
 /// beside its `of` the `case` list, each where 01's canonical order puts it.
 #[test]
 fn a_type_admits_both_alternatives_of_its_body() {
-    let text = "type Shape\n  case circle {radius: I32}\nendtype\n\ntype Reading of I32\n  visibility @public\nendtype\n";
+    let text = "type Shape\n  = enum {circle: {radius: I32}} doc \"\"\"shape\"\"\" endtype\n\ntype Reading = I32\n  visibility @public\nendtype\n";
     let document = source(text);
     let shape = offset_of(text, "endtype", 0, 0);
     assert_eq!(
         record(&document, shape).permitted_forms(),
         Some(
             &[
-                "of",
-                "case",
-                "given",
+                "generic",
                 "where",
+                "invariant",
                 "visibility",
-                "representation",
-                "doc"
+                "representation"
             ][..]
         )
     );
     let reading = offset_of(text, "endtype", 1, 0);
     assert_eq!(
         record(&document, reading).permitted_forms(),
-        Some(&["case", "given", "where", "representation", "doc"][..])
+        Some(&["generic", "where", "invariant", "representation", "doc"][..])
     );
 }
 
 #[test]
 fn past_the_body_and_in_members_the_forms_follow_the_owner() {
-    let text = "interface Show\n  fn show takes {v: Self} returns t: Str endfn\nendinterface\n\nfn f returns r: I32 do return 1i32 endfn\n";
+    let text = "interface Show\n  do fn show {v: Self} t: Str requires true endfn\nendinterface\n\nfn f {} r: I32 do return 1i32 endfn\n";
     let document = source(text);
     // An interface member declares no visibility.
     let member = offset_of(text, "endfn", 0, 0);
     assert_eq!(
         record(&document, member).permitted_forms(),
-        Some(&["labelled", "given", "requires", "ensures", "doc", "do"][..])
+        Some(&["generic", "where", "requires", "ensures", "doc", "do"][..])
     );
     // Past `do` the place is the body, whose statement forms the record
     // does not compute.
@@ -332,9 +329,8 @@ fn past_the_body_and_in_members_the_forms_follow_the_owner() {
         record(&document, body).permitted_forms(),
         Some(
             &[
-                "takes",
-                "labelled",
-                "given",
+                "generic",
+                "where",
                 "requires",
                 "ensures",
                 "visibility",
@@ -346,7 +342,7 @@ fn past_the_body_and_in_members_the_forms_follow_the_owner() {
 
 #[test]
 fn a_tag_section_admits_its_tag_set() {
-    let text = "type Id of U64\n  visibility @public\n  doc \"An id.\"\nendtype\n";
+    let text = "type Id = U64\n  visibility @public\n  doc \"An id.\"\nendtype\n";
     let document = source(text);
     let public = offset_of(text, "@public", 0, 2);
     let structural = record(&document, public);
@@ -368,7 +364,7 @@ fn a_tag_section_admits_its_tag_set() {
 
 #[test]
 fn a_data_document_is_data_fields() {
-    let text = "{format: @project.v2 package: {name: \"t\" version: \"0.1.0\"}}\n";
+    let text = "{format = @project.v2 package = {name = \"t\" version = \"0.1.0\"}}\n";
     let document = parse_data(Some("project.vibon"), text.as_bytes());
     let name = offset_of(text, "name", 0, 1);
     let structural = record(&document, name);
@@ -385,7 +381,7 @@ fn a_data_document_is_data_fields() {
 
 #[test]
 fn a_type_error_leaves_the_structure_exact() {
-    let text = "fn f returns r: I32 do return \"not a number\" endfn\n";
+    let text = "fn f {} r: I32 do return \"not a number\" endfn\n";
     let document = source(text);
     assert!(!document.has_errors());
     let string = offset_of(text, "\"not", 0, 0);
@@ -428,7 +424,7 @@ fn a_deeply_nested_position_answers_on_a_small_stack() {
 /// it or, for a zero-width node or at the end, starts or ends at it.
 #[test]
 fn every_offset_answers_with_a_span_at_it() {
-    let text = "fn f takes {x: I32 returns r: I32 do\n  match x case 1 return [1, 2\nendfn\n}\n// é\n";
+    let text = "fn f takes {x: I32 {} r: I32 do\n  match x case 1 return [1, 2\nendfn\n}\n// é\n";
     let document = source(text);
     for offset in 0..=text.len() {
         let result = at(&document, offset);

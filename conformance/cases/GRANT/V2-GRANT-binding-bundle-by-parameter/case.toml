@@ -15,19 +15,19 @@ verdict = "refuted"
 code = "@grant.invalidBinding"
 level = "@error"
 source = "project.vibon"
-span = { start = 154, end = 406 }
-related = [{ source = "src/app/main.vib", span = { start = 116, end = 120 } }]
+span = { start = 165, end = 434 }
+related = [{ source = "src/app/main.vib", span = { start = 89, end = 93 } }]
 
 [[expect.diagnostics]]
 code = "@grant.invalidBinding"
 level = "@error"
 source = "project.vibon"
-span = { start = 154, end = 406 }
-related = [{ source = "src/app/main.vib", span = { start = 116, end = 120 } }]
+span = { start = 165, end = 434 }
+related = [{ source = "src/app/main.vib", span = { start = 89, end = 93 } }]
 
 [[expect.diagnostics]]
 code = "@grant.invalidBinding"
 level = "@error"
 source = "project.vibon"
-span = { start = 154, end = 406 }
-related = [{ source = "src/app/main.vib", span = { start = 116, end = 120 } }]
+span = { start = 165, end = 434 }
+related = [{ source = "src/app/main.vib", span = { start = 89, end = 93 } }]

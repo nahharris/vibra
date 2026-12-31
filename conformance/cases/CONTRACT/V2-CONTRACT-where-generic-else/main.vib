@@ -1,28 +1,26 @@
-type Present(T) of Option(T)
-  where fn
-    takes {o: Option(T)}
-    returns ok: Bool
+type Present = (Option T) generic {T}
+  invariant lambda
+    {o: (Option T)} ok: Bool
     do
       return match o
-        case Option.some(value: _) Bool.true()
-        case Option.none() Bool.false()
+        case (Option.some value = _) do (Bool.true) endcase
+        case (Option.none) do (Bool.false) endcase
       endmatch
-  endfn else @absent
+  endlambda else @absent endinvariant
 endtype
 
-fn count(T)
-  takes {o: Option(T)}
-  returns n: I32
+fn count
+  {o: (Option T)} n: I32 generic {T}
   do
-    match Present(o)
-      case Result.ok(value: _)
-        return 1i32
-      case Result.err(error: _)
-        return 0i32
+    match (Present o)
+      case (Result.ok value = _) do
+        return 1i32 endcase
+      case (Result.err error = _) do
+        return 0i32 endcase
     endmatch
 endfn
 
-fn main returns r: I32 do
-  let none: Option(Atom) be Option.none() endlet
-  return I32.add(I32.mul(count(Option.some(value: @a)) 10i32) count(none))
+fn main {} r: I32 do
+  let none: (Option Atom) = (Option.none)
+  return (I32.add (I32.mul (count (Option.some value = @a)) 10i32) (count none))
 endfn

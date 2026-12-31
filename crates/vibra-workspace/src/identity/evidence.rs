@@ -66,7 +66,7 @@ impl EvidenceError {
 
 impl fmt::Display for EvidenceError {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(formatter, "{}: {}", self.reason, self.detail)
+        write!(formatter, "{} = {}", self.reason, self.detail)
     }
 }
 
@@ -82,9 +82,9 @@ pub(crate) fn evidence(
 ) -> Result<String, EvidenceError> {
     let (entry, declarations) = closure(prepared)?;
     let mut fields = vec![
-        format!("entry: {}", canonical_string(&entry)),
-        format!("declarations: [{}]", declarations.join(" ")),
-        format!("bindings: [{}]", bindings(prepared.facts.plan()).join(" ")),
+        format!("entry = {}", canonical_string(&entry)),
+        format!("declarations = [{}]", declarations.join(" ")),
+        format!("bindings = [{}]", bindings(prepared.facts.plan()).join(" ")),
     ];
     fields.extend(approval(prepared.facts.target(), prepared.approvals)?);
     Ok(format!("{{{}}}", fields.join(" ")))
@@ -187,7 +187,7 @@ fn closure(
                     .map_err(|omission| {
                         EvidenceError::new(
                             "a declaration's claim is not decided",
-                            format!("{}: {}", member.path, omission.0),
+                            format!("{} = {}", member.path, omission.0),
                         )
                     })
             })
@@ -199,10 +199,10 @@ fn closure(
         .into_iter()
         .map(|(path, seed, claim, witness)| {
             let claim = claim
-                .map(|claim| format!(" claim: {}", canonical_string(&claim)))
+                .map(|claim| format!(" claim = {}", canonical_string(&claim)))
                 .unwrap_or_default();
             format!(
-                "{{path: {path} seed: {}{claim} witness: {}}}",
+                "{{path = {path} seed = {}{claim} witness = {}}}",
                 canonical_string(seed),
                 canonical_string(witness)
             )
@@ -227,11 +227,11 @@ fn bindings(plan: &BindingPlan) -> Vec<String> {
                 .policy
                 .as_ref()
                 .map(|policy| {
-                    format!(" policy: {}", canonical_string(&policy::hash(policy)))
+                    format!(" policy = {}", canonical_string(&policy::hash(policy)))
                 })
                 .unwrap_or_default();
             format!(
-                "{{leaf: {} recipe: {}{policy}}}",
+                "{{leaf = {} recipe = {}{policy}}}",
                 leaf.name,
                 canonical_string(&leaf.recipe_identity)
             )
@@ -256,7 +256,7 @@ fn approval(
         ));
     }
     Ok(Some(format!(
-        "approval: {{identity: {} state: {}}}",
+        "approval = {{identity = {} state = {}}}",
         canonical_string(&found.identity),
         found.state.as_atom()
     )))
@@ -281,9 +281,9 @@ mod tests {
     use crate::semantic::check_snapshot;
     use crate::test_tree::Tree;
 
-    const PROJECT: &str = "{format: @project.v2 package: {name: \"hello\" version: \"0.1.0\"} \
-        targets: [{name: @app kind: @lib root: \"src/app\"}] dependencies: [:]}";
-    const MAIN: &str = "fn one returns r: U8 do return 1u8 endfn\n";
+    const PROJECT: &str = "{format = @project.v2 package = {name = \"hello\" version = \"0.1.0\"} \
+        targets = [{name = @app kind = @lib root = \"src/app\"}] dependencies = [=]}";
+    const MAIN: &str = "fn one {} r: U8 do return 1u8 endfn\n";
 
     /// Runs `test` on the resolution of a small project and its claim
     /// inputs, with the library's.
@@ -349,46 +349,46 @@ mod tests {
                 let claim = claim_of(declaration, inputs).expect("a claim");
                 (declaration.identity().to_string(), claim.canonical_bytes())
             };
-            let rest = "defaults: [:] guards: [] implementations: [] targets: []}";
+            let rest = "defaults = [=] guards = [] implementations = [] targets = []}";
             for ((identity, bytes), fields) in [
                 (
                     record("@std.process", "", "ExitCode"),
-                    "kind: @type access: @public representationAccess: @public \
-                     signature: {binders: [] typeInfo: @u8} order: []",
+                    "kind = @type access = @public representationAccess = @public \
+                     signature = {binders = [] typeInfo = @u8} order = []",
                 ),
                 (
                     record("@std.builtin", "I8", "neg"),
-                    "kind: @fn access: @public signature: {binders: [] typeInfo: \
-                     {kind: @fn parameters: [@i8] labels: [:] result: @i8}}",
+                    "kind = @fn access = @public signature = {binders = [] typeInfo = \
+                     {kind = @fn parameters = [@i8] labels = [=] result = @i8}}",
                 ),
                 (
                     record("@std.env", "EnvError", "denied"),
-                    "kind: @case access: @public signature: {binders: [] typeInfo: \
-                     {kind: @tuple arguments: []}} order: []",
+                    "kind = @case access = @public signature = {binders = [] typeInfo = \
+                     {kind = @tuple arguments = []}} order = []",
                 ),
                 (
                     record("@std.builtin", "", "Void"),
-                    "kind: @type access: @public representationAccess: @public \
-                     signature: {binders: []} order: []",
+                    "kind = @type access = @public representationAccess = @public \
+                     signature = {binders = []} order = []",
                 ),
             ] {
                 assert_eq!(
                     bytes,
                     format!(
-                        "{{format: @claim.v2 declaration: \"{identity}\" {fields} {rest}"
+                        "{{format = @claim.v2 declaration = \"{identity}\" {fields} {rest}"
                     )
                 );
             }
             let (_, list) = record("@std.builtin", "", "List");
             assert!(
-                list.contains(" signature: {binders: [{name: \"T\"}]} order: [] "),
+                list.contains(" signature = {binders = [{name = \"T\"}]} order = [] "),
                 "{list}"
             );
             let (_, equal) = record("@std.core", "Equatable", "equal");
             assert!(
                 equal.contains(
-                    " signature: {binders: [] receiver: 0u64 typeInfo: {kind: @fn \
-                     parameters: [{kind: @self} {kind: @self}] labels: [:] "
+                    " signature = {binders = [] receiver = 0u64 typeInfo = {kind = @fn \
+                     parameters = [{kind = @self} {kind = @self}] labels = [=] "
                 ),
                 "{equal}"
             );

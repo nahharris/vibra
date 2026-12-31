@@ -67,7 +67,7 @@
     "manifestText": {
       "description": "The canonical text of a @build.v3 record: one line, with no LF and no CR, that begins with the record's format and ends with its closing brace.",
       "type": "string",
-      "pattern": "^\\{format: @build\\.v3 [^\\n\\r]*\\}$"
+      "pattern": "^\\{format = @build\\.v3 [^\\n\\r]*\\}$"
     },
     "selected": {
       "description": "A payload that names its target and its triple.",

@@ -1133,13 +1133,13 @@ fn function_items<'p>(
 /// The items of the guards of one callable: each guard's form, then its
 /// predicate and its consequence.
 fn guard_items<'p>(
-    entry_guard: Option<&'p Guard>,
+    entry_guard: &'p [Guard],
     exit_guard: Option<&'p ExitGuard>,
     items: &mut Vec<Item<'p>>,
 ) {
     let guards = entry_guard
+        .iter()
         .map(|guard| (form::ENTRY_GUARD, guard))
-        .into_iter()
         .chain(exit_guard.map(|exit| (form::EXIT_GUARD, &exit.guard)));
     for (name, guard) in guards {
         let Guard {
@@ -1524,21 +1524,23 @@ fn metadata_reaches_emission() {
 #[cfg(test)]
 #[test]
 fn bytes_and_str_pack_before_emission() {
-    let grants = "[@out: {provider: @host.io.stdout resource: {kind: @processStream} after: []}]";
+    let grants = "[@out = {provider = @host.io.stdout resource = {kind = @processStream} after = []}]";
     let mut results = Vec::new();
     for (interface, payload) in [
-        ("StdoutBytes", "Bytes([65u8])"),
-        ("StdoutText", "Str(['a' '\u{e9}'])"),
+        ("StdoutBytes", "(Bytes [65u8])"),
+        ("StdoutText", "(Str ['a' '\u{e9}'])"),
         ("StdoutText", "\"é\""),
     ] {
         let target = targets::target(
             &targets::project(&format!("@std.io.{interface}"), grants),
-            &format!("use @std.process.ExitCode enduse
-                use @std.io.{interface} enduse
-                proc main takes {{out: {interface}}} returns code: ExitCode performs {{{interface}}}
-                  do let _ be await {interface}.write(out {payload}) endlet
-                     return ExitCode(0u8)
-                endproc"),
+            &format!(
+                "use @std.process.ExitCode
+                use @std.io.{interface}
+                proc main {{out: {interface}}} code: ExitCode performs {{{interface}}}
+                  do let _ = await ({interface}.write out {payload})
+                     return (ExitCode 0u8)
+                endproc"
+            ),
         );
         let mut count = 0;
         let result =
@@ -1552,30 +1554,26 @@ fn bytes_and_str_pack_before_emission() {
 #[test]
 fn packed_patterns_atom_and_tuple_keys_and_package_wrappers_lower() {
     for (body, refusal, units) in [
-        ("let Str(xs) be \"abc\" endlet", None, 1),
-        ("let Str(xs) be Str(['a']) endlet", None, 1),
-        ("let Bytes(xs) be Bytes([]) endlet", None, 1),
+        ("let (Str xs) = \"abc\"", None, 1),
+        ("let (Str xs) = (Str ['a'])", None, 1),
+        ("let (Bytes xs) = (Bytes [])", None, 1),
         // Two atom keys are compared by the structural order of atoms.
-        ("let d: Dict(Atom U8) be [@y: 1u8 @x: 2u8] endlet", None, 2),
+        ("let d: (Dict Atom U8) = [@y = 1u8 @x = 2u8]", None, 2),
         (
             // The sole pair cannot invoke either comparator.
-            "let d: Dict({I32 I32} U8) be [{1i32 2i32}: 1u8] endlet",
+            "let d: (Dict {I32 I32} U8) = [{1i32 2i32} = 1u8]",
             None,
             1,
         ),
-        (
-            "let d: Dict(I32 U8) be [2i32: 1u8 1i32: 2u8] endlet",
-            None,
-            4,
-        ),
-        ("let Packet(xs) be Packet([65u8]) endlet", None, 1),
+        ("let d: (Dict I32 U8) = [2i32 = 1u8 1i32 = 2u8]", None, 4),
+        ("let (Packet xs) = (Packet [65u8])", None, 1),
     ] {
         let target = targets::target(
-            &targets::project("", "[:]"),
+            &targets::project("", "[=]"),
             &format!(
-                "use @std.process.ExitCode enduse
-             type Packet of List(U8) endtype
-             proc main returns code: ExitCode do {body} return ExitCode(0u8) endproc"
+                "use @std.process.ExitCode
+             type Packet = (List U8)
+             proc main {{}} code: ExitCode do {body} return (ExitCode 0u8) endproc"
             ),
         );
         let mut count = 0;
@@ -1592,7 +1590,7 @@ fn packed_patterns_atom_and_tuple_keys_and_package_wrappers_lower() {
 #[cfg(test)]
 #[test]
 fn model_dispatch_depends_on_reachable_widening() {
-    for extra in ["let _ be sample() endlet", ""] {
+    for extra in ["let _ = (sample)", ""] {
         let target = targets::imported_model(extra);
         let model = |id: usize| {
             target
@@ -1786,7 +1784,7 @@ mod tests {
                     slot: 0,
                     value_type: Type::I32,
                 }),
-                entry_guard: None,
+                entry_guard: Vec::new(),
                 exit_guard: None,
             }),
             captures: vec![int(9)],

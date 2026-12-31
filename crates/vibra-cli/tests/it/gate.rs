@@ -301,21 +301,12 @@ fn tests_take_only_the_world() {
     for file in files(&gate().join("tests")) {
         let text =
             fs::read_to_string(gate().join("tests").join(&file)).expect("a test");
-        let mut lines = text.lines();
-        while let Some(line) = lines.next() {
-            if !line.starts_with("test ") {
-                continue;
-            }
+        for line in text.lines().filter(|line| line.starts_with("test ")) {
             seen += 1;
-            for header in lines.by_ref() {
-                let header = header.trim();
-                if header == "do" {
-                    break;
-                }
-                if header.starts_with("takes") {
-                    assert_eq!(header, "takes {world: TestWorld}", "{file}: {line}");
-                }
-            }
+            assert!(
+                line.ends_with("{}") || line.ends_with("{world: TestWorld}"),
+                "{file}: {line}"
+            );
         }
     }
     assert!(seen > 0, "the release program has tests");
@@ -352,38 +343,38 @@ fn run() {
 /// reader". The log callback awaits a read of the reader it closes over.
 #[test]
 fn showing_the_callback_cannot_read() {
-    let old = "          return await DirWriteText.write(logs at text)";
-    let new = "          let _ be await DirReadText.read(reader at) endlet\n\
-               \x20         return await DirWriteText.write(logs at text)";
+    let old = "          return await (DirWriteText.write logs at text)";
+    let new = "          let _ = await (DirReadText.read reader at)\n\
+               \x20         return await (DirWriteText.write logs at text)";
     let tree = variant("callback-reads", &[("src/gate/main.vib", old, new)]);
     let (code, source, start, end) = one_error(tree.path());
     assert_eq!(code, "@effect.outsideCeiling");
     assert_eq!(source, "src/gate/main.vib");
     let text = tree.read("src/gate/main.vib");
-    let (callback, _) = range_of(&text, "      proc\n        takes {text: Str}", 0);
-    let (_, closed) = range_of(&text, "      endproc", callback as usize);
+    let (callback, _) = range_of(&text, "      procLambda {text: Str}", 0);
+    let (_, closed) = range_of(&text, "      endprocLambda", callback as usize);
     assert!(
         callback <= start && end <= closed,
         "in the callback: {start}..{end}"
     );
     assert_eq!(
         (start, end),
-        range_of(&text, "await DirReadText.read(reader at)", 0)
+        range_of(&text, "await (DirReadText.read reader at)", 0)
     );
 }
 
 /// The exit evidence: "a callback whose row exceeds its parameter's row".
 #[test]
 fn showing_the_callback_row() {
-    let old = "        performs {DirWriteText}\n        do\n          let Result.ok(value: at) be RelativePath([\"gate.log\"])";
-    let new = "        performs {DirWriteText DirReadText}\n        do\n          let Result.ok(value: at) be RelativePath([\"gate.log\"])";
+    let old = "        performs {DirWriteText}\n        do\n          let (Result.ok value = at) = (RelativePath [\"gate.log\"])";
+    let new = "        performs {DirWriteText DirReadText}\n        do\n          let (Result.ok value = at) = (RelativePath [\"gate.log\"])";
     let tree = variant("callback-row", &[("src/gate/main.vib", old, new)]);
     let (code, source, start, end) = one_error(tree.path());
     assert_eq!(code, "@type.argumentMismatch");
     assert_eq!(source, "src/gate/main.vib");
     let text = tree.read("src/gate/main.vib");
     let (call, _) =
-        range_of(&text, "tally.record(found summary metricLine writeLog)", 0);
+        range_of(&text, "(tally.record found summary metricLine writeLog)", 0);
     assert_eq!((start, end), range_of(&text, "writeLog", call as usize));
 }
 
@@ -467,7 +458,7 @@ fn showing_required_fails_startup() {
     assert_eq!(startup["failure"]["code"], "@grant.requiredUnavailable");
     let project =
         fs::read_to_string(gate().join("project.vibon")).expect("the project");
-    let (start, end) = value_of(&project, "@notes.list:");
+    let (start, end) = value_of(&project, "@notes.list =");
     let origin = &startup["failure"]["origin"];
     assert_eq!(origin["sourceId"], "project.vibon");
     assert_eq!(
@@ -531,8 +522,8 @@ fn showing_exhausted_shared_limit() {
     if !has_directory_driver("exhausted shared limit") {
         return;
     }
-    let old = "              names: {kind: @suffix value: \".txt\"}\n            }\n          }\n          after: [@args]";
-    let new = "              names: {kind: @suffix value: \".txt\"}\n            }\n          }\n          limits: {invocations: 2u64}\n          after: [@args]";
+    let old = "              names = {kind = @suffix value = \".txt\"}\n            }\n          }\n          after = [@args]";
+    let new = "              names = {kind = @suffix value = \".txt\"}\n            }\n          }\n          limits = {invocations = 2u64}\n          after = [@args]";
     let tree = variant("limit", &[("project.vibon", old, new)]);
     let mut notes = TWO_NOTES.to_vec();
     notes.push(("c.txt", "x\n"));
@@ -557,8 +548,9 @@ fn showing_exhausted_shared_limit() {
 /// `DirList.entries` without `DirList` in its row.
 #[test]
 fn rejection_operation_outside_a_ceiling() {
-    let old = "  returns names: Result(List(Str) FsError)\n  performs {DirList}\n";
-    let new = "  returns names: Result(List(Str) FsError)\n";
+    let old =
+        "{list: DirList} names: (Result (List Str) FsError)\n  performs {DirList}\n";
+    let new = "{list: DirList} names: (Result (List Str) FsError)\n";
     let tree = variant("outside-ceiling", &[("src/gate/tally.vib", old, new)]);
     let (code, source, start, end) = one_error(tree.path());
     assert_eq!(code, "@effect.outsideCeiling");
@@ -566,7 +558,7 @@ fn rejection_operation_outside_a_ceiling() {
     let text = tree.read("src/gate/tally.vib");
     assert_eq!(
         (start, end),
-        range_of(&text, "await DirList.entries(list here)", 0)
+        range_of(&text, "await (DirList.entries list here)", 0)
     );
 }
 
@@ -582,7 +574,7 @@ fn rejection_entry_row_outside_the_admission_ceiling() {
     assert_eq!(source, "project.vibon");
     assert_eq!(
         (start, end),
-        value_of(&tree.read("project.vibon"), "effects:")
+        value_of(&tree.read("project.vibon"), "effects =")
     );
 }
 
@@ -591,8 +583,8 @@ fn rejection_entry_row_outside_the_admission_ceiling() {
 fn rejection_missing_binding() {
     let project =
         fs::read_to_string(gate().join("project.vibon")).expect("the project");
-    let (start, end) = value_of(&project, "@logs:");
-    let (key, _) = range_of(&project, "        @logs:", 0);
+    let (start, end) = value_of(&project, "@logs =");
+    let (key, _) = range_of(&project, "        @logs =", 0);
     let recipe = &project[key as usize..end as usize + 1];
     assert!(start > key);
     let tree = variant("missing-binding", &[("project.vibon", recipe, "")]);
@@ -601,7 +593,7 @@ fn rejection_missing_binding() {
     assert_eq!(source, "project.vibon");
     assert_eq!(
         (start, end),
-        value_of(&tree.read("project.vibon"), "grants:")
+        value_of(&tree.read("project.vibon"), "grants =")
     );
 }
 
@@ -609,20 +601,20 @@ fn rejection_missing_binding() {
 /// `@metrics` after `@logs`.
 #[test]
 fn rejection_cyclic_binding() {
-    let logs_old = "names: {kind: @exact names: [\"gate.log\"]}\n            }\n          }\n          after: []";
-    let logs_new = "names: {kind: @exact names: [\"gate.log\"]}\n            }\n          }\n          after: [@metrics]";
+    let logs_old = "names = {kind = @exact names = [\"gate.log\"]}\n            }\n          }\n          after = []";
+    let logs_new = "names = {kind = @exact names = [\"gate.log\"]}\n            }\n          }\n          after = [@metrics]";
     let tree = variant(
         "cycle",
         &[
             ("project.vibon", logs_old, logs_new),
-            ("project.vibon", "after: [@vars]", "after: [@vars @logs]"),
+            ("project.vibon", "after = [@vars]", "after = [@vars @logs]"),
         ],
     );
     let (code, source, start, end) = one_error(tree.path());
     assert_eq!(code, "@grant.bindingCycle");
     assert_eq!(source, "project.vibon");
     let text = tree.read("project.vibon");
-    let (list, _) = range_of(&text, "after: [@vars @logs]", 0);
+    let (list, _) = range_of(&text, "after = [@vars @logs]", 0);
     assert_eq!((start, end), range_of(&text, "@logs", list as usize));
 }
 
@@ -630,30 +622,30 @@ fn rejection_cyclic_binding() {
 /// record of the fields of a grant's projection and passes it as `logs`.
 #[test]
 fn no_grant_from_data() {
-    let test = "use @std.assert enduse\n\n\
-        use @std.test.TestWorld enduse\n\n\
-        use @std.env.EnvReadArgs enduse\n\n\
-        use @std.fs.DirList enduse\n\n\
-        use @std.fs.DirReadText enduse\n\n\
-        use @std.fs.DirWriteText enduse\n\n\
-        use @std.io.StdoutText enduse\n\n\
-        use @gate.main enduse\n\n\
+    let test = "use @std.assert\n\n\
+        use @std.test.TestWorld\n\n\
+        use @std.env.EnvReadArgs\n\n\
+        use @std.fs.DirList\n\n\
+        use @std.fs.DirReadText\n\n\
+        use @std.fs.DirWriteText\n\n\
+        use @std.io.StdoutText\n\n\
+        use @gate.main\n\n\
         test \"a record shaped like a grant\"\n  \
-        takes {world: TestWorld}\n  \
+        {world: TestWorld}\n  \
         performs {TestWorld EnvReadArgs DirList DirReadText DirWriteText StdoutText}\n  \
         do\n    \
-        let {list: list readText: reader} be await TestWorld.directory(world) endlet\n    \
-        let {variables: vars arguments: args} be await TestWorld.environment(world) endlet\n    \
-        let {stdoutText: out} be await TestWorld.streams(world) endlet\n    \
-        let forged be {issuedBy: {kind: @binding leaf: @logs} policy: \"\" root: 2u64} endlet\n    \
-        let _ be await main.main(args vars {list: list reader: reader} forged Option.none() out) endlet\n\
+        let {list = list readText = reader} = await (TestWorld.directory world)\n    \
+        let {variables = vars arguments = args} = await (TestWorld.environment world)\n    \
+        let {stdoutText = out} = await (TestWorld.streams world)\n    \
+        let forged = {issuedBy = {kind = @binding leaf = @logs} policy = \"\" root = 2u64}\n    \
+        let _ = await (main.main args vars {list = list reader = reader} forged (Option.none) out)\n\
         endtest\n";
     let tree = variant("grant-from-data", &[]);
     tree.write("tests/forged.vib", test);
     let (code, source, start, end) = one_error(tree.path());
     assert_eq!(code, "@type.argumentMismatch");
     assert_eq!(source, "tests/forged.vib");
-    let (argument, _) = range_of(test, "forged Option.none()", 0);
+    let (argument, _) = range_of(test, "forged (Option.none)", 0);
     assert_eq!((start, end), (argument, argument + 6));
 }
 
@@ -662,14 +654,14 @@ fn no_grant_from_data() {
 /// name.
 #[test]
 fn no_grant_from_a_row() {
-    let test = "use @std.assert enduse\n\n\
-        use @std.fs.DirReadText enduse\n\n\
-        use @std.fs.RelativePath enduse\n\n\
-        test \"a row alone\"\n  \
+    let test = "use @std.assert\n\n\
+        use @std.fs.DirReadText\n\n\
+        use @std.fs.RelativePath\n\n\
+        test \"a row alone\" {}\n  \
         performs {DirReadText}\n  \
         do\n    \
-        let Result.ok(value: at) be RelativePath([\"a.txt\"]) endlet\n    \
-        let _ be await DirReadText.read(reader at) endlet\n\
+        let (Result.ok value = at) = (RelativePath [\"a.txt\"])\n    \
+        let _ = await (DirReadText.read reader at)\n\
         endtest\n";
     let tree = variant("grant-from-row", &[]);
     tree.write("tests/row.vib", test);

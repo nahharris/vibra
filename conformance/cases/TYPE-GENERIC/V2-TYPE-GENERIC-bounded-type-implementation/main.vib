@@ -1,25 +1,24 @@
-fn main returns r: I32 do
-  let m be Ordered.max(Box(3i32) Box(5i32)) endlet
-  let d: Dict(Box(I32) I32) be [Box(2i32): 20i32 Box(1i32): 10i32] endlet
-  let Box(v) be m endlet
-  match d(Box(1i32))
-    case Option.some(value: w)
-      return I32.add(v w)
-    case Option.none()
-      return 0i32
+fn main {} r: I32 do
+  let m = (Ordered.max (Box 3i32) (Box 5i32))
+  let d: (Dict (Box I32) I32) = [(Box 2i32) = 20i32 (Box 1i32) = 10i32]
+  let (Box v) = m
+  match (d (Box 1i32))
+    case (Option.some value = w) do
+      return (I32.add v w) endcase
+    case (Option.none) do
+      return 0i32 endcase
   endmatch
 endfn
 
-type Box(T) of T
-  given {T: Ordered}
-  impl Ordered
-    fn compare
-      takes {left: Self right: Self}
-      returns order: Ordering
+type Box = T generic {T}
+  where T: Ordered
+  do impl Ordered
+    do fn compare
+      {left: Self right: Self} order: Ordering
       do
-        let Box(l) be left endlet
-        let Box(r) be right endlet
-        return Ordered.compare(l r)
+        let (Box l) = left
+        let (Box r) = right
+        return (Ordered.compare l r)
     endfn
   endimpl
 endtype

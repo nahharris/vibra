@@ -1,28 +1,26 @@
 fn main
-  returns r: I32
+  {} r: I32
   do
-    let picked be Pick.pick(Box(0u8) Plain(1u8)) endlet
+    let picked = (Pick.pick (Box 0u8) (Plain 1u8))
     return 1i32
 endfn
 
 interface Pick
-  fn pick(T)
-    takes {x: Self item: T}
-    returns r: T
-    given {T: Ordered}
+  do fn pick
+    {x: Self item: T} r: T generic {T}
+    where T: Ordered
   endfn
 endinterface
 
-type Plain of U8 endtype
+type Plain = U8
 
-type Box of U8
-  impl Pick
-    fn pick(T)
-      takes {x: Self item: T}
-      returns r: T
-      given {T: Ordered}
+type Box = U8
+  do impl Pick
+    do fn pick
+      {x: Self item: T} r: T generic {T}
+      where T: Ordered
       do
-        return Ordered.max(item item)
+        return (Ordered.max item item)
     endfn
   endimpl
 endtype

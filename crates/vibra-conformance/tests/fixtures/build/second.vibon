@@ -1,8 +1,8 @@
 {
-  format: @buildSelection.v1
-  target: @hello
-  triple: "x86_64-pc-windows-msvc"
-  generation: "g00000000000000000000000000000002"
-  executableDigest: "sha256:8c894994dbdcfdaa1ecb01e12b4306f4ec28f337a8b14ef089ea5cbad99aed51"
-  manifestDigest: "sha256:a6b5e3afa689fb503c8b59ae29e37a56daa4deeb75c365b608ac54dd29916881"
+  format = @buildSelection.v1
+  target = @hello
+  triple = "x86_64-pc-windows-msvc"
+  generation = "g00000000000000000000000000000002"
+  executableDigest = "sha256:8c894994dbdcfdaa1ecb01e12b4306f4ec28f337a8b14ef089ea5cbad99aed51"
+  manifestDigest = "sha256:9d5e327461449c915d8b00f64a518b92d2f26d61833066a9fa79afdf05699581"
 }

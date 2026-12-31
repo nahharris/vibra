@@ -1,3 +1,3 @@
-use @app.model.User enduse
+use @app.model.User
 
-type Account of User endtype
+type Account = User

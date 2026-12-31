@@ -136,7 +136,7 @@ impl LaunchRecord {
 pub fn encode(record: &LaunchRecord) -> String {
     let origin = &record.target_origin;
     let mut out = format!(
-        "{{format: {FORMAT} target: {} targetOrigin: {} revision: {} library: {{package: {} version: {}}} row: ",
+        "{{format = {FORMAT} target = {} targetOrigin = {} revision = {} library = {{package = {} version = {}}} row = ",
         record.target,
         span_record(origin.source_id(), origin.span()),
         canonical_string(&record.revision),
@@ -144,16 +144,16 @@ pub fn encode(record: &LaunchRecord) -> String {
         canonical_string(&record.library.version),
     );
     write_row(&mut out, &record.row);
-    out.push_str(" ceiling: ");
+    out.push_str(" ceiling = ");
     write_row(&mut out, &record.ceiling);
-    out.push_str(" leaves: [");
+    out.push_str(" leaves = [");
     for (index, leaf) in record.leaves.iter().enumerate() {
         if index != 0 {
             out.push(' ');
         }
         let _ = write!(
             out,
-            "{{name: {} operationInterface: {} optional: {} recipe: {} recipeIdentity: {}}}",
+            "{{name = {} operationInterface = {} optional = {} recipe = {} recipeIdentity = {}}}",
             leaf.name,
             leaf.interface.owner().path(),
             leaf.optional,
@@ -173,7 +173,7 @@ fn write_row(out: &mut String, row: &Row) {
         }
         let _ = write!(
             out,
-            "{{path: @{} seed: {}}}",
+            "{{path = @{} seed = {}}}",
             root.path(),
             canonical_string(root.seed())
         );
@@ -278,7 +278,7 @@ fn preflight(bytes: &[u8], bounds: &Bounds) -> Result<(), RecordError> {
                 }
             }
             b']' | b'}' => depth = depth.checked_sub(1).ok_or(Field("record"))?,
-            b' ' | b':' | b'@' | b'.' => {}
+            b' ' | b'=' | b'@' | b'.' => {}
             _ if byte.is_ascii_alphanumeric() => continue,
             _ => return Err(Field("record")),
         }
@@ -533,7 +533,7 @@ pub fn decode(
 /// because an instruction names a row by its position.
 #[must_use]
 pub fn encode_origins(origins: &[SourceOrigin]) -> String {
-    let mut out = format!("{{format: {ORIGINS_FORMAT} origins: [");
+    let mut out = format!("{{format = {ORIGINS_FORMAT} origins = [");
     for (index, origin) in origins.iter().enumerate() {
         if index != 0 {
             out.push(' ');
@@ -588,7 +588,7 @@ fn general_origins(bytes: &[u8]) -> Result<Vec<SourceOrigin>, RecordError> {
 fn common_origins(bytes: &[u8]) -> Option<Vec<SourceOrigin>> {
     let mut body = std::str::from_utf8(bytes)
         .ok()?
-        .strip_prefix("{format: @originTable.v1 origins: [")?
+        .strip_prefix("{format = @originTable.v1 origins = [")?
         .strip_suffix("]}")?;
     let mut rows = Vec::new();
     while !body.is_empty() {
@@ -596,8 +596,8 @@ fn common_origins(bytes: &[u8]) -> Option<Vec<SourceOrigin>> {
             body = body.strip_prefix(' ')?;
         }
         let (source, tail) = body
-            .strip_prefix("{sourceId: \"")?
-            .split_once("\" start: ")?;
+            .strip_prefix("{sourceId = \"")?
+            .split_once("\" start = ")?;
         if source.is_empty()
             || !source
                 .bytes()
@@ -605,7 +605,7 @@ fn common_origins(bytes: &[u8]) -> Option<Vec<SourceOrigin>> {
         {
             return None;
         }
-        let (start, tail) = tail.split_once("u64 end: ")?;
+        let (start, tail) = tail.split_once("u64 end = ")?;
         let (end, rest) = tail.split_once("u64}")?;
         let start = start.parse::<usize>().ok()?;
         let end = end.parse::<usize>().ok()?;

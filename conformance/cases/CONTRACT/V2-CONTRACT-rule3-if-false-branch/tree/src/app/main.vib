@@ -1,2 +1,2 @@
-fn pos takes {x: I32} returns r: I32 requires Ordered.greater(x 0i32) do return x endfn
-fn f takes {y: I32} returns r: I32 do if Ordered.greater(y 0i32) then return 0i32 else return pos(y) endif endfn
+fn pos {x: I32} r: I32 requires (Ordered.greater x 0i32) do return x endfn
+fn f {y: I32} r: I32 do if (Ordered.greater y 0i32) do return 0i32 else return (pos y) endif endfn

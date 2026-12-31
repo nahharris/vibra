@@ -481,20 +481,20 @@ impl ClaimRecord {
 /// document's.
 fn written(parts: &ClaimParts) -> String {
     let mut fields = vec![
-        format!("format: {CLAIM_FORMAT}"),
-        format!("declaration: {}", canonical_string(&parts.declaration)),
-        format!("kind: {}", parts.kind),
-        format!("access: {}", parts.access),
+        format!("format = {CLAIM_FORMAT}"),
+        format!("declaration = {}", canonical_string(&parts.declaration)),
+        format!("kind = {}", parts.kind),
+        format!("access = {}", parts.access),
     ];
     if let Some(access) = &parts.representation_access {
-        fields.push(format!("representationAccess: {access}"));
+        fields.push(format!("representationAccess = {access}"));
     }
     if let Some(signature) = &parts.signature {
-        fields.push(format!("signature: {signature}"));
+        fields.push(format!("signature = {signature}"));
     }
     if let Some(order) = &parts.order {
         fields.push(format!(
-            "order: [{}]",
+            "order = [{}]",
             order
                 .iter()
                 .map(|name| canonical_string(name))
@@ -506,38 +506,39 @@ fn written(parts: &ClaimParts) -> String {
         .defaults
         .iter()
         .map(|(label, text)| {
-            format!("{}: {}", canonical_string(label), canonical_string(text))
+            format!("{} = {}", canonical_string(label), canonical_string(text))
         })
         .collect::<Vec<_>>();
     fields.push(if defaults.is_empty() {
-        "defaults: [:]".to_owned()
+        "defaults = [=]".to_owned()
     } else {
-        format!("defaults: [{}]", defaults.join(" "))
+        format!("defaults = [{}]", defaults.join(" "))
     });
     let guards = parts
         .guards
         .iter()
         .map(|guard| {
             let mut text = format!(
-                "{{kind: {} predicate: {}",
+                "{{kind = {} predicate = {}",
                 guard.kind,
                 canonical_string(&guard.predicate)
             );
             if let Some(consequence) = &guard.consequence {
-                let _ = write!(text, " consequence: {}", canonical_string(consequence));
+                let _ =
+                    write!(text, " consequence = {}", canonical_string(consequence));
             }
             text.push('}');
             text
         })
         .collect::<Vec<_>>();
-    fields.push(format!("guards: [{}]", guards.join(" ")));
+    fields.push(format!("guards = [{}]", guards.join(" ")));
     let mut implementations = parts.implementations.iter().collect::<Vec<_>>();
     implementations.sort_by(|left, right| {
         (left.0.as_bytes(), left.1.as_bytes())
             .cmp(&(right.0.as_bytes(), right.1.as_bytes()))
     });
     fields.push(format!(
-        "implementations: [{}]",
+        "implementations = [{}]",
         implementations
             .iter()
             .map(|(_, _, record)| record.as_str())
@@ -551,13 +552,13 @@ fn written(parts: &ClaimParts) -> String {
             .iter()
             .map(|member| {
                 format!(
-                    "{{name: {} claim: {}}}",
+                    "{{name = {} claim = {}}}",
                     canonical_string(&member.name),
                     canonical_string(&member.claim)
                 )
             })
             .collect::<Vec<_>>();
-        fields.push(format!("members: [{}]", members.join(" ")));
+        fields.push(format!("members = [{}]", members.join(" ")));
     }
     let mut targets = parts.targets.iter().collect::<Vec<_>>();
     targets.sort_by(|left, right| left.target.as_bytes().cmp(right.target.as_bytes()));
@@ -570,12 +571,12 @@ fn written(parts: &ClaimParts) -> String {
             bindings
                 .sort_by(|left, right| left.leaf.as_bytes().cmp(right.leaf.as_bytes()));
             format!(
-                "{{target: {} effects: [{}] bindings: [{}]}}",
+                "{{target = {} effects = [{}] bindings = [{}]}}",
                 fact.target,
                 effects
                     .iter()
                     .map(|(path, seed)| format!(
-                        "{{path: {path} seed: {}}}",
+                        "{{path = {path} seed = {}}}",
                         canonical_string(seed)
                     ))
                     .collect::<Vec<_>>()
@@ -583,7 +584,7 @@ fn written(parts: &ClaimParts) -> String {
                 bindings
                     .iter()
                     .map(|binding| format!(
-                        "{{leaf: {} recipe: {}}}",
+                        "{{leaf = {} recipe = {}}}",
                         binding.leaf,
                         canonical_string(&binding.recipe)
                     ))
@@ -592,7 +593,7 @@ fn written(parts: &ClaimParts) -> String {
             )
         })
         .collect::<Vec<_>>();
-    fields.push(format!("targets: [{}]", targets.join(" ")));
+    fields.push(format!("targets = [{}]", targets.join(" ")));
     format!("{{{}}}", fields.join(" "))
 }
 
@@ -661,7 +662,7 @@ impl TypesIndex {
     fn read(written: &[WrittenImplementation]) -> Option<Self> {
         let schema = types_schema();
         let document = format!(
-            "{{format: @types.v2 moduleValues: [] callables: [] implementations: [{}] obligations: []}}",
+            "{{format = @types.v2 moduleValues = [] callables = [] implementations = [{}] obligations = []}}",
             written
                 .iter()
                 .map(|implementation| implementation.record.as_str())
@@ -1226,7 +1227,7 @@ fn callable_parts(
             (label.text().to_owned(), expression_text(canonical, default))
         })
         .collect();
-    if let Some(requires) = callable.requires() {
+    for requires in callable.preconditions() {
         parts.guards.push(guard(
             canonical,
             "@requires",
@@ -1253,7 +1254,9 @@ fn case_signature(definition: &TypeDefinition, name: &str) -> Result<String, Omi
     let case = definition
         .case(name)
         .ok_or_else(|| Omission::new("the checked type has no such case"))?;
-    let type_info = if case.fields.is_empty() {
+    let type_info = if let Some(arg) = case.positional() {
+        Type::Tuple(vec![arg.clone()])
+    } else if case.fields.is_empty() {
         Type::Tuple(Vec::new())
     } else {
         Type::Record(
@@ -1399,7 +1402,7 @@ fn case_order(
 fn binders_signature(binders: &[Binder]) -> Result<String, Omission> {
     let binders =
         encode_binders(binders).map_err(|error| Omission::new(error.to_string()))?;
-    Ok(format!("{{binders: {binders}}}"))
+    Ok(format!("{{binders = {binders}}}"))
 }
 
 /// The claim parts of the interface `declaration`: its binders with their

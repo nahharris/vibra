@@ -1,1 +1,1 @@
-[{kind: @remove subject: @app.model.Reading.of} {kind: @insert subject: @app.model.Reading text: "case celsius {value: I32} case kelvin {value: I32}"}]
+[{kind = @replace subject = @app.model.Reading."=" text = "enum {celsius: {value: I32} kelvin: {value: I32}}"}]

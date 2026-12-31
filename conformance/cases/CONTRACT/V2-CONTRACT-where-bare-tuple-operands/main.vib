@@ -1,17 +1,16 @@
-fn main returns r: U8 do
-  let Pair(_ b) be Pair(first() second()) endlet
+fn main {} r: U8 do
+  let (Pair _ b) = (Pair (first) (second))
   return b
 endfn
 
-type Pair of {U8 U8}
-  where fn
-    takes {p: {U8 U8}}
-    returns ok: Bool
+type Pair = {U8 U8}
+  invariant lambda
+    {p: {U8 U8}} ok: Bool
     do
-      return Bool.true()
-  endfn
+      return (Bool.true)
+  endlambda
 endtype
 
-fn first returns r: U8 do return 1u8 endfn
+fn first {} r: U8 do return 1u8 endfn
 
-fn second returns r: U8 do return 2u8 endfn
+fn second {} r: U8 do return 2u8 endfn

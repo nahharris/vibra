@@ -15,4 +15,4 @@ verdict = "refuted"
 code = "@grant.invalidBinding"
 level = "@error"
 source = "project.vibon"
-span = { start = 339, end = 345 }
+span = { start = 361, end = 367 }

@@ -1,0 +1,15 @@
+1 YES
+2 YES
+3 YES
+4 YES
+5 NO
+6 YES
+7 YES
+8 YES
+9 type Shape of enum {circle: I32 rectangle: {x: I32 y: I32} empty: {}} endtype
+10 (Shape.circle 4)
+11 (Shape.rectangle x = 3 y = 7)
+12 (Shape.empty)
+13 let a: enum {hit: I32 miss: {}} = (.hit 6)
+14 NO
+15 NO

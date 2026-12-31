@@ -1,8 +1,7 @@
 interface P
-  fn render takes {value: Self} returns t: Str endfn
+  do fn render {value: Self} t: Str
   fn label
-    takes {value: Self}
-    returns t: Str
+    {value: Self} t: Str
     do
       return "x"
   endfn

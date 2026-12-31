@@ -1,10 +1,9 @@
-use @std.io.StdoutText enduse
+use @std.io.StdoutText
 
-use @std.process.ExitCode enduse
+use @std.process.ExitCode
 
 proc main
-  takes {a: StdoutText b: StdoutText z: StdoutText}
-  returns code: ExitCode
+  {a: StdoutText b: StdoutText z: StdoutText} code: ExitCode
   do
-    return ExitCode(0u8)
+    return (ExitCode 0u8)
 endproc

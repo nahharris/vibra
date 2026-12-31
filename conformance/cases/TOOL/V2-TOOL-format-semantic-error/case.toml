@@ -17,4 +17,4 @@ formatted = "formatted.vib"
 code = "@type.mismatch"
 level = "@error"
 source = "src/app/main.vib"
-span = { start = 38, end = 41 }
+span = { start = 31, end = 34 }

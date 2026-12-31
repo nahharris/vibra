@@ -1,22 +1,18 @@
-fn main returns r: I32 do return 1i32 endfn
+fn main {} r: I32 do return 1i32 endfn
 
 interface Printable
-  fn render
-    takes {value: Self}
-    returns text: Str
-  endfn
+  do fn render
+    {value: Self} text: Str
 endinterface
-type User of {name: Str}
-  impl Printable
-    fn render
-      takes {value: Self}
-      returns text: Str
+type User = {name: Str}
+  do impl Printable
+    do fn render
+      {value: Self} text: Str
       do
         return "a"
     endfn
     fn show
-      takes {value: Self}
-      returns text: Str
+      {value: Self} text: Str
       do
         return "b"
     endfn

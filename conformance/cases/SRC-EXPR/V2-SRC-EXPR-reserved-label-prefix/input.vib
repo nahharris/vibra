@@ -1,1 +1,1 @@
-let u: User be User(roles: 1u8) endlet
+let u: User = (User roles = 1u8)

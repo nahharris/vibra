@@ -140,7 +140,7 @@ pub(crate) fn infinite_sizes(program: &mut Program<'_>) {
         let module = data.module;
         let mut diagnostic = Diagnostic::new(
             DiagnosticCode::TypeInfiniteSize,
-            data.view.construct().span(),
+            data.origin,
             format!(
                 "`{}` holds itself directly, so its expansion never ends; hold the recursion in a `List`, a `Dict`, or a callable",
                 data.name
@@ -151,7 +151,7 @@ pub(crate) fn infinite_sizes(program: &mut Program<'_>) {
                 continue;
             };
             let message = format!("`{}` is on the same cycle", other.name);
-            let span = other.view.construct().span();
+            let span = other.origin;
             diagnostic = if other.module == module {
                 diagnostic.with_related(span, message)
             } else {

@@ -82,7 +82,7 @@ fn a_non_finite_float_is_observed_as_the_non_finite_record() {
     let negative = f64_row(FloatOp::Div, vec![f64_lit(-1.0), f64_lit(0.0)]);
     assert_eq!(
         observe(Type::F64, negative, Vec::new()),
-        "{format: @value.v2 typeInfo: @f64 value: {kind: @nonFinite value: @negativeInfinity}}"
+        "{format = @value.v2 typeInfo = @f64 value = {kind = @nonFinite value = @negativeInfinity}}"
     );
     let zero = || lit(Type::F32, Value::f32(0.0));
     let nan = row(
@@ -91,7 +91,7 @@ fn a_non_finite_float_is_observed_as_the_non_finite_record() {
     );
     assert_eq!(
         observe(Type::F32, nan, Vec::new()),
-        "{format: @value.v2 typeInfo: @f32 value: {kind: @nonFinite value: @nan}}"
+        "{format = @value.v2 typeInfo = @f32 value = {kind = @nonFinite value = @nan}}"
     );
 }
 
@@ -186,8 +186,8 @@ fn an_interface_value_is_observed_with_its_held_observation() {
     });
     assert_eq!(
         observe(Type::Any, held, Vec::new()),
-        "{format: @value.v2 typeInfo: @any value: \
-         {kind: @interface held: {format: @value.v2 typeInfo: @u8 value: 200u8}}}"
+        "{format = @value.v2 typeInfo = @any value = \
+         {kind = @interface held = {format = @value.v2 typeInfo = @u8 value = 200u8}}}"
     );
 }
 
@@ -370,7 +370,7 @@ fn structural_keys_order_component_wise() {
 }
 
 fn declared_text(path: &str) -> String {
-    format!("{{kind: @declared path: @{path} seed: \"{SEED}\" arguments: []}}")
+    format!("{{kind = @declared path = @{path} seed = \"{SEED}\" arguments = []}}")
 }
 
 /// A declared record keeps declaration order and carries its `typeInfo`.
@@ -400,8 +400,8 @@ fn a_declared_record_is_observed_canonically() {
             vec![definition]
         ),
         format!(
-            "{{format: @value.v2 typeInfo: {ty} value: \
-             {{kind: @record typeInfo: {ty} fields: {{y: 2i32 x: 1i32}}}}}}"
+            "{{format = @value.v2 typeInfo = {ty} value = \
+             {{kind = @record typeInfo = {ty} fields = {{y = 2i32 x = 1i32}}}}}}"
         )
     );
 }
@@ -435,8 +435,8 @@ fn a_variant_is_observed_canonically() {
     assert_eq!(
         observe(shape_type.clone(), circle, vec![shape()]),
         format!(
-            "{{format: @value.v2 typeInfo: {ty} value: \
-             {{kind: @enum typeInfo: {ty} variant: @circle payload: {{radius: 1.5f64}}}}}}"
+            "{{format = @value.v2 typeInfo = {ty} value = \
+             {{kind = @enum typeInfo = {ty} variant = @circle payload = {{radius = 1.5f64}}}}}}"
         )
     );
     let empty = construct(
@@ -449,7 +449,7 @@ fn a_variant_is_observed_canonically() {
     assert_eq!(
         observe(shape_type, empty, vec![shape()]),
         format!(
-            "{{format: @value.v2 typeInfo: {ty} value: {{kind: @enum typeInfo: {ty} variant: @empty}}}}"
+            "{{format = @value.v2 typeInfo = {ty} value = {{kind = @enum typeInfo = {ty} variant = @empty}}}}"
         )
     );
 }
@@ -473,7 +473,7 @@ fn a_wrapper_is_observed_canonically() {
     assert_eq!(
         observe(Type::Declared(meters, Vec::new()), value, vec![definition]),
         format!(
-            "{{format: @value.v2 typeInfo: {ty} value: {{kind: @wrapper typeInfo: {ty} value: 5u32}}}}"
+            "{{format = @value.v2 typeInfo = {ty} value = {{kind = @wrapper typeInfo = {ty} value = 5u32}}}}"
         )
     );
 }

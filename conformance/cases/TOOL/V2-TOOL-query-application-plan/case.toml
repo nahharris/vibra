@@ -7,7 +7,7 @@ description = "05-tooling.md#structural-position-and-semantic-envelope: applying
 [inputs]
 tree = "tree"
 project = "tree/project.vibon"
-subject = 'src/app/main.vib:108'
+subject = 'src/app/main.vib:86'
 include = ["signature"]
 
 [expect]

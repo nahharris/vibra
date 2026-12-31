@@ -1,22 +1,21 @@
 fn main
-  returns r: I32
+  {} r: I32
   do
-    let i: Iter be Once(Option.none()) endlet
+    let i: Iter = (Once (Option.none))
     return 1i32
 endfn
 
-type Once of Option(U8)
-  impl Iter
-    type Item of U8 endtype
+type Once = (Option U8)
+  do impl Iter
+    do type Item = U8
     fn next
-      takes {value: Self}
-      returns step: Option({Item Self})
+      {value: Self} step: (Option {Item Self})
       do
         match value
-          case Once(Option.some(value: item))
-            return Option.some(value: {item Once(Option.none())})
-          case Once(Option.none())
-            return Option.none()
+          case (Once (Option.some value = item)) do
+            return (Option.some value = {item (Once (Option.none))}) endcase
+          case (Once (Option.none)) do
+            return (Option.none) endcase
         endmatch
     endfn
   endimpl

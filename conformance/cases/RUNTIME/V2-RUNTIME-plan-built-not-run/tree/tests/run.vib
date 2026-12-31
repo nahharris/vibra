@@ -1,5 +1,5 @@
-use @std.assert enduse
+use @std.assert
 
-use @app.main enduse
+use @app.main
 
-test "builds" do let _ be main.spin() endlet assert.true(true) endtest
+test "builds" {} do let _ = (main.spin) (assert.true true) endtest

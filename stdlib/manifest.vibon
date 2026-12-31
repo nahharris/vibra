@@ -1,95 +1,95 @@
 {
-  format: @stdlibManifest.v2
-  package: {name: "std" version: "0.0.2"}
-  modules: [
+  format = @stdlibManifest.v2
+  package = {name = "std" version = "0.0.2"}
+  modules = [
     {
-      path: @std.assert
-      digest: "sha256:3b1bda27eab44686174674c93b9824da837752a30db44c6145352cff68d8c9fd"
-      languageRoles: []
+      path = @std.assert
+      digest = "sha256:4261f8f7d763a5ccd22bce9ebe31a063d51d3182dc526ea6c8286a18bb9f158b"
+      languageRoles = []
     }
     {
-      path: @std.bool
-      digest: "sha256:13417f012cb71cb05c87bd81d44acd5d90c89285f8c93e15c9593c03bfe9f70a"
-      languageRoles: [@bool]
+      path = @std.bool
+      digest = "sha256:b1d1eac8570dfea04d34316739804578f13e3a1f75366666f77981558c1724f2"
+      languageRoles = [@bool]
     }
     {
-      path: @std.builtin
-      digest: "sha256:80f1280a0490a7916755e886d81c35236aa1416c245764be26267f23e11bfe7c"
-      languageRoles: [@dict]
+      path = @std.builtin
+      digest = "sha256:f667be0f9cee04d11d16135199c95995fdb4b831d7447c7d10578c314aced92b"
+      languageRoles = [@dict]
     }
     {
-      path: @std.bytes
-      digest: "sha256:7d70f3ced78044f67efb2a4cd433b1d624597dadf6657613b830f229cab692c6"
-      languageRoles: [@bytes]
+      path = @std.bytes
+      digest = "sha256:c1560f934f2d0ee67931860883f39d197aeec553068bb4922b0ee7b983084c84"
+      languageRoles = [@bytes]
     }
     {
-      path: @std.core
-      digest: "sha256:ca08993f7a1bdd95304a53dc4d6aec8983581ca1564ee1b7cf4e3351bdf8dc9a"
-      languageRoles: [@encodable @equatable @ordered]
+      path = @std.core
+      digest = "sha256:81fc4578fefc8575bce00879ca12e1bdf8d3639db14f49d00032691883f6e7c9"
+      languageRoles = [@encodable @equatable @ordered]
     }
     {
-      path: @std.env
-      digest: "sha256:7580b660bc1e57774fbc58e6c6fd7edd9611aca2cf2ecb2301916ed28e585b41"
-      languageRoles: []
+      path = @std.env
+      digest = "sha256:5309f4a35395a6dbace4bea464a218f6f24e2944aa504b10384fc9a9b0b16932"
+      languageRoles = []
     }
     {
-      path: @std.fs
-      digest: "sha256:bfe8de5d0ccb2be343f2160b1e1d2f001defa8a9c2a415f9bacd4619823ac3b4"
-      languageRoles: []
+      path = @std.fs
+      digest = "sha256:cadf64aeadc531cf2ba2cef707f8bd82d6853791e99cc02ec1a009cd22d44fbc"
+      languageRoles = []
     }
     {
-      path: @std.io
-      digest: "sha256:f1335e16a178239801cad3dcc018873adc66b62107c2b60d72b969d1c2bb5612"
-      languageRoles: []
+      path = @std.io
+      digest = "sha256:e02f68c5c7d37b59d3dff75c4901df81bdda91fa6ef96a9ca0d468228932cdb9"
+      languageRoles = []
     }
     {
-      path: @std.iter
-      digest: "sha256:3328d9d52161f58d2adacd03043954ded8e920bb507ea2478e7616f1c93eced7"
-      languageRoles: [@iter]
+      path = @std.iter
+      digest = "sha256:58e4eb49325bc730a80c37b8b1f3e4289e77e849f35866ba98653439ca2a8dfa"
+      languageRoles = [@iter]
     }
     {
-      path: @std.option
-      digest: "sha256:6224627fc38f460e20cea84e7419381e7aee739449af907abe7733f316ef959f"
-      languageRoles: [@option]
+      path = @std.option
+      digest = "sha256:b8f07c80051eab570643de732ebd96717809bd607286cd422ceb5104e5f00096"
+      languageRoles = [@option]
     }
     {
-      path: @std.policy
-      digest: "sha256:9c2986aa7fd2ed4177ee976ccfa2bb22893780412c6b12a8333ec429354408ff"
-      languageRoles: []
+      path = @std.policy
+      digest = "sha256:031fa1147bf967d90df3500234efdb7cafd707e7019fa89e53a26d6ff123583c"
+      languageRoles = []
     }
     {
-      path: @std.process
-      digest: "sha256:404a618cdef3c83f9c9d48507cb589b68fe5b4b5a9460a9d124a931a809c407c"
-      languageRoles: []
+      path = @std.process
+      digest = "sha256:339942a72847478fb7b1902c514218cbcd27f574362789baa3d1bb9943d7cd3e"
+      languageRoles = []
     }
     {
-      path: @std.random
-      digest: "sha256:eee207c30d45df1d7f73758f686a753400063b5cc21df55fe04bbbe194afbf71"
-      languageRoles: []
+      path = @std.random
+      digest = "sha256:585cefdb04be93060083a65fcfc4065151b4bd935dcf04e17f8bad25be0d6594"
+      languageRoles = []
     }
     {
-      path: @std.result
-      digest: "sha256:65e3263072955285b838492df574a49afbb958acfadea7c0881d33377b2e224f"
-      languageRoles: [@result]
+      path = @std.result
+      digest = "sha256:f860f7240e9826512e76d4144e0f6fd106fb9a57a242cef1ceb700b53f123967"
+      languageRoles = [@result]
     }
     {
-      path: @std.str
-      digest: "sha256:7b82f2b6d0ddc4c4ce7a08831ba7fa6ad72b4218f127e6b332ed934471b805ad"
-      languageRoles: [@str]
+      path = @std.str
+      digest = "sha256:1ec85c926fa546297e02acb8eed2c2bbd48a0c8d0ffacdfde63976dfd421d6b6"
+      languageRoles = [@str]
     }
     {
-      path: @std.test
-      digest: "sha256:29d0bbddc0efe64db0dfd1a168df24b123054f3fda68b70b7c9502d8c08cdb70"
-      languageRoles: []
+      path = @std.test
+      digest = "sha256:cdf7925d0b5d1d2e9108bcee4694a2c52d475973661c227a93db47600c724892"
+      languageRoles = []
     }
     {
-      path: @std.time
-      digest: "sha256:47f80f2efc8b93b78437dff06921f804782ca30a1d743652f3c4d55c0c73ab1a"
-      languageRoles: []
+      path = @std.time
+      digest = "sha256:14fc57c1fdb8b03f8907a2ba238cd43dfb09cda85dbaaddc890c9eebb6536bab"
+      languageRoles = []
     }
   ]
-  symbols: {
-    compiler: [
+  symbols = {
+    compiler = [
       "assert.equal"
       "assert.false"
       "assert.true"
@@ -328,7 +328,7 @@
       "u8.toU32"
       "u8.toU64"
     ]
-    host: [
+    host = [
       "env.readArgs"
       "env.readVar"
       "fs.metadataStat"
@@ -353,6 +353,6 @@
       "time.nowMonotonic"
       "time.nowWall"
     ]
-    nativeSymbol: []
+    nativeSymbol = []
   }
 }

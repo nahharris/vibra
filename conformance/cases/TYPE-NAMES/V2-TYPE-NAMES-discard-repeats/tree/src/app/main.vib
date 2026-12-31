@@ -1,7 +1,6 @@
 fn f
-  takes {t: {I32 I32 I32}}
-  returns r: I32
+  {t: {I32 I32 I32}} r: I32
   do
-    let {_ _ c} be t endlet
+    let {_ _ c} = t
     return c
 endfn

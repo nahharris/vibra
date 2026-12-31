@@ -1,1 +1,1 @@
-{format: @hostWorld.v2 directories: [] files: [:] args: []}
+{format = @hostWorld.v2 directories = [] files = [=] args = []}

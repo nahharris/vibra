@@ -1,6 +1,5 @@
-fn one(K V)
-  takes {key: K value: V}
-  returns single: Dict(K V)
+fn one
+  {key: K value: V} single: (Dict K V) generic {K V}
   do
-    return [key: value]
+    return [key = value]
 endfn

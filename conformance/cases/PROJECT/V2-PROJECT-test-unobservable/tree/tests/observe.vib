@@ -1,21 +1,17 @@
-use @std.assert enduse
+use @std.assert
 
-test "closures" do
-  let a: Any be
-    fn
-      takes {n: I32}
-      returns m: I32
+test "closures" {} do
+  let a: Any =
+    lambda
+      {n: I32} m: I32
       do
         return n
-    endfn
-  endlet
-  let b: Any be
-    fn
-      takes {n: I32}
-      returns m: I32
+    endlambda
+  let b: Any =
+    lambda
+      {n: I32} m: I32
       do
         return n
-    endfn
-  endlet
-  assert.equal(a b)
+    endlambda
+  (assert.equal a b)
 endtest

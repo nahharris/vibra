@@ -945,11 +945,11 @@ fn performed() -> BTreeSet<&'static str> {
 /// Whether the lowering takes a program that writes a value of `ty`.
 fn is_written(ty: HostType) -> bool {
     let value = match ty {
-        HostType::Str => "let _ be \"a\" endlet",
-        HostType::Bytes => "let _ be Bytes([65u8]) endlet",
-        HostType::U64 => "let _ be 10u64 endlet",
+        HostType::Str => "let _ = \"a\"",
+        HostType::Bytes => "let _ = (Bytes [65u8])",
+        HostType::U64 => "let _ = 10u64",
         HostType::RelativePath => {
-            "let Result.ok(value: _) be RelativePath([\"a.txt\"]) endlet"
+            "let (Result.ok value = _) = (RelativePath [\"a.txt\"])"
         }
         other => panic!(
             "no way to write a value of `{}` is stated here",
@@ -957,12 +957,12 @@ fn is_written(ty: HostType) -> bool {
         ),
     };
     let target = target(
-        &project("", "[:]"),
+        &project("", "[=]"),
         &format!(
-            "use @std.fs.RelativePath enduse
-            use @std.process.ExitCode enduse
-            proc main returns code: ExitCode
-              do {value} return ExitCode(0u8) endproc"
+            "use @std.fs.RelativePath
+            use @std.process.ExitCode
+            proc main {{}} code: ExitCode
+              do {value} return (ExitCode 0u8) endproc"
         ),
     );
     match lower_with_leaves(&target.program, &leaves(&target)) {
@@ -1578,49 +1578,48 @@ fn the_text_rows_are_supported() {
 fn products_with_invariants_and_stored_plans_are_supported() {
     let lowered = |declarations: &str, body: &str| {
         let target = target(
-            &project("", "[:]"),
+            &project("", "[=]"),
             &format!(
-                "use @std.process.ExitCode enduse
-                fn holds takes {{raw: {{low: U8 high: U8}}}} returns ok: Bool
-                  do return Bool.true() endfn
-                proc work returns r: U8 do return 1u8 endproc
+                "use @std.process.ExitCode
+                fn holds {{raw: {{low: U8 high: U8}}}} ok: Bool
+                  do return (Bool.true) endfn
+                proc work {{}} r: U8 do return 1u8 endproc
                 {declarations}
-                proc main returns code: ExitCode
-                  do {body} return ExitCode(0u8) endproc"
+                proc main {{}} code: ExitCode
+                  do {body} return (ExitCode 0u8) endproc"
             ),
         );
         lower_with_leaves(&target.program, &leaves(&target))
             .map(|_| ())
             .map_err(|error| error.to_string())
     };
-    let plain = "type Range of {low: U8 high: U8} endtype";
+    let plain = "type Range = {low: U8 high: U8}";
     for body in [
-        "let _ be {1u8 \"a\"} endlet",
-        "let _ be {} endlet",
-        "let _ be {b: 1u8 a: {2u8 3u8}} endlet",
-        "let _ be Range(high: 2u8 low: 1u8) endlet",
+        "let _ = {1u8 \"a\"}",
+        "let _ = {}",
+        "let _ = {b = 1u8 a = {2u8 3u8}}",
+        "let _ = (Range high = 2u8 low = 1u8)",
         // A plan alone is in the slice.
-        "let _ be work() endlet",
+        "let _ = (work)",
     ] {
         assert_eq!(lowered(plain, body), Ok(()), "{body}");
     }
-    for invariant in ["where holds", "where holds else 7u8"] {
-        let declared =
-            format!("type Range of {{low: U8 high: U8}} {invariant} endtype");
+    for invariant in ["invariant holds", "invariant holds else 7u8 endinvariant"] {
+        let declared = format!("type Range = {{low: U8 high: U8}} {invariant} endtype");
         assert_eq!(
-            lowered(&declared, "let _ be Range(high: 2u8 low: 1u8) endlet"),
+            lowered(&declared, "let _ = (Range high = 2u8 low = 1u8)"),
             Ok(()),
             "{invariant}"
         );
     }
-    let held = "type Held of {plan: Intent(U8)} endtype
-        type Job of Intent(U8) endtype";
+    let held = "type Held = {plan: (Intent U8)}
+        type Job = (Intent U8)";
     for body in [
-        "let _ be {plan: work()} endlet",
-        "let _ be {1u8 work()} endlet",
-        "let _ be Held(plan: work()) endlet",
-        "let _ be {job: Job(work())} endlet",
-        "let _ be {jobs: [work()]} endlet",
+        "let _ = {plan = (work)}",
+        "let _ = {1u8 (work)}",
+        "let _ = (Held plan = (work))",
+        "let _ = {job = (Job (work))}",
+        "let _ = {jobs = [(work)]}",
     ] {
         assert_eq!(lowered(held, body), Ok(()), "{body}");
     }
@@ -1737,30 +1736,29 @@ fn the_cells_are_true_where_the_stepper_is_asked() {
 fn a_host_operation_is_supported_exactly_when_a_program_can_perform_it() {
     let truth = Truth::asking(Executor::Stepper, Column::Windows);
     let lowered = |effects: &str, stream: &str, body: &str| {
-        let directory = "@notes: {provider: @host.fs.directory
-            resource: {kind: @fixedPath path: \"data\"}
-            policy: {format: @scopePolicy.v1 family: @filesystem expression:
-              {kind: @fileRule root: @notes prefix: [] depth: @tree
-               actions: [@read] names: {kind: @anyName}}} after: []}";
+        let directory = "@notes = {provider = @host.fs.directory
+            resource = {kind = @fixedPath path = \"data\"}
+            policy = {format = @scopePolicy.v1 family = @filesystem expression =
+              {kind = @fileRule root = @notes prefix = [] depth = @tree
+               actions = [@read] names = {kind = @anyName}}} after = []}";
         let target = target(
             &project(
                 &format!("@std.fs.DirReadBytes @std.io.{effects}"),
                 &format!(
-                    "[{directory} @stream: {{provider: {stream}
-                      resource: {{kind: @processStream}} after: []}}]"
+                    "[{directory} @stream = {{provider = {stream}
+                      resource = {{kind = @processStream}} after = []}}]"
                 ),
             ),
             &format!(
-                "use @std.fs.DirReadBytes enduse
-                use @std.fs.RelativePath enduse
-                use @std.io.{effects} enduse
-                use @std.process.ExitCode enduse
-                proc main takes {{notes: DirReadBytes stream: {effects}}}
-                  returns code: ExitCode performs {{DirReadBytes {effects}}}
+                "use @std.fs.DirReadBytes
+                use @std.fs.RelativePath
+                use @std.io.{effects}
+                use @std.process.ExitCode
+                proc main {{notes: DirReadBytes stream: {effects}}} code: ExitCode performs {{DirReadBytes {effects}}}
                   do
-                    let Result.ok(value: at) be RelativePath([\"a.txt\"]) endlet
+                    let (Result.ok value = at) = (RelativePath [\"a.txt\"])
                     {body}
-                    return ExitCode(0u8)
+                    return (ExitCode 0u8)
                   endproc"
             ),
         );
@@ -1771,10 +1769,10 @@ fn a_host_operation_is_supported_exactly_when_a_program_can_perform_it() {
     let write = lowered(
         "StdoutBytes",
         "@host.io.stdout",
-        "let Result.ok(value: text) be await DirReadBytes.read(notes at) else
-           return ExitCode(1u8)
+        "let (Result.ok value = text) = await (DirReadBytes.read notes at) otherwise
+           return (ExitCode 1u8)
          endlet
-         let _ be await StdoutBytes.write(stream text) endlet",
+         let _ = await (StdoutBytes.write stream text)",
     );
     assert_eq!(write, Ok(()));
     assert!(truth.performed.contains("io.stdoutBytes"));
@@ -1782,7 +1780,7 @@ fn a_host_operation_is_supported_exactly_when_a_program_can_perform_it() {
     let read = lowered(
         "StdinBytes",
         "@host.io.stdin",
-        "let _ be await StdinBytes.read(stream 10u64) endlet",
+        "let _ = await (StdinBytes.read stream 10u64)",
     );
     assert_eq!(read, Ok(()));
     for operation in ["io.stdinBytes", "io.stdinText", "random.generateBytes"] {
@@ -1905,8 +1903,8 @@ fn every_gap_has_an_owner() {
     for (owner, message) in [
         ("", "the gap of form `Expr::Literal` has no owner"),
         (
-            "v0.0.3-m4",
-            "form `Expr::Literal`: the owner `v0.0.3-m4` is no milestone of v0.0.3",
+            "v0.0.3-m5",
+            "form `Expr::Literal`: the owner `v0.0.3-m5` is no milestone of v0.0.3",
         ),
     ] {
         let mut row = fields(&text, kind, name);

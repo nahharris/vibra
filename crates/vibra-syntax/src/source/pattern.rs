@@ -25,6 +25,7 @@ pub(crate) fn read_pattern<'a>(
         | SyntaxKind::Character
         | SyntaxKind::Integer
         | SyntaxKind::Atom
+        | SyntaxKind::Paren
         | SyntaxKind::Path
         | SyntaxKind::Brace
         | SyntaxKind::Bracket => true,
@@ -34,25 +35,13 @@ pub(crate) fn read_pattern<'a>(
         return None;
     }
     *at += 1;
-    let applied = (node.kind() == SyntaxKind::Path)
-        .then(|| items.get(*at).copied())
-        .flatten()
-        .filter(|paren| paren.kind() == SyntaxKind::Paren);
-    if applied.is_some() {
-        *at += 1;
-    }
-    Some(Pattern {
-        node,
-        applied,
-        text,
-    })
+    Some(Pattern { node, text })
 }
 
 /// One pattern.
 #[derive(Clone, Copy, Debug)]
 pub struct Pattern<'a> {
     node: &'a CstNode,
-    applied: Option<&'a CstNode>,
     text: &'a str,
 }
 
@@ -89,9 +78,9 @@ fn entries<'a>(group: &'a CstNode, text: &'a str) -> Entries<'a> {
     let items = group_entries(group);
     let mut positional = Vec::new();
     let mut labelled = Vec::new();
-    let mut at = 0;
+    let mut at = usize::from(group.kind() == SyntaxKind::Paren);
     while at < items.len() {
-        let label = read_label(&items, &mut at, text);
+        let label = read_label(&items, &mut at, text, "=");
         let Some(pattern) = read_pattern(&items, &mut at, text) else {
             break;
         };
@@ -116,18 +105,18 @@ impl<'a> Pattern<'a> {
         let text = self.text;
         match self.node.kind() {
             SyntaxKind::Punctuation => PatternForm::Discard,
-            SyntaxKind::Path => {
-                let path = Path::of(self.node, text);
-                match self.applied {
-                    Some(paren) => {
-                        let (positional, labelled) = entries(paren, text);
-                        PatternForm::Apply {
-                            path,
-                            positional,
-                            labelled,
-                        }
-                    }
-                    None => PatternForm::Path(path),
+            SyntaxKind::Path => PatternForm::Path(Path::of(self.node, text)),
+            SyntaxKind::Paren => {
+                let items = group_entries(self.node);
+                let Some(head) = items.first() else {
+                    return PatternForm::Literal(self.node);
+                };
+                let path = Path::of(head, text);
+                let (positional, labelled) = entries(self.node, text);
+                PatternForm::Apply {
+                    path,
+                    positional,
+                    labelled,
                 }
             }
             SyntaxKind::Brace => {

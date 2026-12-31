@@ -178,13 +178,13 @@ fn the_pilot_shapes_are_negative_examples() {
         (
             "recordAsTuple.vib",
             "@type.mismatch",
-            "{first second} be",
+            "{first second} =",
             "{first second}",
         ),
         (
             "importMissing.vib",
             "@name.unknownSymbol",
-            "RelativePath([])",
+            "RelativePath [])",
             "RelativePath",
         ),
         (
@@ -224,11 +224,11 @@ fn the_pilot_shapes_are_negative_examples() {
         "the shape section says a file declares no module"
     );
     assert!(
-        section(&card, "## Declarations").contains("use @std.fs.RelativePath enduse"),
+        section(&card, "## Declarations").contains("use @std.fs.RelativePath"),
         "the declarations section shows the import"
     );
     assert!(
-        section(&card, "### Patterns").contains("{first: f second: s}"),
+        section(&card, "### Patterns").contains("{first = f second = s}"),
         "the patterns section shows the record form"
     );
 }
@@ -333,7 +333,7 @@ fn the_examples_are_answered() {
     assert!(
         document
             .canonical_bytes()
-            .starts_with("{format: @referenceExamples.v2 examples: [{path: "),
+            .starts_with("{format = @referenceExamples.v2 examples = [{path = "),
         "{text}"
     );
     assert!(text.ends_with("}\n"), "one final LF");
@@ -365,8 +365,8 @@ fn the_examples_are_answered() {
     }
     let canonical = document.canonical_bytes();
     let extra = canonical.replacen(
-        "{format: @referenceExamples.v2",
-        "{format: @referenceExamples.v2 extra: 1i32",
+        "{format = @referenceExamples.v2",
+        "{format = @referenceExamples.v2 extra = 1i32",
         1,
     );
     assert_ne!(extra, canonical);
@@ -551,8 +551,8 @@ fn the_card_follows_the_grammar_data() {
     let grammar = data::grammar().expect("the grammar document");
     let current = Lists::current().expect("the lists");
     let changed = grammar
-        .replacen("reservedWords: [", "reservedWords: [\"zzz\" ", 1)
-        .replacen("closer: \"endlet\"", "closer: \"endbind\"", 1);
+        .replacen("reservedWords = [", "reservedWords = [\"zzz\" ", 1)
+        .replacen("closer = \"endlet\"", "closer = \"endbind\"", 1);
     assert_ne!(changed, grammar);
     let lists = Lists::read(&changed, current.prelude.clone(), current.modules.clone())
         .expect("a grammar document");
@@ -562,12 +562,15 @@ fn the_card_follows_the_grammar_data() {
     );
     let registered = examples::registered().expect("the examples");
     let card = card::render(TEMPLATE, &lists, &registered).expect("it renders");
-    assert!(card.contains("Reserved words: `zzz`, `as`"), "the new word");
+    assert!(
+        card.contains("Reserved words: `zzz`, `await`"),
+        "the new word"
+    );
     assert!(card.contains("`let ... endbind`"), "the changed closer");
     let fault = card_list_faults(&card).expect_err("the card left its tables");
     assert!(fault.contains("`constructs`"), "{fault}");
     assert!(
-        Lists::read("{format: @referenceGrammar.v2}", Vec::new(), Vec::new()).is_err()
+        Lists::read("{format = @referenceGrammar.v2}", Vec::new(), Vec::new()).is_err()
     );
 }
 
@@ -612,7 +615,7 @@ fn the_template_spells_no_list() {
         for word in span.split(|character: char| !character.is_ascii_alphanumeric()) {
             if word.starts_with("end") && word.len() > 3 {
                 assert!(
-                    closers.contains(&word),
+                    closers.contains(&word) || keyword::SEPARATORS.contains(&word),
                     "`{word}` is no closer of the reader"
                 );
             }
@@ -729,7 +732,7 @@ fn every_fence_of_the_card_stands_alone() {
 #[test]
 fn a_source_without_a_final_line_break_keeps_its_fence_alone() {
     let lists = Lists::current().expect("the lists");
-    let body = "fn one\n  returns n: I32\n  do\n    return 1i32\nendfn";
+    let body = "fn one {} n: I32\n  do\n    return 1i32\nendfn";
     for source in [body.to_owned(), format!("{body}\n")] {
         let shown = [Example {
             path: "one.vib",
@@ -781,11 +784,11 @@ fn the_card_says_where_await_is_valid() {
         &[
             (
                 "src/app/m.vib",
-                "proc work\n  returns n: I32\n  visibility @public\n  do\n    return 1i32\nendproc\n",
+                "proc work {} n: I32\n  visibility @public\n  do\n    return 1i32\nendproc\n",
             ),
             (
                 "tests/t.vib",
-                "use @std.assert enduse\n\nuse @app.m enduse\n\ntest \"t\"\n  do\n    let k be await m.work() endlet\n    assert.equal(k 1i32)\nendtest\n",
+                "use @std.assert\n\nuse @app.m\n\ntest \"t\" {}\n  do\n    let k = await (m.work)\n    (assert.equal k 1i32)\nendtest\n",
             ),
         ],
     );

@@ -1,14 +1,14 @@
-use @app.source.Source enduse
+use @app.source.Source
 
-type Square of I32
+type Square = I32
   visibility @public
-  impl Source
-    type Item of I32 endtype
-    fn first
-      takes {value: Self}
-      returns item: Item
+  do
+    impl Source
       do
-        return 4i32
-    endfn
-  endimpl
+        type Item = I32
+        fn first {value: Self} item: Item
+          do
+            return 4i32
+        endfn
+    endimpl
 endtype

@@ -65,7 +65,7 @@ fn shape(text: &str) -> String {
 
 #[test]
 fn a_word_only_atom_is_one_leaf_whose_canonical_text_is_its_text() {
-    let text = "let a: Atom be @some.nested.atom endlet";
+    let text = "let a: Atom = @some.nested.atom";
     let document = parse_source(None, text.as_bytes());
     assert!(
         document.diagnostics().is_empty(),
@@ -113,10 +113,10 @@ fn a_value_part_holds_the_value_written() {
     assert_eq!(shape("@(@(@a))"), "v");
     assert_eq!(canonical("@(@(@a))"), "@(@(@a))");
     assert_eq!(shape("@some.(@nested.atom)"), "wv");
-    assert_eq!(shape("@({key: @value key2: \"value2\"})"), "v");
+    assert_eq!(shape("@({key = @value key2 = \"value2\"})"), "v");
     assert_eq!(
-        canonical("@({key: @value key2: \"value2\"})"),
-        "@({key: @value key2: \"value2\"})"
+        canonical("@({key = @value key2 = \"value2\"})"),
+        "@({key = @value key2 = \"value2\"})"
     );
     let text = "@\"some/file/path.vibon\".targets.(@gate).effects";
     assert_eq!(shape(text), "swvw");
@@ -137,7 +137,7 @@ fn a_value_part_holds_the_value_written() {
         parts.as_slice(),
         [AtomPart::Value(DataValue::Atom(inner))] if inner == "@(@a)"
     ));
-    let text = "@({key: @value key2: \"value2\"})";
+    let text = "@({key = @value key2 = \"value2\"})";
     let (document, _) = read(text);
     let parts = Atom::of(atoms(&document)[0], text).unwrap().parts();
     let [AtomPart::Value(DataValue::Record(fields))] = parts.as_slice() else {
@@ -169,8 +169,8 @@ fn a_part_that_is_no_word_string_or_value_is_an_invalid_name_over_the_atom() {
         "@a.(\"\"\"doc\"\"\")",
         "@a.\"\\q\"",
         "@a.(1x)",
-        "@a.([1u8: 2u8 1u8: 3u8])",
-        "@a.({k: 1 k: 2})",
+        "@a.([1u8 = 2u8 1u8: 3u8])",
+        "@a.({k = 1 k = 2})",
         "@a.(300u8)",
         "@a.(@b.)",
         "@a.(@b.(c))",
@@ -219,7 +219,7 @@ fn a_paren_after_a_word_ends_the_atom() {
             (TokenKind::Identifier, "foo"),
         ]
     );
-    let source = "let x: Atom be @thing(0).foo endlet";
+    let source = "let x: Atom = (@thing 0).foo";
     let document = parse_source(None, source.as_bytes());
     assert!(
         document.diagnostics().is_empty(),
@@ -231,14 +231,14 @@ fn a_paren_after_a_word_ends_the_atom() {
 #[test]
 fn a_brace_or_bracket_is_no_part() {
     // `@this` is an atom; the record after it is a second value.
-    let text = "@this{is: \"not\"}";
+    let text = "@this{is = \"not\"}";
     let document = parse_data(None, text.as_bytes());
     assert_eq!(
         codes(document.diagnostics()),
         [(SyntaxInvalidForm, 5, text.len())]
     );
     // `@neither.` has an empty part; the dict after it is a second value.
-    let text = "@neither.[\"this\": @is]";
+    let text = "@neither.[\"this\" = @is]";
     let document = parse_data(None, text.as_bytes());
     assert_eq!(
         codes(document.diagnostics()),
@@ -265,9 +265,9 @@ const SPELLINGS: &[&[&str]] = &[
     ],
     &["@a.(1u8)"],
     &["@a.\"1\""],
-    &["@a.({k: 1})", "@a.({ k: 1 })", "@a.({k:1})"],
-    &["@k.({a: 2 b: 1})", "@k.({b: 1 a: 2})"],
-    &["@x.([1: @z 2: @y])", "@x.([2: @y 1: @z])"],
+    &["@a.({k = 1})", "@a.({ k = 1 })", "@a.({k=1})"],
+    &["@k.({a = 2 b = 1})", "@k.({b = 1 a = 2})"],
+    &["@x.([1 = @z 2 = @y])", "@x.([2 = @y 1 = @z])"],
     &["@x.([1 2])"],
     &["@x.([2 1])"],
     &["@a.b.c"],
@@ -281,7 +281,7 @@ const SPELLINGS: &[&[&str]] = &[
     &["@a.(true)"],
     &["@a.(void)"],
     &["@a.({})"],
-    &["@a.([:])"],
+    &["@a.([=])"],
     &["@a.([])"],
 ];
 
@@ -314,9 +314,9 @@ fn equal_atoms_have_one_canonical_text_and_different_atoms_two() {
     }
     assert_eq!(canonical("@a.\"\\u{41}\""), "@a.\"A\"");
     assert_eq!(canonical("@a.( 1 )"), "@a.(1)");
-    assert_eq!(canonical("@a.({ k: 1 })"), "@a.({k: 1})");
-    assert_eq!(canonical("@k.({b: 1 a: 2})"), "@k.({a: 2 b: 1})");
-    assert_eq!(canonical("@x.([2: @y 1: @z])"), "@x.([1: @z 2: @y])");
+    assert_eq!(canonical("@a.({ k = 1 })"), "@a.({k = 1})");
+    assert_eq!(canonical("@k.({b = 1 a = 2})"), "@k.({a = 2 b = 1})");
+    assert_eq!(canonical("@x.([2 = @y 1 = @z])"), "@x.([1 = @z 2 = @y])");
     assert_eq!(canonical("@a.( @a.b )"), "@a.(@a.b)");
 }
 
@@ -336,7 +336,7 @@ fn the_reader_holds_the_canonical_text_as_the_value() {
         .collect::<Vec<_>>();
     assert_eq!(texts, ["@a.\"A\"", "@a.(1)"]);
     // Two spellings of one atom are one dict key.
-    let document = parse_data(None, b"[@a.\"A\": 1 @a.\"\\u{41}\": 2]");
+    let document = parse_data(None, b"[@a.\"A\" = 1 @a.\"\\u{41}\" = 2]");
     assert_eq!(
         document
             .diagnostics()
@@ -345,7 +345,7 @@ fn the_reader_holds_the_canonical_text_as_the_value() {
         Some(vibra_diagnostics::DiagnosticCode::DataDuplicateKey)
     );
     // A word and a string are two keys.
-    let document = parse_data(None, b"[@a.b: 1 @a.\"b\": 2]");
+    let document = parse_data(None, b"[@a.b = 1 @a.\"b\" = 2]");
     assert!(document.diagnostics().is_empty());
 }
 

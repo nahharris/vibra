@@ -1,9 +1,9 @@
-type Pair of {left: I32}
-  fn first takes {pair: Self} returns r: I32 do
-    return I32.add(pair.left 1i32)
+type Pair = {left: I32}
+  do fn first {pair: Self} r: I32 do
+    return (I32.add pair.left 1i32)
   endfn
 endtype
 
-fn bad returns r: I32 do
+fn bad {} r: I32 do
   return "x"
 endfn

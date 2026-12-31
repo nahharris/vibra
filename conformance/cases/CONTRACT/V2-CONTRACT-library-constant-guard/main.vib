@@ -1,10 +1,10 @@
-type Positive of I32
-  where fn takes {n: I32} returns ok: Bool do return Ordered.greater(n 0i32) endfn
-  else {Bytes([1u8]) Str(['é'])}
+type Positive = I32
+  invariant lambda {n: I32} ok: Bool do return (Ordered.greater n 0i32) endlambda
+  else {(Bytes [1u8]) (Str ['é'])} endinvariant
 endtype
-fn main returns r: U8 do
-  match Positive(0i32)
-    case Result.err(error: {Bytes([n]) "é"}) return n
-    case _ return 0u8
+fn main {} r: U8 do
+  match (Positive 0i32)
+    case (Result.err error = {(Bytes [n]) "é"}) do return n endcase
+    case _ do return 0u8 endcase
   endmatch
 endfn

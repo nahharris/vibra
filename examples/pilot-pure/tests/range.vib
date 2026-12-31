@@ -1,31 +1,32 @@
-use @std.assert enduse
+use @std.assert
 
-use @pilot.range enduse
+use @pilot.range
 
-test "an ordered range has its span"
+test "an ordered range has its span" {}
   do
-    assert.equal(3i32 range.spanOr(2i32 5i32 -7i32))
+    (assert.equal 3i32 (range.spanOr 2i32 5i32 -7i32))
 endtest
 
-test "a reversed range gives the fallback"
+test "a reversed range gives the fallback" {}
   do
-    assert.equal(-7i32 range.spanOr(5i32 2i32 -7i32))
+    (assert.equal -7i32 (range.spanOr 5i32 2i32 -7i32))
 endtest
 
-test "equal bounds span zero"
+test "equal bounds span zero" {}
   do
-    assert.equal(0i32 range.spanOr(4i32 4i32 -7i32))
+    (assert.equal 0i32 (range.spanOr 4i32 4i32 -7i32))
 endtest
 
-test "the constant reversed range is handled"
+test "the constant reversed range is handled" {}
   do
-    assert.equal(-7i32 range.reversedSpanOr(-7i32))
+    (assert.equal -7i32 (range.reversedSpanOr -7i32))
 endtest
 
-test "a reversed construction is the error"
+test "a reversed construction is the error" {}
   do
-    assert.equal(
-      Result.err(error: range.RangeError.invalid())
-      range.makeRange(5i32 2i32)
+    (
+      assert.equal
+      (Result.err error = (range.RangeError.invalid))
+      (range.makeRange 5i32 2i32)
     )
 endtest

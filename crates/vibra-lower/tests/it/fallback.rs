@@ -8,12 +8,12 @@ use vibra_ir::Value;
 use vibra_lower::form;
 
 const SOURCE: &str = r#"
-    fn subject returns r: Option({Str Option(U8)}) do
-      return Option.some(value: {"child" Option.none()})
+    fn subject {} r: (Option {Str (Option U8)}) do
+      return (Option.some value = {"child" (Option.none)})
     endfn
-    fn sample returns r: Str do
-      let outer be "outer" endlet
-      let Option.some(value: {child Option.some(value: _)}) be subject() else
+    fn sample {} r: Str do
+      let outer = "outer"
+      let (Option.some value = {child (Option.some value = _)}) = (subject) otherwise
         return outer
       endlet
       return child
@@ -22,15 +22,15 @@ const SOURCE: &str = r#"
 #[test]
 fn fallback_releases_full_and_empty_projections_and_reads_outer_scope() {
     for (input, expected) in [
-        ("Option.none()", "outer"),
-        (r#"Option.some(value: {"child" Option.none()})"#, "outer"),
+        ("(Option.none)", "outer"),
+        (r#"(Option.some value = {"child" (Option.none)})"#, "outer"),
         (
-            r#"Option.some(value: {"child" Option.some(value: 1u8)})"#,
+            r#"(Option.some value = {"child" (Option.some value = 1u8)})"#,
             "child",
         ),
     ] {
         let source =
-            SOURCE.replace(r#"Option.some(value: {"child" Option.none()})"#, input);
+            SOURCE.replace(r#"(Option.some value = {"child" (Option.none)})"#, input);
         let program = agrees(&source, Value::Str(expected.into()));
         let calls = program
             .functions
@@ -50,8 +50,8 @@ fn fallback_releases_full_and_empty_projections_and_reads_outer_scope() {
 #[test]
 fn fallback_return_is_an_exit_candidate() {
     let guarded = SOURCE.replace(
-        "returns r: Str do",
-        r#"returns r: Str ensures false else "replacement" do"#,
+        "{} r: Str do",
+        r#"{} r: Str ensures false else "replacement" endensures do"#,
     );
     agrees(&guarded, Value::Str("replacement".into()));
 }
@@ -73,7 +73,7 @@ fn fallback_cannot_read_a_partial_binding_or_shadow_an_outer_name() {
 #[test]
 fn fallback_preflight_checks_even_a_dead_nested_pattern() {
     let source = SOURCE
-        .replace("Option.none()", "Option.some(value: 1u8)")
+        .replace("(Option.none)", "(Option.some value = 1u8)")
         .replace("return outer", "$REFUSED return outer");
     assert_eq!(crate::refusal_in(&source), form::OTHER_LITERAL);
 }

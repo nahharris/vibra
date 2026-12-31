@@ -1,8 +1,8 @@
-use @std.assert enduse
+use @std.assert
 
-use @app.math enduse
+use @app.math
 
-test "doubles"
+test "doubles" {}
   do
-    assert.equal(4i32 math.double(2i32))
+    (assert.equal 4i32 (math.double 2i32))
 endtest

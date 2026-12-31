@@ -1,2 +1,2 @@
-fn f returns r: U64 do return pad("x" depth: 1u64) endfn
-fn pad takes {s: Str} labelled {width: U64 be 4u64} returns r: U64 do return width endfn
+fn f {} r: U64 do return (pad "x" depth = 1u64) endfn
+fn pad {s: Str width: U64 = 4u64} r: U64 do return width endfn

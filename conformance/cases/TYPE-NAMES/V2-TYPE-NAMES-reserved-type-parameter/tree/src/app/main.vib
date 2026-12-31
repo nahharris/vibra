@@ -1,1 +1,1 @@
-type Box(Option) of {item: U8} endtype
+type Box = {item: U8} generic {Option} endtype

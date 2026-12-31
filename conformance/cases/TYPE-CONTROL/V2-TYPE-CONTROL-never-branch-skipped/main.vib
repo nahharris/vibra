@@ -1,2 +1,2 @@
-fn main returns r: I32 do return f(true) endfn
-fn f takes {b: Bool} returns r: I32 do let a be if b then 1i32 else return 0i32 endif endlet return a endfn
+fn main {} r: I32 do return (f true) endfn
+fn f {b: Bool} r: I32 do let a = if b do 1i32 else return 0i32 endif return a endfn

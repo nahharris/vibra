@@ -293,7 +293,7 @@ fn two_tests_of_one_module_make_one_edit() {
     let tree = case_tree(ONE);
     tree.write(
         "tests/smoke.vib",
-        "test \"starts\"\n  do\nendtest\n\ntest \"stops\"\n  do\nendtest\n",
+        "test \"starts\" {}\n  do\nendtest\n\ntest \"stops\" {}\n  do\nendtest\n",
     );
     let checked = check(tree.path());
     assert_eq!(codes(&checked), ["@module.missingRequiredImport"]);
@@ -306,7 +306,7 @@ fn two_tests_of_one_module_make_one_edit() {
         .expect("edits");
     assert_eq!(edits.len(), 1, "{document}");
     let replacement = edits[0]["replacement"].as_str().expect("a replacement");
-    assert_eq!(replacement.matches("use @std.assert enduse").count(), 1);
+    assert_eq!(replacement.matches("use @std.assert").count(), 1);
     assert_eq!(resulting(&document), Vec::<String>::new());
 }
 
@@ -451,7 +451,7 @@ fn atk_lint_write() {
     assert_eq!(payload["resultingRevision"], after["workspaceRevision"]);
     assert!(
         tree.read("tests/smoke.vib")
-            .starts_with("use @std.assert enduse\n")
+            .starts_with("use @std.assert\n")
     );
     let (code, again) = lint(tree.path(), &[]);
     assert_eq!(code, 0, "{again}");
@@ -507,7 +507,7 @@ fn padded(length: usize) -> TempDir {
     tree.write(
         "tests/smoke.vib",
         &format!(
-            "test \"starts\"\n  do\n    // {}\nendtest\n",
+            "test \"starts\" {{}}\n  do\n    // {}\nendtest\n",
             "x".repeat(length)
         ),
     );
@@ -604,7 +604,7 @@ fn oversized_refused() {
     assert_eq!(document["payload"]["applied"], true);
     assert!(
         tree.read("tests/smoke.vib")
-            .starts_with("use @std.assert enduse\n")
+            .starts_with("use @std.assert\n")
     );
     drop(tree);
 
@@ -707,7 +707,7 @@ fn one_lint_repairs_every_repeat_of_a_row() {
         (
             "V2-EFFECT-target-effects-duplicate-thrice",
             "project.vibon",
-            "effects: [@std.io.StdoutText]",
+            "effects = [@std.io.StdoutText]",
         ),
     ] {
         let directory = TempDir::new(&format!("lint-{case}"));
@@ -757,15 +757,15 @@ fn one_lint_repairs_every_repeat_of_a_row() {
 fn a_fix_after_a_trailing_comment_keeps_the_blank_line() {
     let directory = TempDir::project(
         "lint-trailing-comment",
-        "{format: @project.v2 package: {name: \"t\" version: \"0.1.0\"} targets: [{name: @app kind: @lib root: \"src/app\"}] dependencies: [:]}",
+        "{format = @project.v2 package = {name = \"t\" version = \"0.1.0\"} targets = [{name = @app kind = @lib root = \"src/app\"}] dependencies = [=]}",
         &[
             (
                 "src/app/ok.vib",
-                "fn one\n  returns n: I32\n  visibility @public\n  do\n    return 1i32\nendfn\n",
+                "fn one {} n: I32\n  visibility @public\n  do\n    return 1i32\nendfn\n",
             ),
             (
                 "tests/t.vib",
-                "use @app.ok enduse // tail\n\ntest \"t\"\n  do\n    let k be ok.one() endlet\nendtest\n",
+                "use @app.ok // tail\n\ntest \"t\" {}\n  do\n    let k = (ok.one)\nendtest\n",
             ),
         ],
     );
@@ -778,7 +778,7 @@ fn a_fix_after_a_trailing_comment_keeps_the_blank_line() {
     assert_eq!(written["payload"]["accepted"], true, "{written}");
     assert_eq!(
         directory.read("tests/t.vib"),
-        "use @app.ok enduse // tail\n\nuse @std.assert enduse\n\ntest \"t\"\n  do\n    let k be ok.one() endlet\nendtest\n"
+        "use @app.ok // tail\n\nuse @std.assert\n\ntest \"t\" {}\n  do\n    let k = (ok.one)\nendtest\n"
     );
     let formatted = line(
         directory.path(),
@@ -814,10 +814,11 @@ const PREVIEW_BOUND: usize = 200_000;
 
 /// The body of [`a_preview_is_refused_where_its_write_would_be`].
 fn preview_refused_where_its_write_is() {
-    let module = "fn one\n  returns n: I32\n  visibility @public\n  do\n    return 1i32\nendfn\n";
+    let module =
+        "fn one {} n: I32\n  visibility @public\n  do\n    return 1i32\nendfn\n";
     let test = |letters: usize| {
         format!(
-            "use @app.m enduse\n\ntest \"t\"\n  do\n    let s be \"{}\" endlet\n    let k be m.one() endlet\nendtest\n",
+            "use @app.m\n\ntest \"t\" {{}}\n  do\n    let s = \"{}\"\n    let k = (m.one)\nendtest\n",
             "a".repeat(letters)
         )
     };
@@ -829,7 +830,7 @@ fn preview_refused_where_its_write_is() {
         let tree = |label: &str| {
             TempDir::project(
                 label,
-                "{format: @project.v2 package: {name: \"t\" version: \"0.1.0\"} targets: [{name: @app kind: @lib root: \"src/app\"}] dependencies: [:]}",
+                "{format = @project.v2 package = {name = \"t\" version = \"0.1.0\"} targets = [{name = @app kind = @lib root = \"src/app\"}] dependencies = [=]}",
                 &[("src/app/m.vib", module), ("tests/t.vib", &text)],
             )
         };

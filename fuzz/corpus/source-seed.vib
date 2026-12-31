@@ -1,14 +1,12 @@
-use @std.io enduse
+use @std.io
 
-type Cents of I64 endtype
+type Cents = I64
 
 fn splitCents
-  takes {total: Cents parts: I32}
-  labelled {roundUp: Bool be false}
-  returns shares: Result(List(Cents) SplitError)
-  requires Ordered.greaterOrEqual(parts 1i32)
-    else Result.err(error: SplitError.noParts())
+  {total: Cents parts: I32 roundUp: Bool = false} shares: (Result (List Cents) SplitError)
+  requires (Ordered.greaterOrEqual parts 1i32)
+    else (Result.err error = (SplitError.noParts)) endrequires
   do
-    let n: I32 be if roundUp then 1i32 else 0i32 endif endlet
-    return Result.ok(value: divide(total parts roundUp: roundUp))
+    let n: I32 = if roundUp do 1i32 else 0i32 endif
+    return (Result.ok value = (divide total parts roundUp = roundUp))
 endfn

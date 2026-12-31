@@ -85,7 +85,7 @@ fn a_second_definition_is_seen() {
         ),
         (
             "stdlib/src/std/fs.vib",
-            "let s: List(Str) be [\"CONOUT$\"] endlet\n",
+            "let s: (List Str) = [\"CONOUT$\"]\n",
         ),
     ] {
         crate::support::write(&root, relative, text);

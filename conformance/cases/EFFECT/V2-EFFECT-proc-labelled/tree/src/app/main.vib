@@ -1,5 +1,5 @@
-proc double takes {n: I32} returns twice: I32 do
-  return I32.add(n n)
+proc double {n: I32} twice: I32 do
+  return (I32.add n n)
 endproc
-proc scale takes {n: I32} labelled {by: I32 be 2i32} returns r: I32 do return I32.add(n by) endproc
-proc run returns r: I32 do let a be await scale(1i32) endlet return await scale(a by: 3i32) endproc
+proc scale {n: I32 by: I32 = 2i32} r: I32 do return (I32.add n by) endproc
+proc run {} r: I32 do let a = await (scale 1i32) return await (scale a by = 3i32) endproc

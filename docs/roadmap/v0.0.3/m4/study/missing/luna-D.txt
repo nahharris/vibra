@@ -1,0 +1,1 @@
+I can’t access the contents of `D.txt` from this message. Paste the file contents here, and I’ll return the 12 numbered lines exactly as instructed.

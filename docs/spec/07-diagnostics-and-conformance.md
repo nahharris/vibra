@@ -5,6 +5,20 @@ Implementation status: this chapter defines the diagnostics and the evidence
 a release needs. See the [v0.0.3 milestones](../roadmap/v0.0.3/README.md)
 for the measured scope of each suite.
 
+## M4 grammar observations
+
+A prefix application covers its parentheses, with a distinct head before
+its positional and labelled operands. A typed closer belongs to its opener.
+A missing separator has a zero-width span at the second token. Report
+the later occurrence of a duplicate clause or argument. Preserve the
+innermost opener as the related location of a mismatched closer. An
+anonymous constructor without context is `@type.ambiguousInference`.
+For coverage, a guarded arm alone MUST NOT discharge a missing case.
+Data comparisons MUST check exact canonical bytes separately from
+decoded equality. Re-author affected expectations from the target
+grammar. A successful parse of an obsolete spelling as a different tree
+MUST NOT count as the intended observation.
+
 ## Diagnostics are a language surface
 
 Every rejected construct has a structured diagnostic. A diagnostic code is a
@@ -240,9 +254,9 @@ command-line context.
 | an `entry` that is not a module-level `proc` with an entry signature, or that has a bare `requires` | `@project.invalidEntrySignature`, the `entry` field, related to the declaration |
 | access to a private declaration, a static member reached through its type included | `@name.privateAccess`, the reference, or the member's name in the path, related to the declaration |
 | use of a hidden constructor, pattern, or field read | `@name.inaccessibleRepresentation`, the use, related to the type |
-| a name that resolves to nothing: a path part, a `given` key, an `impl` member or choice that is no member of the interface, an entity reference slot | `@name.unknownSymbol`, the name |
+| a name that resolves to nothing: a path part, a `where` key, an `impl` member or choice that is no member of the interface, an entity reference slot | `@name.unknownSymbol`, the name |
 | an entity of the wrong kind: an import of a member, an `impl` target of the wrong kind, a bound that is not an interface, a typed data slot | `@name.wrongEntityKind`, the reference |
-| a repeated module, import, local, test, or `given` key name; an associated type chosen twice in one `impl`; a field repeated in a record type or a record value | `@name.redeclaration`, the later name, related to the earlier |
+| a repeated module, import, local, test, or `where` key name; an associated type chosen twice in one `impl`; a field repeated in a record type or a record value | `@name.redeclaration`, the later name, related to the earlier |
 | two members of one owner with one name, an associated type and another member of its interface included; a callable member supplied twice in one `impl` | `@name.memberCollision`, the later name, related to the first |
 | a repeated type parameter; an associated type with the name of a visible type parameter | `@name.genericRedeclaration`, the later parameter, the associated type, or the `impl` head |
 | a reserved word in a label position | `@name.reservedLabel`, the word |
@@ -272,7 +286,7 @@ Resolution reads only the captured source graph.
 | a VIBON field or entry with no value | `@syntax.invalidForm`, the name or key and its `:` |
 | a VIBON document that holds no value | `@syntax.invalidForm`, the whole document |
 | a section before the declaration's name, or after `do` | `@syntax.invalidForm`, that section |
-| a test's `takes` that is not one bare-name parameter, reported by the reader; one whose type does not resolve to `@std.test.TestWorld`, reported by the checker | `@syntax.invalidForm`, the `takes` section |
+| a test's parameter vector that is not one bare-name parameter, reported by the reader; one whose type does not resolve to `@std.test.TestWorld`, reported by the checker | `@syntax.invalidForm`, the `takes` section |
 | a reserved word in a declaration or binder position; a prelude name declared as a type, interface, type parameter, or binder; a reserved type head declared | `@name.reservedDeclaration`, the name |
 | a repeated record field in VIBON | `@data.duplicateField`, the later field |
 | a repeated dict key in VIBON, after decoding | `@data.duplicateKey`, the later key |
@@ -316,10 +330,10 @@ Every row is an error with no automatic fix.
 | Condition | Code and primary span |
 | --- | --- |
 | a `let` where a statement is not allowed | `@syntax.misplacedBinding`, the `let` |
-| a missing `be`, expression, or `endlet`; crossed or missing closers | `@syntax.invalidForm` or `@syntax.unmatchedDelimiter`, the form or token |
+| a missing `=`, expression, or required `endlet`; crossed or missing closers | `@syntax.invalidForm` or `@syntax.unmatchedDelimiter`, the form or token |
 | a repeated section; a section the declaration does not admit | `@syntax.duplicateSection`, the keyword of the later section; `@syntax.invalidSection`, the section |
 | a `let` or parameter pattern that can fail, with no `else` | `@pattern.refutableBinding`, the pattern |
-| a `let … else` whose pattern cannot fail | `@pattern.irrefutableLetElse`, the pattern |
+| a `let … otherwise` whose pattern cannot fail | `@pattern.irrefutableLetElse`, the pattern |
 | an `else` of a `let` that can complete normally | `@type.mismatch`, the `else` body; an `else` that is one expression statement already reported by the next row at the same span is not reported again |
 | an expression statement whose type is neither `Void` nor `Never` and is not fallible, such as a plan whose `await` was forgotten, its value unused as [Bodies and statements](01-source-language.md#bodies-and-statements) defines | `@type.mismatch`, the statement |
 | a callable body that can run off its end | `@type.missingReturn`, the body; an empty body is the zero-width span right after `do` |
@@ -355,13 +369,13 @@ Every row is an error with no automatic fix.
 | a predicate of the wrong type or shape | `@contract.invalidPredicate`, the predicate |
 | a consequence of the wrong type, not constant where required, or not pure | `@contract.invalidConsequence`, the consequence |
 | a conversion to a plain callable type that would hide a bare `requires` | `@contract.obligationLost`, the conversion, related to the guard |
-| a type invariant that is not a predicate over the representation | `@type.invalidInvariant`, the `where` |
+| a type invariant that is not a predicate over the representation | `@type.invalidInvariant`, the `invariant` |
 | a row, or a target's `effects` list, names one interface twice, under any spelling | `@effect.duplicateRoot`, each later entry, related to the first |
 | the owner of an interface member written in the member's own `performs` | `@effect.duplicateRoot`, that entry, related to the interface's name, since the owner's own entry is never written |
 | a row entry or an `effects` entry that is not an operation interface, one that resolves to nothing included | `@effect.invalidReference`, the entry |
 | a body performs an interface outside its ceiling | `@effect.outsideCeiling`, the first `await` that contributes it |
 | `await` outside a `proc` or test, or of a value that is not a plan; an `await` that is both is reported once, and its operand never as `@type.mismatch` | `@effect.invalidAwait`, the `await` |
-| a ceiling written on a body (a `proc`, an anonymous `proc`, a `test`, or the additive `performs` of a default member) names an interface the body cannot perform, except where [Effect ceilings](03-effects.md#effect-ceilings) withholds the warning | `@contract.unusedEffect` (warning), the entry |
+| a ceiling written on a body (a `proc`, an anonymous `procLambda`, a `test`, or the additive `performs` of a default member) names an interface the body cannot perform, except where [Effect ceilings](03-effects.md#effect-ceilings) withholds the warning | `@contract.unusedEffect` (warning), the entry |
 | the result operand of a written `Proc` or `Intent` type whose row is omitted is a tuple of at least one component, each an operation interface | `@type.suspiciousRow` (warning), the type |
 | an `external` section outside the embedded library | `@syntax.invalidSection`, the section |
 | an external symbol not in the registry | `@external.unknownSymbol`, the symbol |
@@ -415,8 +429,8 @@ type's `Ordered.compare` and `Equatable.equal`, written here in mathematical
 notation, which is not source syntax. For the sized integer types, and for
 them only, the checker reads each of these default members of `Ordered` as
 its defining relation, so the facts apply to a predicate written with one:
-`less(x y)` is x < y, `lessOrEqual(x y)` is x ≤ y, `greater(x y)` is x > y,
-`greaterOrEqual(x y)` is x ≥ y, and `inRange(x low high)` is low ≤ x and
+`(less x y)` is x < y, `(lessOrEqual x y)` is x ≤ y, `(greater x y)` is x > y,
+`(greaterOrEqual x y)` is x ≥ y, and `(inRange x low high)` is low ≤ x and
 x ≤ high. Each reading of ≤ or ≥ also gives its converse: x ≤ y is y ≥ x.
 `min` and `max` are not relations and are not covered.
 
@@ -432,7 +446,7 @@ x ≤ high. Each reading of ≤ or ≥ also gives its converse: x ≤ y is y ≥
 | INT-8 | two integer constants | their comparison, by evaluation |
 
 No fact relates the result of an arithmetic operation to its operands:
-`add` saturates, so `add(x 1) > x` is not a fact. No fact covers `F32`,
+`add` saturates, so `(add x 1) > x` is not a fact. No fact covers `F32`,
 `F64`, or a user implementation of `Ordered`. Adding a fact is a versioned
 change to this table, with a positive case and a nearest negative case.
 
@@ -744,16 +758,16 @@ a child of the list node:
 
 ```vibon
 {
-  format: @tree.v2
-  root: {
-    kind: @data
-    children: [
+  format = @tree.v2
+  root = {
+    kind = @data
+    children = [
       {
-        kind: @list
-        children: [
-          {kind: @punctuation text: "["}
-          {kind: @integer text: "1u8"}
-          {kind: @punctuation text: "]"}
+        kind = @list
+        children = [
+          {kind = @punctuation text = "["}
+          {kind = @integer text = "1u8"}
+          {kind = @punctuation text = "]"}
         ]
       }
     ]
@@ -768,17 +782,17 @@ ends without its closer, which a `@missing` leaf marks. Both faults are
 
 ```vibon
 {
-  format: @tree.v2
-  root: {
-    kind: @data
-    children: [
+  format = @tree.v2
+  root = {
+    kind = @data
+    children = [
       {
-        kind: @list
-        children: [
-          {kind: @punctuation text: "["}
-          {kind: @integer text: "1u8"}
-          {kind: @error children: [{kind: @punctuation text: "}"}]}
-          {kind: @missing text: ""}
+        kind = @list
+        children = [
+          {kind = @punctuation text = "["}
+          {kind = @integer text = "1u8"}
+          {kind = @error children = [{kind = @punctuation text = "}"}]}
+          {kind = @missing text = ""}
         ]
       }
     ]
@@ -806,16 +820,18 @@ span record of its project entry).
 
 ```vibon
 {
-  format: @sourceGraph.v1
-  units: [
+  format = @sourceGraph.v1
+  units = [
     {
-      name: @hello
-      kind: @bin
-      modules: [{path: @hello.main sourceId: "src/hello/main.vib" bytesHex: "70726f63"}]
+      name = @hello
+      kind = @bin
+      modules = [
+        {path = @hello.main sourceId = "src/hello/main.vib" bytesHex = "70726f63"}
+      ]
     }
-    {name: @tests kind: @tests modules: []}
+    {name = @tests kind = @tests modules = []}
   ]
-  dependencies: []
+  dependencies = []
 }
 ```
 
@@ -852,25 +868,25 @@ of its path.
 
 ```vibon
 {
-  format: @resolved.v2
-  package: {name: "hello" version: "0.1.0"}
-  modules: [{path: @hello.main unit: @hello sourceId: "src/hello/main.vib"}]
-  declarations: [
+  format = @resolved.v2
+  package = {name = "hello" version = "0.1.0"}
+  modules = [{path = @hello.main unit = @hello sourceId = "src/hello/main.vib"}]
+  declarations = [
     {
-      identity: "sha256:213e3a01ef10d7c10032616f8ab0da9a97fb729b9f98d723f4beb3158a25e2ad"
-      anchor: {
-        package: "hello"
-        version: "0.1.0"
-        module: @hello.main
-        kind: @proc
-        name: "main"
+      identity = "sha256:213e3a01ef10d7c10032616f8ab0da9a97fb729b9f98d723f4beb3158a25e2ad"
+      anchor = {
+        package = "hello"
+        version = "0.1.0"
+        module = @hello.main
+        kind = @proc
+        name = "main"
       }
-      access: @private
-      span: {sourceId: "src/hello/main.vib" start: 0u64 end: 68u64}
+      access = @private
+      span = {sourceId = "src/hello/main.vib" start = 0u64 end = 68u64}
     }
   ]
-  imports: []
-  references: []
+  imports = []
+  references = []
 }
 ```
 
@@ -886,9 +902,9 @@ of its path.
 
 There is one obligation for each site where a bare guard must be
 discharged: each call of a callable with a bare `requires`, each
-construction of a type with a bare `where`, and the bare `ensures` of each
+construction of a type with a bare `invariant`, and the bare `ensures` of each
 callable, one for its predicate. Only a bare guard has one: a guard with
-`else`, a `where … else` construction included, writes no obligation
+`else`, a `invariant … else` construction included, writes no obligation
 record, even where `GUARD-1` evaluates its predicate. An obligation record
 has the fields of this table. The
 [`check` payload](05-tooling.md#command-payloads) carries the same record
@@ -909,8 +925,8 @@ as JSON, field for field, under the JSON name.
 A refuted obligation is refuted by evaluation, so its `rules` are `["GUARD-1"]`.
 Its counterexample is the [value encoding](06-runtime.md#values) of a record
 keyed by the names the predicate reads, the guarded declaration's parameters or,
-for an `ensures`, its result name, such as `{kind: @record fields: {x: 0i32}}`;
-an anonymous `where` predicate gives the refuting value itself. For the
+for an `ensures`, its result name, such as `{kind = @record fields = {x = 0i32}}`;
+an anonymous `invariant` predicate gives the refuting value itself. For the
 `ensures` of a contract member, `declaration` is the implementation member and
 `span` is the contract's predicate, in the interface's module; its
 `@contract.unproved` is at the implementation's `return`. An anonymous
@@ -929,30 +945,30 @@ The example is shape only; the identity of `ExitCode` is a placeholder:
 
 ```vibon
 {
-  format: @types.v2
-  moduleValues: []
-  callables: [
+  format = @types.v2
+  moduleValues = []
+  callables = [
     {
-      declaration: "sha256:213e3a01ef10d7c10032616f8ab0da9a97fb729b9f98d723f4beb3158a25e2ad"
-      signature: {
-        binders: []
-        typeInfo: {
-          kind: @proc
-          parameters: []
-          labels: [:]
-          result: {
-            kind: @declared
-            path: @std.process.ExitCode
-            seed: "sha256:213e3a01ef10d7c10032616f8ab0da9a97fb729b9f98d723f4beb3158a25e2ad"
-            arguments: []
+      declaration = "sha256:213e3a01ef10d7c10032616f8ab0da9a97fb729b9f98d723f4beb3158a25e2ad"
+      signature = {
+        binders = []
+        typeInfo = {
+          kind = @proc
+          parameters = []
+          labels = [=]
+          result = {
+            kind = @declared
+            path = @std.process.ExitCode
+            seed = "sha256:213e3a01ef10d7c10032616f8ab0da9a97fb729b9f98d723f4beb3158a25e2ad"
+            arguments = []
           }
-          effects: {roots: []}
+          effects = {roots = []}
         }
       }
     }
   ]
-  implementations: []
-  obligations: []
+  implementations = []
+  obligations = []
 }
 ```
 
@@ -965,7 +981,7 @@ The example is shape only; the identity of `ExitCode` is a placeholder:
 | `tests` | list of test records in discovery order | every selected test |
 
 A test record has `name` (`Atom`, the selector); `result` (a `@test.*` atom);
-`failure` (optional record `kind: @assertion` or `@observation`,
+`failure` (optional record `kind = @assertion` or `@observation`,
 `assertion: Str`, `expected: Str` optional, `actual: Str` optional,
 `primarySpan`: span record, `observationError` optional record
 `code: Atom`, the observation error `@tool.unsupportedValue`, and
@@ -977,19 +993,19 @@ document).
 
 ```vibon
 {
-  format: @testRun.v2
-  result: @command.ok
-  tests: [
+  format = @testRun.v2
+  result = @command.ok
+  tests = [
     {
-      name: @tests.notes."counts the lines of a note"
-      result: @test.passed
-      auditTrace: {
-        format: @auditTrace.v2
-        revision: "sha256:5fdc01744c45544c5765d4ec386b7a45bb990bc4b4c0ca415493546c7f36c8ec"
-        drivers: [{provider: @hostWorld.v2 version: "0.0.2"}]
-        policies: [:]
-        redaction: @none
-        events: []
+      name = @tests.notes."counts the lines of a note"
+      result = @test.passed
+      auditTrace = {
+        format = @auditTrace.v2
+        revision = "sha256:5fdc01744c45544c5765d4ec386b7a45bb990bc4b4c0ca415493546c7f36c8ec"
+        drivers = [{provider = @hostWorld.v2 version = "0.0.2"}]
+        policies = [=]
+        redaction = @none
+        events = []
       }
     }
   ]
@@ -1035,20 +1051,20 @@ events of its trace are left out.
 
 ```vibon
 {
-  format: @targetRun.v2
-  result: @command.ok
-  applicationCode: 0u8
-  stdout: {kind: @bytes values: [104u8 101u8 108u8 108u8 111u8 10u8]}
-  stderr: {kind: @bytes values: []}
-  startup: [{binding: @out status: @released}]
-  auditTrace: {
-    format: @auditTrace.v2
-    revision: "sha256:5fdc01744c45544c5765d4ec386b7a45bb990bc4b4c0ca415493546c7f36c8ec"
-    target: @hello
-    drivers: [{provider: @hostWorld.v2 version: "0.0.2"}]
-    policies: [:]
-    redaction: @none
-    events: []
+  format = @targetRun.v2
+  result = @command.ok
+  applicationCode = 0u8
+  stdout = {kind = @bytes values = [104u8 101u8 108u8 108u8 111u8 10u8]}
+  stderr = {kind = @bytes values = []}
+  startup = [{binding = @out status = @released}]
+  auditTrace = {
+    format = @auditTrace.v2
+    revision = "sha256:5fdc01744c45544c5765d4ec386b7a45bb990bc4b4c0ca415493546c7f36c8ec"
+    target = @hello
+    drivers = [{provider = @hostWorld.v2 version = "0.0.2"}]
+    policies = [=]
+    redaction = @none
+    events = []
   }
 }
 ```
@@ -1087,15 +1103,15 @@ These are minimum obligations. None of these tests exists yet.
    of imports, packages, startup recipes, and module values rejected;
    recursive functions and finite recursive types accepted.
 4. **Bindings and patterns.** `let` with and without a written type; names
-   visible only after `endlet` and absent in `else`; sibling scopes reuse
+   visible only after the binding and absent in `otherwise`; sibling scopes reuse
    names; exact-length list and tuple patterns; omitted record fields;
    constants against binders; `_`; parameter patterns that cannot fail;
    coverage and unreachable arms for variants, `Bool`, products, and open
-   literal types; no coverage inferred from a `where` predicate; a constant
+   literal types; no coverage inferred from a `invariant` predicate; a constant
    construction the checker evaluates, with unknown and refuted
    counter-cases.
 5. **Control and inference.** `return` on every path; nested returns leave
-   the nearest callable; tests reject `return` and `try`; `let … else` whose
+   the nearest callable; tests reject `return` and `try`; `let … otherwise` whose
    `else` cannot complete; `Never`; `try` on `Option` and `Result` with the
    exact error type; expected types flow inward only; an ignored fallible
    value against an explicit discard; ambiguous numbers, empty collections,
@@ -1130,12 +1146,12 @@ These are minimum obligations. None of these tests exists yet.
    comparison and left-biased ties; the shared lexicographic helper; ASCII
    `trim`; eager `Bool` operations against `if`. `Result` is not iterable.
 9. **Contracts.** Each discharge rule and each integer fact, with a passing
-   and a nearest failing case; bare `requires`, `ensures`, and `where`;
+   and a nearest failing case; bare `requires`, `ensures`, and `invariant`;
    unproved and refuted; the certified fragment, with a call of a total
    compiler primitive evaluated on constant operands; every return, including
    through `try`; a rejected `requires … else` skips the body and `ensures`;
    an `ensures … else` consequence differs from the candidate, is evaluated
-   once, and is not checked again; a constant `where … else` error, with the
+   once, and is not checked again; a constant `invariant … else` error, with the
    constructor's type unchanged when the check is folded; no circular proof,
    no proof from samples; conversion to a callable type keeps `else` guards
    and rejects a hidden bare `requires`.
@@ -1149,7 +1165,7 @@ These are minimum obligations. None of these tests exists yet.
 11. **Policies and drivers.** Whole rules stay correlated; restriction keeps
     the parent; normalization and size limits; a read-only directory chosen
     at run time with a `.txt` rule; the real name of an entry; a rejected
-    `RelativePath` is `ScopeError.invalidPath()`; prefix by names, not by
+    `RelativePath` is `(ScopeError.invalidPath)`; prefix by names, not by
     string; reparse points, links, mounts, renames, and a
     replaced root; no cached intermediate handle; hard-link and
     opened-object limits shown at approval; shared counters under siblings.
@@ -1360,7 +1376,7 @@ a security proof, or the clean-machine acceptance of the CLI.
 
 Not part of this language, and not accepted under any compatibility mode:
 
-- untagged unions and anonymous enums;
+- untagged unions and implicit union inference;
 - type ascription and `as` narrowing;
 - tuple indexing and variadic calls;
 - loops and assignment;

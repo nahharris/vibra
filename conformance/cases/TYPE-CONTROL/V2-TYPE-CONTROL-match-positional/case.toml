@@ -1,0 +1,13 @@
+id = "V2-TYPE-CONTROL-match-positional"
+rule = "V2-TYPE-CONTROL-match-positional"
+profile = "interpreterV2"
+operation = "interpret"
+description = "02-type-system.md#structural-and-declared-enums: A positional type variable stays positional when instantiated with a record."
+
+[inputs]
+source = "main.vib"
+entry = '@app.main.main'
+
+[expect]
+verdict = "accepted"
+result = "result.vibon"

@@ -19,7 +19,7 @@ use vibra_workspace::{COMMAND_STACK, Expectations, check_snapshot, resolve_input
 use crate::support::{TempDir, capture};
 
 /// The project of the trees this file writes.
-const PROJECT: &str = "{format: @project.v2 package: {name: \"app\" version: \"0.1.0\"} targets: [{name: @app kind: @lib root: \"src/app\"}] dependencies: [:]}";
+const PROJECT: &str = "{format = @project.v2 package = {name = \"app\" version = \"0.1.0\"} targets = [{name = @app kind = @lib root = \"src/app\"}] dependencies = [=]}";
 
 /// What the witnesses of one tree rest on.
 struct Inputs {
@@ -278,7 +278,7 @@ mod corpus_witnesses {
             "0.1.0",
             "@app.main",
             "Box",
-            "Feed(U8)",
+            "(Feed U8)",
         );
         let member_choice = |witnesses: &Witnesses| {
             member(witnesses, show)
@@ -311,7 +311,7 @@ mod corpus_witnesses {
         );
         let (before, after) = (corpus(id, "tree"), corpus(id, "variant"));
         let show = "@app.main.show";
-        let block = "@app.main.Box.impl.\"Feed(@\\\"A\\\")\"";
+        let block = "@app.main.Box.impl.\"(Feed @\\\"A\\\")\"";
         assert_eq!(member(&before, show).choices, member(&after, show).choices);
         assert!(!member(&before, show).choices.is_empty());
         assert_eq!(witness(&before, show), witness(&after, show));
@@ -660,7 +660,7 @@ fn vector_record() -> WitnessRecord {
             declaration:
                 "sha256:213e3a01ef10d7c10032616f8ab0da9a97fb729b9f98d723f4beb3158a25e2ad"
                     .to_owned(),
-            body: "proc main returns code: ExitCode do return ExitCode(0u8) endproc"
+            body: "proc main {} code: ExitCode do return (ExitCode 0u8) endproc"
                 .to_owned(),
             uses: Vec::new(),
             choices: Vec::new(),
@@ -678,14 +678,14 @@ fn vector_record() -> WitnessRecord {
 fn atk_witness_vector_framing() {
     let vector = vector_record();
     let bytes = vector.canonical_bytes();
-    assert_eq!(bytes.len(), 255);
+    assert_eq!(bytes.len(), 259);
     assert!(
-        bytes.starts_with("{format: @witness.v2 members: [{path: @hello.main.main")
+        bytes.starts_with("{format = @witness.v2 members = [{path = @hello.main.main")
     );
-    assert!(bytes.ends_with("uses: [] choices: []}] dependencies: []}"));
+    assert!(bytes.ends_with("uses = [] choices = []}] dependencies = []}"));
     assert_eq!(
         vector.identity(),
-        "sha256:9076ce3d767feabf024770671dd09ada2af942a348e3deea2e860f9e4728e326"
+        "sha256:b8bedac7c2ae9d70c407e2fc19208173263fa783d5388ab1713ccd211acd3194"
     );
     let read =
         WitnessRecord::decode(None, bytes.as_bytes()).expect("the vector decodes");
@@ -693,10 +693,10 @@ fn atk_witness_vector_framing() {
 
     let hello = TempDir::project(
         "witness-hello",
-        "{format: @project.v2 package: {name: \"hello\" version: \"0.1.0\"} targets: [{name: @hello kind: @lib root: \"src/hello\"}] dependencies: [:]}",
+        "{format = @project.v2 package = {name = \"hello\" version = \"0.1.0\"} targets = [{name = @hello kind = @lib root = \"src/hello\"}] dependencies = [=]}",
         &[(
             "src/hello/main.vib",
-            "use @std.process.ExitCode enduse\n\nproc main\n  returns code: ExitCode\n  do\n    return ExitCode(0u8)\nendproc\n",
+            "use @std.process.ExitCode\n\nproc main\n  {} code: ExitCode\n  do\n    return (ExitCode 0u8)\nendproc\n",
         )],
     );
     let witnesses = witnesses_at(hello.path());
@@ -727,9 +727,10 @@ fn atk_witness_vector_framing() {
 /// token in the canonical text.
 #[test]
 fn atk_witness_ordinals_after_normalization() {
-    let library = "fn helper\n  returns r: I32\n  do\n    return 1i32\nendfn\n\nfn pick\n  takes {a: Atom b: I32}\n  returns r: Atom\n  do\n    return a\nendfn\n";
-    let written = "proc p performs {} returns r: Atom do return pick(@k.\"\\u{41}\" helper()) endproc\n";
-    let formatted = "proc p\n  returns r: Atom\n  do\n    return pick(@k.\"A\" helper())\nendproc\n";
+    let library = "fn helper\n  {} r: I32\n  do\n    return 1i32\nendfn\n\nfn pick\n  {a: Atom b: I32} r: Atom\n  do\n    return a\nendfn\n";
+    let written = "proc p {} r: Atom performs {} do return (pick @k.\"\\u{41}\" (helper)) endproc\n";
+    let formatted =
+        "proc p {} r: Atom\n  do\n    return (pick @k.\"A\" (helper))\nendproc\n";
     let at = |label: &str, text: &str| {
         let tree = project(
             label,
@@ -782,7 +783,7 @@ fn atk_witness_uses_per_token() {
         "witness-per-token",
         &[(
             "src/app/main.vib",
-            "fn g\n  returns n: I32\n  do\n    return 1i32\nendfn\n\nfn f\n  returns n: I32\n  do\n    return I32.add(g() g())\nendfn\n",
+            "fn g\n  {} n: I32\n  do\n    return 1i32\nendfn\n\nfn f\n  {} n: I32\n  do\n    return (I32.add (g) (g))\nendfn\n",
         )],
     );
     let witnesses = witnesses_at(tree.path());
@@ -973,9 +974,9 @@ fn atk_witness_deep_chain() {
         let next = if at + 1 == LENGTH {
             "1i32".to_owned()
         } else {
-            format!("f{}()", at + 1)
+            format!("(f{})", at + 1)
         };
-        text.push_str(&format!("fn f{at} returns n: I32 do return {next} endfn\n"));
+        text.push_str(&format!("fn f{at} {{}} n: I32 do return {next} endfn\n"));
     }
     let tree = project("witness-chain", &[("src/app/main.vib", &text)]);
     let found = std::thread::Builder::new()
@@ -1012,15 +1013,15 @@ fn atk_witness_deep_chain() {
 /// witness of the body that names it.
 #[test]
 fn a_type_in_a_let_annotation_is_a_dependency() {
-    let body = "fn f\n  returns n: I32\n  do\n    let s: Score be Score(1i32) endlet\n    return 1i32\nendfn\n";
+    let body = "fn f\n  {} n: I32\n  do\n    let s: Score = (Score 1i32)\n    return 1i32\nendfn\n";
     let at = |label: &str, score: &str| {
         let tree = project(label, &[("src/app/main.vib", &format!("{score}\n{body}"))]);
         witnesses_at(tree.path())
     };
-    let before = at("witness-let-before", "type Score of I32\nendtype\n");
+    let before = at("witness-let-before", "type Score = I32\n");
     let after = at(
         "witness-let-after",
-        "type Score of I32\n  visibility @private\nendtype\n",
+        "type Score = I32\n  visibility @private\nendtype\n",
     );
     let score = identity(&before, "@app.main.Score");
     assert!(dependencies(&before, "@app.main.f").contains(&score));
@@ -1035,8 +1036,8 @@ fn a_type_in_a_let_annotation_is_a_dependency() {
 /// a declaration laid out on one line has the witness of its formatted form.
 #[test]
 fn unchanged_bindings_and_layout_keep_the_witness() {
-    let library = "fn a\n  returns n: I32\n  visibility @public\n  do\n    return 1i32\nendfn\n\nfn b\n  returns n: I32\n  visibility @public\n  do\n    return 2i32\nendfn\n";
-    let caller = "fn f\n  returns n: I32\n  do\n    return I32.sub(x() y())\nendfn\n";
+    let library = "fn a\n  {} n: I32\n  visibility @public\n  do\n    return 1i32\nendfn\n\nfn b\n  {} n: I32\n  visibility @public\n  do\n    return 2i32\nendfn\n";
+    let caller = "fn f\n  {} n: I32\n  do\n    return (I32.sub (x) (y))\nendfn\n";
     let at = |label: &str, main: &str| {
         let tree = project(
             label,
@@ -1058,7 +1059,7 @@ fn unchanged_bindings_and_layout_keep_the_witness() {
     );
     let one_line = at(
         "witness-order-one-line",
-        "use @app.lib.a as x enduse use @app.lib.b as y enduse fn f returns n: I32 do return I32.sub( x( ) y( ) ) endfn\n",
+        "use @app.lib.a as x enduse use @app.lib.b as y enduse fn f {} n: I32 do return (I32.sub (x ) (y ) ) endfn\n",
     );
     assert_eq!(written, reordered);
     assert_eq!(written, one_line);
@@ -1068,17 +1069,8 @@ fn unchanged_bindings_and_layout_keep_the_witness() {
 /// so the test's witness lists it, as a function's lists the same choice.
 #[test]
 fn a_choice_in_a_test_body_is_in_the_tests_witness() {
-    let app = "interface Shown\n  visibility @public\n  \
-               fn render takes {value: Self} returns text: Str endfn\nendinterface\n\n\
-               type User of {name: Str}\n  visibility @public\n  impl Shown\n    \
-               fn render takes {value: Self} returns text: Str do\n      \
-               return value.name\n    endfn\n  endimpl\nendtype\n\n\
-               fn viaStatic takes {u: User} returns text: Str do\n  \
-               return Shown.render(u)\nendfn\n";
-    let tests = "use @std.assert enduse\n\nuse @app.main.Shown enduse\n\n\
-                 use @app.main.User enduse\n\n\
-                 test \"renders\" do\n  \
-                 assert.true(Equatable.equal(Shown.render(User(name: \"a\")) \"a\"))\nendtest\n";
+    let app = "interface Shown\n  visibility @public\n  do fn render {value: Self} text: Str\nendinterface\n\ntype User = {name: Str}\n  visibility @public\n  do impl Shown\n    do fn render {value: Self} text: Str do\n      return value.name\n    endfn\n  endimpl\nendtype\n\nfn viaStatic {u: User} text: Str do\n  return (Shown.render u)\nendfn\n";
+    let tests = "use @std.assert\n\nuse @app.main.Shown\n\nuse @app.main.User\n\ntest \"renders\" {} do\n  (assert.true (Equatable.equal (Shown.render (User name = \"a\")) \"a\"))\nendtest\n";
     let directory = project(
         "witness-test-choice",
         &[("src/app/main.vib", app), ("tests/main.vib", tests)],

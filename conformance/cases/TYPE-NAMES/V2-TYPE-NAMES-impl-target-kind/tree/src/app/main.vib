@@ -1,1 +1,1 @@
-type A of U8 impl U16 endimpl endtype
+type A = U8 do impl U16 endtype

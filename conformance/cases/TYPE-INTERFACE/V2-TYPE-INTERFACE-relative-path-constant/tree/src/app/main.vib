@@ -1,8 +1,8 @@
-use @std.fs.RelativePath enduse
+use @std.fs.RelativePath
 
 fn notes
-  returns found: RelativePath
+  {} found: RelativePath
   do
-    let Result.ok(value: path) be RelativePath(["a.txt"]) endlet
+    let (Result.ok value = path) = (RelativePath ["a.txt"])
     return path
 endfn

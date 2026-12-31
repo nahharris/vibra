@@ -216,11 +216,13 @@ pub(crate) enum Kont<'a> {
         done: Vec<Val<'a>>,
     },
     Requires {
+        remaining: &'a [Guard],
         function: &'a CheckedFunction,
         guard: &'a Guard,
         origin: Option<&'a SourceOrigin>,
     },
     ClosureRequires {
+        remaining: &'a [Guard],
         body: &'a ClosureBody,
         guard: &'a Guard,
     },
@@ -1485,8 +1487,12 @@ impl<'a> Machine<'a> {
                 frame.procedure = matches!(body.value_type, Type::Proc(_));
                 frame.closure = Some(closure);
                 self.push_frame(frame, tail)?;
-                if let Some(guard) = &body.entry_guard {
-                    self.konts.push(Kont::ClosureRequires { body, guard });
+                if let Some((guard, remaining)) = body.entry_guard.split_first() {
+                    self.konts.push(Kont::ClosureRequires {
+                        body,
+                        guard,
+                        remaining,
+                    });
                     return Ok(Step::Eval(&guard.predicate));
                 }
                 self.start_closure(body)
@@ -1503,7 +1509,7 @@ impl<'a> Machine<'a> {
                     intrinsic,
                     type_arguments,
                 } = &function.body
-                    && function.entry_guard.is_none()
+                    && function.entry_guard.is_empty()
                     && function.exit_guard.is_none()
                 {
                     let type_arguments = env.apply_all(type_arguments);
@@ -1516,8 +1522,9 @@ impl<'a> Machine<'a> {
                 }
                 frame.procedure = self.runs_in_procedure(&Target::Function(index))?;
                 self.push_frame(frame, tail)?;
-                if let Some(guard) = &function.entry_guard {
+                if let Some((guard, remaining)) = function.entry_guard.split_first() {
                     self.konts.push(Kont::Requires {
+                        remaining,
                         function,
                         guard,
                         origin,
@@ -2161,18 +2168,38 @@ impl<'a> Machine<'a> {
                 function,
                 guard,
                 origin,
+                remaining,
             } => {
-                if truth(&value)? {
-                    self.start_body(function, origin)?
-                } else {
+                if !truth(&value)? {
                     Step::Eval(&guard.consequence)
+                } else if let Some((guard, remaining)) = remaining.split_first() {
+                    self.konts.push(Kont::Requires {
+                        function,
+                        guard,
+                        origin,
+                        remaining,
+                    });
+                    Step::Eval(&guard.predicate)
+                } else {
+                    self.start_body(function, origin)?
                 }
             }
-            Kont::ClosureRequires { body, guard } => {
-                if truth(&value)? {
-                    self.start_closure(body)?
-                } else {
+            Kont::ClosureRequires {
+                body,
+                guard,
+                remaining,
+            } => {
+                if !truth(&value)? {
                     Step::Eval(&guard.consequence)
+                } else if let Some((guard, remaining)) = remaining.split_first() {
+                    self.konts.push(Kont::ClosureRequires {
+                        body,
+                        guard,
+                        remaining,
+                    });
+                    Step::Eval(&guard.predicate)
+                } else {
+                    self.start_closure(body)?
                 }
             }
             Kont::Ensures { candidate, guard } => {

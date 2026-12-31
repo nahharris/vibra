@@ -1,7 +1,5 @@
 interface Shown
   visibility @public
-  fn show
-    takes {value: Self}
-    returns code: U8
-  endfn
+  do fn show
+    {value: Self} code: U8
 endinterface

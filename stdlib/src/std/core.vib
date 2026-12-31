@@ -3,125 +3,114 @@
 // comparison interfaces, the bound of a canonical encoding, and the conversion
 // interfaces.
 
-type Ordering
-  case less
-  case equal
-  case greater
+type Ordering = enum {less: {} equal: {} greater: {}}
   visibility @public
 endtype
 
-type ArithmeticError
-  case overflow
-  case divisionByZero
-  case invalidShift
+type ArithmeticError = enum {overflow: {} divisionByZero: {} invalidShift: {}}
   visibility @public
 endtype
 
-type ConversionError
-  case outOfRange
-  case invalidFormat
-  case unrepresentable
+type ConversionError = enum {outOfRange: {} invalidFormat: {} unrepresentable: {}}
   visibility @public
 endtype
 
 interface Equatable
   role @equatable
   visibility @public
-  fn equal
-    takes {left: Self right: Self}
-    returns same: Bool
-  endfn
+  do
+    fn equal {left: Self right: Self} same: Bool
 endinterface
 
 interface Ordered
   role @ordered
   visibility @public
-  fn compare
-    takes {left: Self right: Self}
-    returns order: Ordering
-  endfn
-  fn less
-    takes {left: Self right: Self}
-    returns holds: Bool
-    do
-      match Ordered.compare(left right)
-        case Ordering.less()
-          return true
-        case _
-          return false
-      endmatch
-  endfn
-  fn lessOrEqual
-    takes {left: Self right: Self}
-    returns holds: Bool
-    do
-      match Ordered.compare(left right)
-        case Ordering.greater()
-          return false
-        case _
-          return true
-      endmatch
-  endfn
-  fn greater
-    takes {left: Self right: Self}
-    returns holds: Bool
-    do
-      match Ordered.compare(left right)
-        case Ordering.greater()
-          return true
-        case _
-          return false
-      endmatch
-  endfn
-  fn greaterOrEqual
-    takes {left: Self right: Self}
-    returns holds: Bool
-    do
-      match Ordered.compare(left right)
-        case Ordering.less()
-          return false
-        case _
-          return true
-      endmatch
-  endfn
-  fn min
-    takes {left: Self right: Self}
-    returns least: Self
-    do
-      match Ordered.compare(left right)
-        case Ordering.greater()
-          return right
-        case _
-          return left
-      endmatch
-  endfn
-  fn max
-    takes {left: Self right: Self}
-    returns greatest: Self
-    do
-      match Ordered.compare(left right)
-        case Ordering.less()
-          return right
-        case _
-          return left
-      endmatch
-  endfn
-  fn inRange
-    takes {value: Self low: Self high: Self}
-    returns holds: Bool
-    do
-      match Ordered.compare(value low)
-        case Ordering.less()
-          return false
-        case _
-          match Ordered.compare(value high)
-            case Ordering.greater()
-              return false
-            case _
-              return true
-          endmatch
-      endmatch
-  endfn
+  do
+    fn compare {left: Self right: Self} order: Ordering
+    fn less {left: Self right: Self} holds: Bool
+      do
+        match (Ordered.compare left right)
+          case (Ordering.less) do
+            return true
+          endcase
+          case _ do
+            return false
+          endcase
+        endmatch
+    endfn
+    fn lessOrEqual {left: Self right: Self} holds: Bool
+      do
+        match (Ordered.compare left right)
+          case (Ordering.greater) do
+            return false
+          endcase
+          case _ do
+            return true
+          endcase
+        endmatch
+    endfn
+    fn greater {left: Self right: Self} holds: Bool
+      do
+        match (Ordered.compare left right)
+          case (Ordering.greater) do
+            return true
+          endcase
+          case _ do
+            return false
+          endcase
+        endmatch
+    endfn
+    fn greaterOrEqual {left: Self right: Self} holds: Bool
+      do
+        match (Ordered.compare left right)
+          case (Ordering.less) do
+            return false
+          endcase
+          case _ do
+            return true
+          endcase
+        endmatch
+    endfn
+    fn min {left: Self right: Self} least: Self
+      do
+        match (Ordered.compare left right)
+          case (Ordering.greater) do
+            return right
+          endcase
+          case _ do
+            return left
+          endcase
+        endmatch
+    endfn
+    fn max {left: Self right: Self} greatest: Self
+      do
+        match (Ordered.compare left right)
+          case (Ordering.less) do
+            return right
+          endcase
+          case _ do
+            return left
+          endcase
+        endmatch
+    endfn
+    fn inRange {value: Self low: Self high: Self} holds: Bool
+      do
+        match (Ordered.compare value low)
+          case (Ordering.less) do
+            return false
+          endcase
+          case _ do
+            match (Ordered.compare value high)
+              case (Ordering.greater) do
+                return false
+              endcase
+              case _ do
+                return true
+              endcase
+            endmatch
+          endcase
+        endmatch
+    endfn
 endinterface
 
 // A type conforms structurally, with no implementation, when its static type
@@ -132,19 +121,17 @@ interface Encodable
   visibility @public
 endinterface
 
-interface From(Source)
+interface From
+  generic {Source}
   visibility @public
-  fn convert
-    takes {value: Source}
-    returns converted: Self
-  endfn
+  do
+    fn convert {value: Source} converted: Self
 endinterface
 
-interface TryFrom(Source)
+interface TryFrom
+  generic {Source}
   visibility @public
-  type Error endtype
-  fn convert
-    takes {value: Source}
-    returns converted: Result(Self Error)
-  endfn
+  do
+    type Error
+    fn convert {value: Source} converted: (Result Self Error)
 endinterface

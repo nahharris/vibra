@@ -1,25 +1,23 @@
 fn main
-  returns r: Celsius
+  {} r: Celsius
   do
-    let c: Celsius be widen(2i16) endlet
+    let c: Celsius = (widen 2i16)
     return c
 endfn
 
-fn widen(T)
-  takes {n: I16}
-  returns r: T
-  given {T: From(I16)}
+fn widen
+  {n: I16} r: T generic {T}
+  where T: (From I16)
   do
-    return From.convert(n)
+    return (From.convert n)
 endfn
 
-type Celsius of I32
-  impl From(I16)
-    fn convert
-      takes {value: I16}
-      returns converted: Self
+type Celsius = I32
+  do impl (From I16)
+    do fn convert
+      {value: I16} converted: Self
       do
-        return Celsius(From.convert(value))
+        return (Celsius (From.convert value))
     endfn
   endimpl
 endtype

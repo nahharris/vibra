@@ -1,22 +1,16 @@
 interface Log
-  proc append
-    takes {log: Self entry: Str}
-    returns done: Void
-  endproc
+  do
+    proc append {log: Self entry: Str} done: Void
 endinterface
 
-proc twice
-  takes {log: Log}
-  returns done: Void
+proc twice {log: Log} done: Void
   performs {Log Log}
   do
-    return await Log.append(log "twice")
+    return await (Log.append log "twice")
 endproc
 
-proc once
-  takes {log: Log}
-  returns done: Void
+proc once {log: Log} done: Void
   performs {Log}
   do
-    return await twice(log)
+    return await (twice log)
 endproc

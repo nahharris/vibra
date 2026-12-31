@@ -1,7 +1,7 @@
-use @app.gamma enduse
-use @app.alpha enduse
-use @app.beta enduse
+use @app.gamma
+use @app.alpha
+use @app.beta
 
-fn main returns r: I32 do
+fn main {} r: I32 do
   return 2i32
 endfn

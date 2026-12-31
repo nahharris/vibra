@@ -150,7 +150,7 @@ mod tests {
     fn evaluate_is_never_called_with_a_non_certified_expression() -> Result<(), String>
     {
         let checked =
-            check_source("main.vib", "fn main returns r: I32 do return 1i32 endfn\n");
+            check_source("main.vib", "fn main {} r: I32 do return 1i32 endfn\n");
         let set = checked
             .module_set()
             .cloned()

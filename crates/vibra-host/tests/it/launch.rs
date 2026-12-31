@@ -39,7 +39,7 @@ struct Counting {
 impl Counting {
     fn new(path: &str) -> Self {
         let text = format!(
-            r#"{{format: @hostWorld.v2 args: ["{path}"] directories: ["/notes"]}}"#
+            r#"{{format = @hostWorld.v2 args = ["{path}"] directories = ["/notes"]}}"#
         );
         Self {
             world: WorldDriver::new(
@@ -125,7 +125,7 @@ fn target() -> (BindingPlan, EntryShape) {
         index: 0,
     };
     let policy = policy(
-        "{kind: @fileRule root: @notes prefix: [] depth: @tree actions: [@read] names: {kind: @anyName}}",
+        "{kind = @fileRule root = @notes prefix = [] depth = @tree actions = [@read] names = {kind = @anyName}}",
     );
     let after = vec![name("@args")];
     let limits = Limits::default();
@@ -729,28 +729,28 @@ fn the_reader_reads_what_the_writer_wrote() {
     for (what, from, to) in [
         (
             "a result outside the schema",
-            "result: @command.trap",
-            "result: @command.other",
+            "result = @command.trap",
+            "result = @command.other",
         ),
         (
             "a field outside the schema",
-            " startup: [",
-            " exitStatus: 1u8 startup: [",
+            " startup = [",
+            " exitStatus = 1u8 startup = [",
         ),
         (
             "a released leaf that carries a failure",
-            "{binding: @args status: @released}",
-            "{binding: @args status: @released failure: @grant.acquisitionFailed}",
+            "{binding = @args status = @released}",
+            "{binding = @args status = @released failure = @grant.acquisitionFailed}",
         ),
         (
             "an origin that ends before it starts",
-            "start: 2u64 end: 5u64",
-            "start: 5u64 end: 2u64",
+            "start = 2u64 end = 5u64",
+            "start = 5u64 end = 2u64",
         ),
         (
             "a trace outside its schema",
-            " auditTrace: {format: @auditTrace.v2 ",
-            " auditTrace: {format: @auditTrace.v1 ",
+            " auditTrace = {format = @auditTrace.v2 ",
+            " auditTrace = {format = @auditTrace.v1 ",
         ),
     ] {
         let broken = text.replacen(from, to, 1);

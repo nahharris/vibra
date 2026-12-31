@@ -1,11 +1,11 @@
-use @greeting.left enduse
+use @greeting.left
 
-use @greeting.right enduse
+use @greeting.right
 
 fn hello
-  returns text: Str
+  {} text: Str
   visibility @public
   do
-    let _ be left.message endlet
+    let _ = left.message
     return right.message
 endfn

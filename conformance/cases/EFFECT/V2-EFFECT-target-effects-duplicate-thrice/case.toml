@@ -15,12 +15,12 @@ verdict = "refuted"
 code = "@effect.duplicateRoot"
 level = "@error"
 source = "project.vibon"
-span = { start = 163, end = 181 }
-related = [{ source = "project.vibon", span = { start = 144, end = 162 } }]
+span = { start = 173, end = 191 }
+related = [{ source = "project.vibon", span = { start = 154, end = 172 } }]
 
 [[expect.diagnostics]]
 code = "@effect.duplicateRoot"
 level = "@error"
 source = "project.vibon"
-span = { start = 182, end = 200 }
-related = [{ source = "project.vibon", span = { start = 144, end = 162 } }]
+span = { start = 192, end = 210 }
+related = [{ source = "project.vibon", span = { start = 154, end = 172 } }]

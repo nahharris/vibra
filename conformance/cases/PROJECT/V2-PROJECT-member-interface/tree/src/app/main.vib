@@ -1,9 +1,8 @@
-use @app.model.Shown enduse
+use @app.model.Shown
 
-fn render(T)
-  takes {value: T}
-  returns code: U8
-  given {T: Shown}
+fn render
+  {value: T} code: U8 generic {T}
+  where T: Shown
   do
-    return Shown.show(value)
+    return (Shown.show value)
 endfn

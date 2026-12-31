@@ -405,7 +405,7 @@ fn executable_case_membership_is_independent_of_expected_result() {
     let target_run =
         std::fs::read_to_string(&target_run_path).expect("target-run reads");
     let altered =
-        target_run.replacen("result: @command.ok", "result: @command.diagnostics", 1);
+        target_run.replacen("result = @command.ok", "result = @command.diagnostics", 1);
     assert_ne!(altered, target_run);
     std::fs::write(&target_run_path, altered).expect("write altered target-run");
 
@@ -421,7 +421,7 @@ fn executable_case_membership_is_independent_of_expected_result() {
     std::fs::write(&test_toml_path, altered_toml).expect("write altered case.toml");
     std::fs::write(
         test_dst.join("stale.vibon"),
-        "{format: @testRun.v2 result: @command.diagnostics tests: []}",
+        "{format = @testRun.v2 result = @command.diagnostics tests = []}",
     )
     .expect("write stale testRun");
 
@@ -454,7 +454,7 @@ fn executable_case_membership_is_independent_of_expected_result() {
     write(
         &base,
         &format!("cases/RUNTIME/{bad_interp_id}/result.vibon"),
-        "{format: @value.v2 value: 0i32}\n",
+        "{format = @value.v2 value = 0i32}\n",
     );
 
     let corpus = Corpus::discover(base.join("cases")).expect("scratch corpus loads");
@@ -480,36 +480,36 @@ fn executable_case_membership_is_independent_of_expected_result() {
 /// and first-difference tests.
 const SAMPLE_TARGET_RUN: &str = "\
 {
-  format: @targetRun.v2
-  result: @command.ok
-  applicationCode: 0u8
-  stdout: {kind: @bytes values: []}
-  stderr: {kind: @bytes values: []}
-  startup: [{binding: @args status: @released} {binding: @notes status: @released}]
-  auditTrace: {
-    format: @auditTrace.v2
-    revision: \"sha256:fd8f6cf7c5cf5492ecdeb1b42338926ff4926fd0520ce3ba9eb034fad19b9a43\"
-    target: @app
-    drivers: [{provider: @hostWorld.v2 version: \"0.0.2\"}]
-    policies: [
-      \"sha256:7c5a3b882cc9519c712c1bc358509980e5278c00c8e146869f454cbaf61d2b2f\": {format: @scopePolicy.v1 family: @filesystem expression: {kind: @fileRule root: @notes prefix: [] depth: @tree actions: [@read] names: {kind: @suffix value: \".txt\"}}}
+  format = @targetRun.v2
+  result = @command.ok
+  applicationCode = 0u8
+  stdout = {kind = @bytes values = []}
+  stderr = {kind = @bytes values = []}
+  startup = [{binding = @args status = @released} {binding = @notes status = @released}]
+  auditTrace = {
+    format = @auditTrace.v2
+    revision = \"sha256:0ec58a70a317818ebe51301b8e8cc53f37f8d4ad860e55caaed37c2215560406\"
+    target = @app
+    drivers = [{provider = @hostWorld.v2 version = \"0.0.2\"}]
+    policies = [
+      \"sha256:58c114444e78302a9bd01ba2d7b6fcca3f796881a634d2694999fba729093797\" = {format = @scopePolicy.v1 family = @filesystem expression = {kind = @fileRule root = @notes prefix = [] depth = @tree actions = [@read] names = {kind = @suffix value = \".txt\"}}}
     ]
-    redaction: @none
-    events: [
-      {kind: @startup binding: @args provider: @host.env.args status: @acquired grant: {issuedBy: {kind: @binding leaf: @args} policy: \"\" rights: [{path: @std.env.EnvReadArgs seed: \"sha256:c7078803dbb632d6b3d6092a5e49a96a44a0e6458e4c66066fb623c8b8932225\"}] root: 1u64}}
-      {kind: @host invocation: 1u64 phase: @startup op: \"env.readArgs\" driver: {provider: @hostWorld.v2 version: \"0.0.2\"} grant: {issuedBy: {kind: @binding leaf: @args} policy: \"\" rights: [{path: @std.env.EnvReadArgs seed: \"sha256:c7078803dbb632d6b3d6092a5e49a96a44a0e6458e4c66066fb623c8b8932225\"}] root: 1u64} args: [] result: {kind: @enum typeInfo: {kind: @declared path: @std.result.Result seed: \"sha256:b138394632da413ed9cb78cdc2c9b874f324077f447ccd5f5c9e455a066af761\" arguments: [{kind: @list arguments: [{kind: @declared path: @std.str.Str seed: \"sha256:29dc059689d38a6e1e8b843c7c518b7bfe2d16d9f596ef242d758b9b970b1d8a\" arguments: []}]} {kind: @declared path: @std.env.EnvError seed: \"sha256:084f02af7bed4bd7416097401e712b15c2a20f8b881e306a6ca34fb7ce5b233a\" arguments: []}]} variant: @ok payload: {value: {kind: @list values: [\"/notes\"]}}}}
-      {kind: @host invocation: 4u64 parent: 3u64 phase: @entry op: \"fs.readText\" driver: {provider: @hostWorld.v2 version: \"0.0.2\"} origin: {sourceId: \"src/app/main.vib\" start: 837u64 end: 869u64} grant: {issuedBy: {kind: @binding leaf: @notes} policy: \"sha256:7c5a3b882cc9519c712c1bc358509980e5278c00c8e146869f454cbaf61d2b2f\" rights: [{path: @std.fs.DirReadText seed: \"sha256:8897f166e8e6cae760591755300dac9bfe1b910c81790ec00a4041396593e0e1\"}] root: 2u64} args: [{kind: @wrapper typeInfo: {kind: @declared path: @std.fs.RelativePath seed: \"sha256:bbbe2bb2ef56a95ab0c02d2ae05ee06e2d32c6aed9156b63cfc8eca39071b734\" arguments: []} value: {kind: @list values: [\"a.txt\"]}}] result: {kind: @enum typeInfo: {kind: @declared path: @std.result.Result seed: \"sha256:b138394632da413ed9cb78cdc2c9b874f324077f447ccd5f5c9e455a066af761\" arguments: [{kind: @declared path: @std.str.Str seed: \"sha256:29dc059689d38a6e1e8b843c7c518b7bfe2d16d9f596ef242d758b9b970b1d8a\" arguments: []} {kind: @declared path: @std.fs.FsError seed: \"sha256:3e8b6b5b4fbe27aed319b3a7f6a80a87a36fc79b644bc3c2f737c21e5f5bda41\" arguments: []}]} variant: @ok payload: {value: \"hello\"}}}
-      {kind: @startup binding: @notes provider: @host.fs.directory status: @refused failure: {code: @grant.requiredUnavailable message: \"expected text\"}}
+    redaction = @none
+    events = [
+      {kind = @startup binding = @args provider = @host.env.args status = @acquired grant = {issuedBy = {kind = @binding leaf = @args} policy = \"\" rights = [{path = @std.env.EnvReadArgs seed = \"sha256:c7078803dbb632d6b3d6092a5e49a96a44a0e6458e4c66066fb623c8b8932225\"}] root = 1u64}}
+      {kind = @host invocation = 1u64 phase = @startup op = \"env.readArgs\" driver = {provider = @hostWorld.v2 version = \"0.0.2\"} grant = {issuedBy = {kind = @binding leaf = @args} policy = \"\" rights = [{path = @std.env.EnvReadArgs seed = \"sha256:c7078803dbb632d6b3d6092a5e49a96a44a0e6458e4c66066fb623c8b8932225\"}] root = 1u64} args = [] result = {kind = @enum typeInfo = {kind = @declared path = @std.result.Result seed = \"sha256:b138394632da413ed9cb78cdc2c9b874f324077f447ccd5f5c9e455a066af761\" arguments = [{kind = @list arguments = [{kind = @declared path = @std.str.Str seed = \"sha256:29dc059689d38a6e1e8b843c7c518b7bfe2d16d9f596ef242d758b9b970b1d8a\" arguments = []}]} {kind = @declared path = @std.env.EnvError seed = \"sha256:084f02af7bed4bd7416097401e712b15c2a20f8b881e306a6ca34fb7ce5b233a\" arguments = []}]} variant = @ok payload = {value = {kind = @list values = [\"/notes\"]}}}}
+      {kind = @host invocation = 4u64 parent = 3u64 phase = @entry op = \"fs.readText\" driver = {provider = @hostWorld.v2 version = \"0.0.2\"} origin = {sourceId = \"src/app/main.vib\" start = 837u64 end = 869u64} grant = {issuedBy = {kind = @binding leaf = @notes} policy = \"sha256:58c114444e78302a9bd01ba2d7b6fcca3f796881a634d2694999fba729093797\" rights = [{path = @std.fs.DirReadText seed = \"sha256:8897f166e8e6cae760591755300dac9bfe1b910c81790ec00a4041396593e0e1\"}] root = 2u64} args = [{kind = @wrapper typeInfo = {kind = @declared path = @std.fs.RelativePath seed = \"sha256:bbbe2bb2ef56a95ab0c02d2ae05ee06e2d32c6aed9156b63cfc8eca39071b734\" arguments = []} value = {kind = @list values = [\"a.txt\"]}}] result = {kind = @enum typeInfo = {kind = @declared path = @std.result.Result seed = \"sha256:b138394632da413ed9cb78cdc2c9b874f324077f447ccd5f5c9e455a066af761\" arguments = [{kind = @declared path = @std.str.Str seed = \"sha256:29dc059689d38a6e1e8b843c7c518b7bfe2d16d9f596ef242d758b9b970b1d8a\" arguments = []} {kind = @declared path = @std.fs.FsError seed = \"sha256:3e8b6b5b4fbe27aed319b3a7f6a80a87a36fc79b644bc3c2f737c21e5f5bda41\" arguments = []}]} variant = @ok payload = {value = \"hello\"}}}
+      {kind = @startup binding = @notes provider = @host.fs.directory status = @refused failure = {code = @grant.requiredUnavailable message = \"expected text\"}}
     ]
   }
 }
 ";
 
-const SAMPLE_READ_EVENT: &str = "{kind: @host invocation: 4u64 parent: 3u64 phase: @entry op: \"fs.readText\" driver: {provider: @hostWorld.v2 version: \"0.0.2\"} origin: {sourceId: \"src/app/main.vib\" start: 837u64 end: 869u64} grant: {issuedBy: {kind: @binding leaf: @notes} policy: \"sha256:7c5a3b882cc9519c712c1bc358509980e5278c00c8e146869f454cbaf61d2b2f\" rights: [{path: @std.fs.DirReadText seed: \"sha256:8897f166e8e6cae760591755300dac9bfe1b910c81790ec00a4041396593e0e1\"}] root: 2u64} args: [{kind: @wrapper typeInfo: {kind: @declared path: @std.fs.RelativePath seed: \"sha256:bbbe2bb2ef56a95ab0c02d2ae05ee06e2d32c6aed9156b63cfc8eca39071b734\" arguments: []} value: {kind: @list values: [\"a.txt\"]}}] result: {kind: @enum typeInfo: {kind: @declared path: @std.result.Result seed: \"sha256:b138394632da413ed9cb78cdc2c9b874f324077f447ccd5f5c9e455a066af761\" arguments: [{kind: @declared path: @std.str.Str seed: \"sha256:29dc059689d38a6e1e8b843c7c518b7bfe2d16d9f596ef242d758b9b970b1d8a\" arguments: []} {kind: @declared path: @std.fs.FsError seed: \"sha256:3e8b6b5b4fbe27aed319b3a7f6a80a87a36fc79b644bc3c2f737c21e5f5bda41\" arguments: []}]} variant: @ok payload: {value: \"hello\"}}}";
+const SAMPLE_READ_EVENT: &str = "{kind = @host invocation = 4u64 parent = 3u64 phase = @entry op = \"fs.readText\" driver = {provider = @hostWorld.v2 version = \"0.0.2\"} origin = {sourceId = \"src/app/main.vib\" start = 837u64 end = 869u64} grant = {issuedBy = {kind = @binding leaf = @notes} policy = \"sha256:58c114444e78302a9bd01ba2d7b6fcca3f796881a634d2694999fba729093797\" rights = [{path = @std.fs.DirReadText seed = \"sha256:8897f166e8e6cae760591755300dac9bfe1b910c81790ec00a4041396593e0e1\"}] root = 2u64} args = [{kind = @wrapper typeInfo = {kind = @declared path = @std.fs.RelativePath seed = \"sha256:bbbe2bb2ef56a95ab0c02d2ae05ee06e2d32c6aed9156b63cfc8eca39071b734\" arguments = []} value = {kind = @list values = [\"a.txt\"]}}] result = {kind = @enum typeInfo = {kind = @declared path = @std.result.Result seed = \"sha256:b138394632da413ed9cb78cdc2c9b874f324077f447ccd5f5c9e455a066af761\" arguments = [{kind = @declared path = @std.str.Str seed = \"sha256:29dc059689d38a6e1e8b843c7c518b7bfe2d16d9f596ef242d758b9b970b1d8a\" arguments = []} {kind = @declared path = @std.fs.FsError seed = \"sha256:3e8b6b5b4fbe27aed319b3a7f6a80a87a36fc79b644bc3c2f737c21e5f5bda41\" arguments = []}]} variant = @ok payload = {value = \"hello\"}}}";
 
-const SAMPLE_STDOUT_EVENT: &str = "{kind: @host invocation: 4u64 parent: 3u64 phase: @entry op: \"io.stdoutText\" driver: {provider: @hostWorld.v2 version: \"0.0.2\"} origin: {sourceId: \"src/app/main.vib\" start: 837u64 end: 869u64} grant: {issuedBy: {kind: @binding leaf: @out} policy: \"\" rights: [{path: @std.io.StdoutText seed: \"sha256:fe4d0fcafb6fef90ff00bf30700b9d76346269c0f4a5d1c919bda5399decda11\"}] root: 3u64} args: [\"hello\"] result: {kind: @enum typeInfo: {kind: @declared path: @std.result.Result seed: \"sha256:b138394632da413ed9cb78cdc2c9b874f324077f447ccd5f5c9e455a066af761\" arguments: [@void {kind: @declared path: @std.io.IoError seed: \"sha256:689c34661aa1cd1407260035a1176aa73fe1b050e15c0a0c58bcc84a14cdd79c\" arguments: []}]} variant: @ok payload: {value: void}}}";
+const SAMPLE_STDOUT_EVENT: &str = "{kind = @host invocation = 4u64 parent = 3u64 phase = @entry op = \"io.stdoutText\" driver = {provider = @hostWorld.v2 version = \"0.0.2\"} origin = {sourceId = \"src/app/main.vib\" start = 837u64 end = 869u64} grant = {issuedBy = {kind = @binding leaf = @out} policy = \"\" rights = [{path = @std.io.StdoutText seed = \"sha256:fe4d0fcafb6fef90ff00bf30700b9d76346269c0f4a5d1c919bda5399decda11\"}] root = 3u64} args = [\"hello\"] result = {kind = @enum typeInfo = {kind = @declared path = @std.result.Result seed = \"sha256:b138394632da413ed9cb78cdc2c9b874f324077f447ccd5f5c9e455a066af761\" arguments = [@void {kind = @declared path = @std.io.IoError seed = \"sha256:689c34661aa1cd1407260035a1176aa73fe1b050e15c0a0c58bcc84a14cdd79c\" arguments = []}]} variant = @ok payload = {value = void}}}";
 
-const SAMPLE_ARGS_EVENT: &str = "{kind: @host invocation: 1u64 phase: @startup op: \"env.readArgs\" driver: {provider: @hostWorld.v2 version: \"0.0.2\"} grant: {issuedBy: {kind: @binding leaf: @args} policy: \"\" rights: [{path: @std.env.EnvReadArgs seed: \"sha256:c7078803dbb632d6b3d6092a5e49a96a44a0e6458e4c66066fb623c8b8932225\"}] root: 1u64} args: [] result: {kind: @enum typeInfo: {kind: @declared path: @std.result.Result seed: \"sha256:b138394632da413ed9cb78cdc2c9b874f324077f447ccd5f5c9e455a066af761\" arguments: [{kind: @list arguments: [{kind: @declared path: @std.str.Str seed: \"sha256:29dc059689d38a6e1e8b843c7c518b7bfe2d16d9f596ef242d758b9b970b1d8a\" arguments: []}]} {kind: @declared path: @std.env.EnvError seed: \"sha256:084f02af7bed4bd7416097401e712b15c2a20f8b881e306a6ca34fb7ce5b233a\" arguments: []}]} variant: @ok payload: {value: {kind: @list values: [\"/notes\"]}}}}";
+const SAMPLE_ARGS_EVENT: &str = "{kind = @host invocation = 1u64 phase = @startup op = \"env.readArgs\" driver = {provider = @hostWorld.v2 version = \"0.0.2\"} grant = {issuedBy = {kind = @binding leaf = @args} policy = \"\" rights = [{path = @std.env.EnvReadArgs seed = \"sha256:c7078803dbb632d6b3d6092a5e49a96a44a0e6458e4c66066fb623c8b8932225\"}] root = 1u64} args = [] result = {kind = @enum typeInfo = {kind = @declared path = @std.result.Result seed = \"sha256:b138394632da413ed9cb78cdc2c9b874f324077f447ccd5f5c9e455a066af761\" arguments = [{kind = @list arguments = [{kind = @declared path = @std.str.Str seed = \"sha256:29dc059689d38a6e1e8b843c7c518b7bfe2d16d9f596ef242d758b9b970b1d8a\" arguments = []}]} {kind = @declared path = @std.env.EnvError seed = \"sha256:084f02af7bed4bd7416097401e712b15c2a20f8b881e306a6ca34fb7ce5b233a\" arguments = []}]} variant = @ok payload = {value = {kind = @list values = [\"/notes\"]}}}}";
 
 /// `ATK-differential-first-difference`: changing an event's `op`, removing a
 /// field, swapping two events, adding an extra event, changing a scalar, or
@@ -549,7 +549,7 @@ fn atk_differential_first_difference() {
     );
 
     // 2. One optional field removed.
-    let field_removed = SAMPLE_TARGET_RUN.replacen("  applicationCode: 0u8\n", "", 1);
+    let field_removed = SAMPLE_TARGET_RUN.replacen("  applicationCode = 0u8\n", "", 1);
     let mismatch = compare_for(
         Executor::Native,
         Quota::Unbounded,
@@ -620,8 +620,8 @@ fn atk_differential_first_difference() {
 
     // 5. A differing scalar.
     let scalar_changed = SAMPLE_TARGET_RUN.replacen(
-        "result: @command.ok",
-        "result: @command.programFailed",
+        "result = @command.ok",
+        "result = @command.programFailed",
         1,
     );
     let mismatch = compare_for(
@@ -641,8 +641,8 @@ fn atk_differential_first_difference() {
 
     // 6. A startup failure with another outcome/code.
     let code_changed = SAMPLE_TARGET_RUN.replacen(
-        "status: @refused failure: {code: @grant.requiredUnavailable",
-        "status: @failed failure: {code: @grant.acquisitionFailed",
+        "status = @refused failure = {code = @grant.requiredUnavailable",
+        "status = @failed failure = {code = @grant.acquisitionFailed",
         1,
     );
     assert_ne!(code_changed, SAMPLE_TARGET_RUN);
@@ -673,40 +673,41 @@ fn observation_comparison_decodes_under_target_run_schema() {
 
     // Unsuffixed integers of the schema width decode to the same value.
     let unsuffixed_invocation =
-        reads_twice.replacen("invocation: 1u64", "invocation: 1", 1);
+        reads_twice.replacen("invocation = 1u64", "invocation = 1", 1);
     assert_ne!(unsuffixed_invocation, reads_twice);
     assert_eq!(
         same_observation(None, reads_twice.as_bytes(), &unsuffixed_invocation),
         Ok(true),
-        "invocation: 1 and invocation: 1u64 are the same decoded U64"
+        "invocation = 1 and invocation = 1u64 are the same decoded U64"
     );
     assert_eq!(
         compare(&reads_twice, &unsuffixed_invocation),
         Ok(None),
-        "compare must agree that invocation: 1 equals invocation: 1u64"
+        "compare must agree that invocation = 1 equals invocation = 1u64"
     );
 
-    let unsuffixed_root = reads_twice.replacen("root: 1u64", "root: 1", 1);
+    let unsuffixed_root = reads_twice.replacen("root = 1u64", "root = 1", 1);
     assert_ne!(unsuffixed_root, reads_twice);
     assert_eq!(
         same_observation(None, reads_twice.as_bytes(), &unsuffixed_root),
         Ok(true),
-        "root: 1 and root: 1u64 are the same decoded U64"
+        "root = 1 and root = 1u64 are the same decoded U64"
     );
     assert_eq!(compare(&reads_twice, &unsuffixed_root), Ok(None));
 
     let unsuffixed_code =
-        reads_twice.replacen("applicationCode: 0u8", "applicationCode: 0", 1);
+        reads_twice.replacen("applicationCode = 0u8", "applicationCode = 0", 1);
     assert_ne!(unsuffixed_code, reads_twice);
     assert_eq!(
         same_observation(None, reads_twice.as_bytes(), &unsuffixed_code),
         Ok(true),
-        "applicationCode: 0 and applicationCode: 0u8 are the same decoded U8"
+        "applicationCode = 0 and applicationCode = 0u8 are the same decoded U8"
     );
     assert_eq!(compare(&reads_twice, &unsuffixed_code), Ok(None));
 
     // Wrong integer suffix is rejected under the schema.
-    let wrong_suffix = reads_twice.replacen("invocation: 1u64", "invocation: 1i64", 1);
+    let wrong_suffix =
+        reads_twice.replacen("invocation = 1u64", "invocation = 1i64", 1);
     assert!(
         same_observation(None, reads_twice.as_bytes(), &wrong_suffix).is_err(),
         "wrong integer suffix 1i64 must be rejected"
@@ -721,8 +722,8 @@ fn observation_comparison_decodes_under_target_run_schema() {
     )
     .expect("required-refused expectation reads");
     let other_message = required_refused.replacen(
-        "message: \"the world holds no directory /missing\"",
-        "message: \"another human text\"",
+        "message = \"the world holds no directory /missing\"",
+        "message = \"another human text\"",
         1,
     );
     assert_ne!(other_message, required_refused);
@@ -733,8 +734,8 @@ fn observation_comparison_decodes_under_target_run_schema() {
     assert_eq!(compare(&required_refused, &other_message), Ok(None));
 
     let non_string_message = required_refused.replacen(
-        "message: \"the world holds no directory /missing\"",
-        "message: 7u8",
+        "message = \"the world holds no directory /missing\"",
+        "message = 7u8",
         1,
     );
     assert_ne!(non_string_message, required_refused);
@@ -900,13 +901,13 @@ const NO_REGENERATION_CASES: [(&str, ConformanceOperation, &str, [&str; 2]); 3] 
         "V2-RUNTIME-slice-reads-twice",
         ConformanceOperation::WorkspaceRun,
         "target-run.vibon",
-        ["applicationCode: 0u8", "applicationCode: 9u8"],
+        ["applicationCode = 0u8", "applicationCode = 9u8"],
     ),
     (
         "V2-TYPE-INFER-literal-suffix",
         ConformanceOperation::Interpret,
         "result.vibon",
-        ["value: 7u8", "value: 8u8"],
+        ["value = 7u8", "value = 8u8"],
     ),
     (
         "V2-PROJECT-test-order",
@@ -1257,42 +1258,42 @@ fn one_comparison_agrees_between_runner_and_differential_compare() {
         "\
 // different layout, field order, and unsuffixed integers
 {{
-  auditTrace: {{
-    events: [
-      {{status: @acquired provider: @host.env.args binding: @args kind: @startup grant: {{root: 1 rights: [{{seed: \"sha256:c7078803dbb632d6b3d6092a5e49a96a44a0e6458e4c66066fb623c8b8932225\" path: @std.env.EnvReadArgs}}] policy: \"\" issuedBy: {{leaf: @args kind: @binding}}}}}}
+  auditTrace = {{
+    events = [
+      {{status = @acquired provider = @host.env.args binding = @args kind = @startup grant = {{root = 1 rights = [{{seed = \"sha256:c7078803dbb632d6b3d6092a5e49a96a44a0e6458e4c66066fb623c8b8932225\" path = @std.env.EnvReadArgs}}] policy = \"\" issuedBy = {{leaf = @args kind = @binding}}}}}}
       {SAMPLE_ARGS_EVENT}
       {SAMPLE_READ_EVENT}
-      {{failure: {{message: \"expected text\" code: @grant.requiredUnavailable}} status: @refused provider: @host.fs.directory binding: @notes kind: @startup}}
+      {{failure = {{message = \"expected text\" code = @grant.requiredUnavailable}} status = @refused provider = @host.fs.directory binding = @notes kind = @startup}}
     ]
-    redaction: @none
-    policies: [
-      \"sha256:7c5a3b882cc9519c712c1bc358509980e5278c00c8e146869f454cbaf61d2b2f\": {{expression: {{names: {{value: \".txt\" kind: @suffix}} actions: [@read] depth: @tree prefix: [] root: @notes kind: @fileRule}} family: @filesystem format: @scopePolicy.v1}}
+    redaction = @none
+    policies = [
+      \"sha256:58c114444e78302a9bd01ba2d7b6fcca3f796881a634d2694999fba729093797\" = {{expression = {{names = {{value = \".txt\" kind = @suffix}} actions = [@read] depth = @tree prefix = [] root = @notes kind = @fileRule}} family = @filesystem format = @scopePolicy.v1}}
     ]
-    drivers: [{{version: \"0.0.2\" provider: @hostWorld.v2}}]
-    target: @app
-    revision: \"sha256:fd8f6cf7c5cf5492ecdeb1b42338926ff4926fd0520ce3ba9eb034fad19b9a43\"
-    format: @auditTrace.v2
+    drivers = [{{version = \"0.0.2\" provider = @hostWorld.v2}}]
+    target = @app
+    revision = \"sha256:0ec58a70a317818ebe51301b8e8cc53f37f8d4ad860e55caaed37c2215560406\"
+    format = @auditTrace.v2
   }}
-  startup: [{{status: @released binding: @args}} {{status: @released binding: @notes}}]
-  stderr: {{values: [] kind: @bytes}}
-  stdout: {{values: [] kind: @bytes}}
-  applicationCode: 0
-  result: @command.ok
-  format: @targetRun.v2
+  startup = [{{status = @released binding = @args}} {{status = @released binding = @notes}}]
+  stderr = {{values = [] kind = @bytes}}
+  stdout = {{values = [] kind = @bytes}}
+  applicationCode = 0
+  result = @command.ok
+  format = @targetRun.v2
 }}
 "
     );
     let different_failure_message = SAMPLE_TARGET_RUN.replacen(
-        "message: \"expected text\"",
-        "message: \"a completely different human message\"",
+        "message = \"expected text\"",
+        "message = \"a completely different human message\"",
         1,
     );
     let differing_scalar =
-        SAMPLE_TARGET_RUN.replacen("applicationCode: 0u8", "applicationCode: 7u8", 1);
-    let missing_field = SAMPLE_TARGET_RUN.replacen("  applicationCode: 0u8\n", "", 1);
+        SAMPLE_TARGET_RUN.replacen("applicationCode = 0u8", "applicationCode = 7u8", 1);
+    let missing_field = SAMPLE_TARGET_RUN.replacen("  applicationCode = 0u8\n", "", 1);
     let extra_optional_field = SAMPLE_TARGET_RUN.replacen(
-        "  applicationCode: 0u8\n",
-        "  applicationCode: 0u8\n  trap: {trapCode: @runtime.invalidHostValue}\n",
+        "  applicationCode = 0u8\n",
+        "  applicationCode = 0u8\n  trap = {trapCode = @runtime.invalidHostValue}\n",
         1,
     );
     let extra_event = SAMPLE_TARGET_RUN.replacen(
@@ -1306,13 +1307,13 @@ fn one_comparison_agrees_between_runner_and_differential_compare() {
         1,
     );
     let failure_other_code = SAMPLE_TARGET_RUN.replacen(
-        "status: @refused failure: {code: @grant.requiredUnavailable",
-        "status: @failed failure: {code: @grant.acquisitionFailed",
+        "status = @refused failure = {code = @grant.requiredUnavailable",
+        "status = @failed failure = {code = @grant.acquisitionFailed",
         1,
     );
     let stdout_differs = SAMPLE_TARGET_RUN.replacen(
-        "stdout: {kind: @bytes values: []}",
-        "stdout: {kind: @bytes values: [104u8]}",
+        "stdout = {kind = @bytes values = []}",
+        "stdout = {kind = @bytes values = [104u8]}",
         1,
     );
 
@@ -1343,12 +1344,12 @@ fn one_comparison_agrees_between_runner_and_differential_compare() {
 
     // Schema-invalid documents must be rejected by all three paths.
     let unknown_field = SAMPLE_TARGET_RUN.replacen(
-        "  applicationCode: 0u8\n",
-        "  applicationCode: 0u8\n  extraField: true\n",
+        "  applicationCode = 0u8\n",
+        "  applicationCode = 0u8\n  extraField = true\n",
         1,
     );
     let non_string_failure_message =
-        SAMPLE_TARGET_RUN.replacen("message: \"expected text\"", "message: 7u8", 1);
+        SAMPLE_TARGET_RUN.replacen("message = \"expected text\"", "message = 7u8", 1);
     let invalid_pairs: &[(&str, &str)] = &[
         ("unknown closed-record field", &unknown_field),
         (
@@ -1747,7 +1748,7 @@ fn runner_command_reports_mismatch_path_and_observation_error() {
     copy_dir(&corpus_root().join("RUNTIME").join(id), &dst);
     let expected_path = dst.join("target-run.vibon");
     let original = std::fs::read_to_string(&expected_path).expect("target-run reads");
-    let changed = original.replacen("value: \"hello\"", "value: \"goodbye\"", 1);
+    let changed = original.replacen("value = \"hello\"", "value = \"goodbye\"", 1);
     assert_ne!(changed, original);
     std::fs::write(&expected_path, changed).expect("write mutated target-run");
 
@@ -1823,7 +1824,8 @@ fn runner_command_reports_mismatch_path_and_observation_error() {
         |executor| (executor == Executor::Native).then_some("not available");
 
     // 3a. Stepper matches at Unbounded but disagrees at Quota::One.
-    let bad_doc = original.replacen("applicationCode: 0u8", "applicationCode: 9u8", 1);
+    let bad_doc =
+        original.replacen("applicationCode = 0u8", "applicationCode = 9u8", 1);
     let summaries = executor_reports_with(
         &corpus,
         &run_report,
@@ -2076,7 +2078,7 @@ impl Driver for Mistyped {
 #[test]
 fn atk_native_trap_origin() {
     const SOURCE: &str = "src/app/main.vib";
-    const AWAIT: &str = "await DirReadText.read(notes at)";
+    const AWAIT: &str = "await (DirReadText.read notes at)";
     let corpus = committed_corpus();
     let case = corpus_case(&corpus, "V2-RUNTIME-slice-reads-twice");
     let tree = case.tree_directory().expect("a tree").expect("a tree");
@@ -2219,10 +2221,10 @@ fn with_cell(text: &str, id: &str, column: Column, cell: &str) -> String {
 #[test]
 fn a_refused_form_is_a_refusal_of_the_run() {
     let mut target = crate::targets::target(
-        &crate::targets::project("", "[:]"),
+        &crate::targets::project("", "[=]"),
         &format!(
-            "use @std.process.ExitCode enduse
-            proc main returns code: ExitCode do {} return ExitCode(0u8) endproc{}",
+            "use @std.process.ExitCode
+            proc main {{}} code: ExitCode do {} return (ExitCode 0u8) endproc{}",
             crate::targets::REFUSED,
             crate::targets::REFUSED_TYPE
         ),
@@ -2406,7 +2408,7 @@ fn a_cell_is_held_to_what_the_stepper_did() {
             let path = cases.join("RUNTIME").join(id).join("target-run.vibon");
             let text = std::fs::read_to_string(&path).expect("the expectation reads");
             let altered =
-                text.replacen("applicationCode: 0u8", "applicationCode: 9u8", 1);
+                text.replacen("applicationCode = 0u8", "applicationCode = 9u8", 1);
             assert_ne!(altered, text);
             std::fs::write(&path, altered).expect("the copy is written");
         }
@@ -2750,7 +2752,7 @@ fn slice_agrees() {
                     failures.push(format!("{run}: {reason}"));
                     format!("FAILED: {reason}")
                 });
-                uncaptured(&format!("slice_agrees: {run}: {answer}"));
+                uncaptured(&format!("slice_agrees: {run} = {answer}"));
                 *lines.entry(executor).or_default() += 1;
             }
         }
@@ -3132,7 +3134,7 @@ fn a_malformed_output_is_a_failure() {
         judge(case, Executor::Native, |_, _, quota| {
             run_native(
                 &program,
-                b"{format: @hostWorld.v2}",
+                b"{format = @hostWorld.v2}",
                 quota,
                 DEFAULT_DEADLINE,
             )
@@ -3215,7 +3217,7 @@ fn a_wedged_child_fails_its_comparison_and_the_next_matches() {
         let program = behaving(&directory, &output, errors, behavior);
         let started = Instant::now();
         let judged = judge(case, Executor::Native, |_, _, quota| {
-            run_native(&program, b"{format: @hostWorld.v2}", quota, deadline)
+            run_native(&program, b"{format = @hostWorld.v2}", quota, deadline)
                 .map(|observation| Observed::Observation(Box::new(observation)))
         });
         let took = started.elapsed();
@@ -3310,7 +3312,7 @@ fn atk_parity_matched_must_match() {
 
     let path = cases.join("RUNTIME").join(id).join("target-run.vibon");
     let text = std::fs::read_to_string(&path).expect("the expectation reads");
-    let altered = text.replacen("value: \"hello\"", "value: \"goodbye\"", 1);
+    let altered = text.replacen("value = \"hello\"", "value = \"goodbye\"", 1);
     assert_ne!(altered, text);
     std::fs::write(&path, altered).expect("the copy is written");
     let (status, stdout) = runner(&cases);
@@ -3529,7 +3531,7 @@ fn clock_and_random_worlds() {
 fn startup_matrix() {
     let corpus = committed_corpus();
     let target = prepared(corpus_case(&corpus, "V2-GRANT-binding-each-provider"));
-    let input = br#"{format: @hostWorld.v2 directories: ["/data" "/arg" "/home"] args: ["/arg"] env: ["HOME": "/home"]}"#;
+    let input = br#"{format = @hostWorld.v2 directories = ["/data" "/arg" "/home"] args = ["/arg"] env = ["HOME" = "/home"]}"#;
     let world = decode_world(None, input).unwrap();
     let check = |document: &str| {
         let run = decode_target_run(None, document.as_bytes()).unwrap();

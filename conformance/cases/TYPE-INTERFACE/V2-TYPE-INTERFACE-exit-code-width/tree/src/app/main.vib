@@ -1,3 +1,3 @@
-use @std.process.ExitCode enduse
+use @std.process.ExitCode
 
-fn bad returns c: ExitCode do return ExitCode(256i32) endfn
+fn bad {} c: ExitCode do return (ExitCode 256i32) endfn

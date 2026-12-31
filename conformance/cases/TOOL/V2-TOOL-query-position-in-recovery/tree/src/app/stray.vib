@@ -1,4 +1,4 @@
-fn one returns r: I32 do
+fn one {} r: I32 do
   return 1i32
 endfn
 }

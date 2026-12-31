@@ -1,21 +1,36 @@
 {
-  subject: "@app.sound.main"
-  resolvedKind: "entity"
-  identity: {canonical: "sha256:80a74ce7192c9f5469718ade4a00d19c79700ed16982a135d9352c0f09ee7db5" kind: "@fn"}
-  metadata: [
-    "identity": {canonical: "sha256:80a74ce7192c9f5469718ade4a00d19c79700ed16982a135d9352c0f09ee7db5" kind: "@fn"}
-    "nodeId": "src/app/sound.vib#0-45"
-    "resolvedKind": "entity"
-    "signature": {
-      declaration: {status: "exact" value: {binders: [] typeInfo: {kind: "@fn" parameters: [] labels: [:] result: "@i32"}}}
-      application: {status: "unavailable" value: @null}
-      pattern: {status: "unavailable" value: @null}
-      obligations: {status: "exact" value: []}
+  expansions = [=]
+  identity = {
+    canonical = "sha256:80a74ce7192c9f5469718ade4a00d19c79700ed16982a135d9352c0f09ee7db5"
+    kind = "@fn"
+  }
+  metadata = [
+    "identity" = {
+      canonical = "sha256:80a74ce7192c9f5469718ade4a00d19c79700ed16982a135d9352c0f09ee7db5"
+      kind = "@fn"
     }
-    "type": {
-      expectedType: {status: "unavailable" value: @null}
-      observedType: {status: "exact" value: {kind: "@fn" parameters: [] labels: [:] result: "@i32"}}
+    "nodeId" = "src/app/sound.vib#0-40"
+    "resolvedKind" = "entity"
+    "signature" = {
+      application = {status = "unavailable" value = @null}
+      declaration = {
+        status = "exact"
+        value = {
+          binders = []
+          typeInfo = {kind = "@fn" labels = [=] parameters = [] result = "@i32"}
+        }
+      }
+      obligations = {status = "exact" value = []}
+      pattern = {status = "unavailable" value = @null}
+    }
+    "type" = {
+      expectedType = {status = "unavailable" value = @null}
+      observedType = {
+        status = "exact"
+        value = {kind = "@fn" labels = [=] parameters = [] result = "@i32"}
+      }
     }
   ]
-  expansions: [:]
+  resolvedKind = "entity"
+  subject = "@app.sound.main"
 }

@@ -1,7 +1,6 @@
 fn greet
-  takes {name: Str}
-  returns greeting: Str
+  {name: Str} greeting: Str
   visibility @public
   do
-    return Str.concat("hello, " name)
+    return (Str.concat "hello, " name)
 endfn

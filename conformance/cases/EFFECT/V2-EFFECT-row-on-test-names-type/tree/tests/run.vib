@@ -1,9 +1,9 @@
-use @std.assert enduse
+use @std.assert
 
-use @app.main enduse
+use @app.main
 
-type Missing of I32 endtype
+type Missing = I32
 
-test "row" performs {Missing} do endtest
+test "row" {} performs {Missing} do endtest
 
-test "plain" do assert.true(true) endtest
+test "plain" {} do (assert.true true) endtest

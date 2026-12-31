@@ -1,30 +1,28 @@
-fn main returns r: Option(U8) do return first(Once(Option.some(value: 1u8))) endfn
+fn main {} r: (Option U8) do return (first (Once (Option.some value = 1u8))) endfn
 
-fn first(T I)
-  takes {it: I}
-  returns r: Option(T)
-  given {I: Iter(Item: T)}
+fn first
+  {it: I} r: (Option T) generic {T I}
+  where I: (Iter Item = T)
   do
-    match Iter.next(it)
-      case Option.some(value: {item _})
-        return Option.some(value: item)
-      case Option.none()
-        return Option.none()
+    match (Iter.next it)
+      case (Option.some value = {item _}) do
+        return (Option.some value = item) endcase
+      case (Option.none) do
+        return (Option.none) endcase
     endmatch
 endfn
 
-type Once of Option(U8)
-  impl Iter
-    type Item of U8 endtype
+type Once = (Option U8)
+  do impl Iter
+    do type Item = U8
     fn next
-      takes {value: Self}
-      returns step: Option({Item Self})
+      {value: Self} step: (Option {Item Self})
       do
         match value
-          case Once(Option.some(value: item))
-            return Option.some(value: {item Once(Option.none())})
-          case Once(Option.none())
-            return Option.none()
+          case (Once (Option.some value = item)) do
+            return (Option.some value = {item (Once (Option.none))}) endcase
+          case (Once (Option.none)) do
+            return (Option.none) endcase
         endmatch
     endfn
   endimpl

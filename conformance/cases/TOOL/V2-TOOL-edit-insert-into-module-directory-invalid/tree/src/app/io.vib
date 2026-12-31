@@ -1,7 +1,7 @@
-use @std.fs.DirReadText enduse
+use @std.fs.DirReadText
 
-use @std.fs.DirWriteText enduse
+use @std.fs.DirWriteText
 
-proc copy returns r: I32 performs {DirReadText} do
+proc copy {} r: I32 performs {DirReadText} do
   return 0i32
 endproc

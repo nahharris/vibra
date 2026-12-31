@@ -6,9 +6,8 @@ use serde_json::json;
 
 use crate::support::{LIBRARY, TempDir, envelope_in, run_in};
 
-const MESSY: &str = "fn  id takes {x:I32} returns r:I32 do return x endfn";
-const CANONICAL: &str =
-    "fn id\n  takes {x: I32}\n  returns r: I32\n  do\n    return x\nendfn\n";
+const MESSY: &str = "fn  id {x:I32} r:I32 do return x endfn";
+const CANONICAL: &str = "fn id {x: I32} r: I32\n  do\n    return x\nendfn\n";
 
 fn messy_project(label: &str) -> TempDir {
     TempDir::project(label, LIBRARY, &[("src/app/main.vib", MESSY)])
@@ -74,7 +73,7 @@ fn fmt_write() {
 
 #[test]
 fn fmt_write_is_refused_by_a_semantic_error() {
-    let source = "fn  f returns r:I32 do return \"a\" endfn";
+    let source = "fn  f {} r:I32 do return \"a\" endfn";
     let root =
         TempDir::project("fmt-semantic", LIBRARY, &[("src/app/main.vib", source)]);
     let (code, document) = envelope_in(
@@ -84,7 +83,7 @@ fn fmt_write_is_refused_by_a_semantic_error() {
     assert_eq!(code, 1);
     assert_eq!(document["result"], "@command.diagnostics");
     assert_eq!(document["status"], "refuted");
-    let planned = "fn f\n  returns r: I32\n  do\n    return \"a\"\nendfn\n";
+    let planned = "fn f {} r: I32\n  do\n    return \"a\"\nendfn\n";
     assert_eq!(
         document["payload"],
         json!({"path": "src/app/main.vib", "changed": true, "written": false,
@@ -94,11 +93,11 @@ fn fmt_write_is_refused_by_a_semantic_error() {
     assert_eq!(diagnostic["code"], "@type.mismatch");
     // The span is in the planned text: `"a"` on line 4.
     assert_eq!(diagnostic["primarySpan"]["sourceId"], "src/app/main.vib");
-    assert_eq!(diagnostic["primarySpan"]["start"], 38);
-    assert_eq!(diagnostic["primarySpan"]["end"], 41);
+    assert_eq!(diagnostic["primarySpan"]["start"], 31);
+    assert_eq!(diagnostic["primarySpan"]["end"], 34);
     assert_eq!(
         diagnostic["primarySpan"]["startPosition"],
-        json!({"line": 4, "column": 12})
+        json!({"line": 3, "column": 12})
     );
     assert_eq!(root.read("src/app/main.vib"), source);
 }
@@ -106,7 +105,7 @@ fn fmt_write_is_refused_by_a_semantic_error() {
 #[test]
 fn fmt_of_a_file_that_is_not_utf8_plans_no_edit() {
     let root = messy_project("fmt-encoding");
-    let bytes = b"fn f\xff returns r: I32 do return 1i32 endfn\n";
+    let bytes = b"fn f\xff {} r: I32 do return 1i32 endfn\n";
     std::fs::write(root.path().join("src/app/main.vib"), bytes).expect("written");
     let (code, document) = envelope_in(
         root.path(),

@@ -1,5 +1,5 @@
 fn bang
-  returns text: Str
+  {} text: Str
   visibility @public
   do
     return "!\n"

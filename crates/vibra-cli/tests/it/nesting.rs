@@ -5,7 +5,7 @@
 //! Each run is a child process, so an overflow ends that child with its
 //! exception code and fails the assertion, not the test process. The
 //! expectations are counted by hand from the definition of a level: a
-//! module value's initializer is nested 0 levels, each `do … enddo` and each
+//! module value's initializer is nested 0 levels, each `block … endblock` and each
 //! bracket form encloses its contents one level more.
 
 use std::path::Path;
@@ -58,9 +58,9 @@ fn json(directory: &Path, arguments: &[&str]) -> (i32, Value) {
 /// blocks around `1i32`, which is nested `depth` levels.
 fn blocks(depth: usize) -> String {
     format!(
-        "let x: I32 be {}1i32{} endlet\n",
-        "do ".repeat(depth),
-        " enddo".repeat(depth)
+        "let x: I32 = {}1i32{}\n",
+        "block ".repeat(depth),
+        " endblock".repeat(depth)
     )
 }
 
@@ -68,7 +68,7 @@ fn blocks(depth: usize) -> String {
 /// which is nested `depth` levels.
 fn lists(depth: usize) -> String {
     format!(
-        "let x: I32 be {}1i32{} endlet\n",
+        "let x: I32 = {}1i32{}\n",
         "[".repeat(depth),
         "]".repeat(depth)
     )
@@ -107,7 +107,7 @@ fn check_passes_at_exactly_the_limit_of_do_blocks() {
 fn a_project_file_past_the_limit_is_the_limit_alone() {
     // A field the closed record does not name: the limit decides before
     // the schema would.
-    let prefix = "{format: @project.v2 package: {name: \"hello\" version: \"0.1.0\"} targets: [{name: @app kind: @lib root: \"src/app\"}] dependencies: [:] extra: ";
+    let prefix = "{format = @project.v2 package = {name = \"hello\" version = \"0.1.0\"} targets = [{name = @app kind = @lib root = \"src/app\"}] dependencies = [=] extra = ";
     let document = format!("{prefix}{}1u8{}}}", "[".repeat(LIMIT), "]".repeat(LIMIT));
     let directory =
         TempDir::project("nesting-project", &document, &[("src/app/main.vib", "")]);
@@ -133,7 +133,10 @@ fn fmt_formats_a_captured_module_far_past_the_limit() {
     let text = value["payload"]["text"]
         .as_str()
         .expect("the formatted text");
-    assert!(text.len() > depth * depth, "the nesting is laid out");
+    assert!(
+        text.matches("endblock").count() == depth && text.lines().count() > depth,
+        "the nesting is laid out"
+    );
 }
 
 #[test]
@@ -146,7 +149,7 @@ fn every_command_answers_a_module_past_the_limit_with_its_document() {
         BINARY,
         &[
             ("src/app/main.vib", &module),
-            ("tests/main.vib", "test \"one\" do endtest\n"),
+            ("tests/main.vib", "test \"one\" {} do endtest\n"),
         ],
     );
     let start = module.find("1i32").expect("the literal");
@@ -172,7 +175,7 @@ fn check_answers_a_million_nested_brackets() {
     let directory = library("nesting-million", &lists(1_000_000));
     let (code, value) = json(directory.path(), &["check"]);
     assert_eq!(code, 1);
-    assert_limit_alone(&value, "src/app/main.vib", 14 + LIMIT + 1);
+    assert_limit_alone(&value, "src/app/main.vib", 13 + LIMIT + 1);
 }
 
 /// `vibra check` answers each recursion probe of `vibra-workspace` with its

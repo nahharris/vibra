@@ -1,8 +1,8 @@
 //! The seven top-level forms and the checks of this step.
 //!
 //! `docs/spec/01-source-language.md`, "Declarations": Vibra has exactly seven
-//! top-level forms. `use` is complete here (`use atom [as identifier]
-//! enduse`); `type`, `interface`, `fn`, `proc`, `test`, and the module value
+//! top-level forms. `use` is complete here (`use atom [as identifier
+//! enduse]`); `type`, `interface`, `fn`, `proc`, `test`, and the module value
 //! `let` have their own modules. The generic section rules of "Grammar" apply
 //! to every construct: a repeated section is
 //! `@syntax.duplicateSection` at the repeated keyword; in a `fn`, `proc`, or
@@ -28,7 +28,7 @@ use crate::lexer::{AtomEvent, TokenKind, is_identifier, scan_atom};
 /// One top-level form of a module.
 #[derive(Clone, Copy, Debug)]
 pub enum Declaration<'a> {
-    /// `use … enduse`.
+    /// `use @path` or `use @path as name enduse`.
     Use(Use<'a>),
     /// `type … endtype`.
     Type(TypeDecl<'a>),
@@ -211,7 +211,7 @@ impl<'a> Ident<'a> {
     }
 }
 
-/// `use atom [as identifier] enduse`.
+/// `use atom [as identifier enduse]`.
 #[derive(Clone, Copy, Debug)]
 pub struct Use<'a> {
     construct: Construct<'a>,
@@ -343,7 +343,7 @@ pub(crate) fn check_use(node: &CstNode, text: &str, diagnostics: &mut Vec<Diagno
         diagnostics.push(Diagnostic::new(
             DiagnosticCode::SyntaxInvalidForm,
             node.span(),
-            "a `use` is `use`, one atom, an optional `as` and one name, and `enduse`",
+            "write `use @path` or `use @path as name enduse`",
         ));
     }
 }
@@ -400,9 +400,7 @@ pub(crate) fn check_sections(
             );
             continue;
         }
-        if current.kind().is_leaf() {
-            report_as(current, text, diagnostics);
-        } else {
+        if !current.kind().is_leaf() {
             stack.extend(current.children().iter().map(|child| (child, "")));
         }
     }
@@ -447,7 +445,7 @@ fn sections_before_name(construct: Construct<'_>, text: &str) -> Vec<ByteSpan> {
 }
 
 fn report_as(leaf: &CstNode, text: &str, diagnostics: &mut Vec<Diagnostic>) {
-    if leaf.kind() == SyntaxKind::ReservedWord && leaf.text(text) == "as" {
+    if leaf.text(text) == "as" {
         diagnostics.push(Diagnostic::new(
             DiagnosticCode::SyntaxInvalidForm,
             leaf.span(),
@@ -466,7 +464,7 @@ pub(crate) fn check_construct(
     let has_body = BODY_CONSTRUCTS.contains(&construct.keyword());
     for section in construct.sections() {
         let keyword = section.keyword();
-        if seen.contains(&keyword) {
+        if !matches!(keyword, "where" | "requires") && seen.contains(&keyword) {
             diagnostics.push(Diagnostic::new(
                 DiagnosticCode::SyntaxDuplicateSection,
                 section.keyword_span(),

@@ -1,13 +1,11 @@
 fn main
-  returns r: U8
+  {} r: U8
   do
-    return pad(width: 2u8 1u8)
+    return (pad 1u8 width = 2u8)
 endfn
 
 fn pad
-  takes {s: U8}
-  labelled {width: U8 be 4u8}
-  returns r: U8
+  {s: U8 width: U8 = 4u8} r: U8
   do
     return width
 endfn

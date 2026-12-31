@@ -1,12 +1,10 @@
-fn main returns r: U8 do let o: Option(U8) be none() endlet match o case Option.none() return 1u8 case _ return 0u8 endmatch endfn
+fn main {} r: U8 do let o: (Option U8) = (none) match o case (Option.none) do return 1u8 endcase case _ do return 0u8 endcase endmatch endfn
 
-interface Feed(S)
-  given {S: Ordered}
-  fn feed
-    takes {x: Self item: S}
-    returns r: U8
-  endfn
+interface Feed generic {S}
+  where S: Ordered
+  do fn feed
+    {x: Self item: S} r: U8
 endinterface
 
-type Plain of U8 endtype
-fn none(T) returns r: Option(T) given {T: Ordered} do return Option.none() endfn
+type Plain = U8
+fn none {} r: (Option T) generic {T} where T: Ordered do return (Option.none) endfn

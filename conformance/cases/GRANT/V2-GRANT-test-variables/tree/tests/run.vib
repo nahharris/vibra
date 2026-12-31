@@ -1,16 +1,16 @@
-use @std.assert enduse
+use @std.assert
 
-use @std.test.TestWorld enduse
+use @std.test.TestWorld
 
-use @std.env.EnvReadVar enduse
+use @std.env.EnvReadVar
 
-use @std.env.EnvError enduse
+use @std.env.EnvError
 
 test "variables"
-  takes {world: TestWorld}
+  {world: TestWorld}
   performs {TestWorld EnvReadVar}
   do
-    let {variables: reader} be await TestWorld.environment(world variables: ["HOME": "/h"]) endlet
-    assert.equal(Result.ok(value: "/h") await EnvReadVar.read(reader "HOME"))
-    assert.equal(Result.err(error: EnvError.notPresent()) await EnvReadVar.read(reader "NOPE"))
+    let {variables = reader} = await (TestWorld.environment world variables = ["HOME" = "/h"])
+    (assert.equal (Result.ok value = "/h") await (EnvReadVar.read reader "HOME"))
+    (assert.equal (Result.err error = (EnvError.notPresent)) await (EnvReadVar.read reader "NOPE"))
 endtest

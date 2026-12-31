@@ -1,14 +1,13 @@
-use @std.io.StdoutText enduse
+use @std.io.StdoutText
 
-use @std.process.ExitCode enduse
+use @std.process.ExitCode
 
-use @greeting.text.secret enduse
+use @greeting.text.secret
 
 proc main
-  takes {out: StdoutText}
-  returns code: ExitCode
+  {out: StdoutText} code: ExitCode
   performs {StdoutText}
   do
-    let _ be await StdoutText.write(out secret()) endlet
-    return ExitCode(0u8)
+    let _ = await (StdoutText.write out (secret))
+    return (ExitCode 0u8)
 endproc

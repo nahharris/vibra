@@ -3,104 +3,98 @@
 // directory, and writes the mean to the metric directory when
 // `GATE_METRICS` names one.
 
-use @std.env.EnvReadArgs enduse
+use @std.env.EnvReadArgs
 
-use @std.env.EnvReadVar enduse
+use @std.env.EnvReadVar
 
-use @std.fs.DirList enduse
+use @std.fs.DirList
 
-use @std.fs.DirReadText enduse
+use @std.fs.DirReadText
 
-use @std.fs.DirWriteText enduse
+use @std.fs.DirWriteText
 
-use @std.fs.FsError enduse
+use @std.fs.FsError
 
-use @std.fs.RelativePath enduse
+use @std.fs.RelativePath
 
-use @std.io.StdoutText enduse
+use @std.io.StdoutText
 
-use @std.process.ExitCode enduse
+use @std.process.ExitCode
 
-use @gatePure.metric enduse
+use @gatePure.metric
 
-use @gate.tally enduse
+use @gate.tally
 
 proc main
-  takes {
+  {
     args: EnvReadArgs
     vars: EnvReadVar
     notes: {list: DirList reader: DirReadText}
     logs: DirWriteText
-    metrics: Option(DirWriteText)
+    metrics: (Option DirWriteText)
     out: StdoutText
     echo: StdoutText
-  }
-  returns code: ExitCode
+  } code: ExitCode
   performs {EnvReadArgs DirList DirReadText DirWriteText StdoutText}
   visibility @public
   do
-    let Result.ok(value: arguments) be await EnvReadArgs.read(args) else
-      return ExitCode(1u8)
+    let (Result.ok value = arguments) = await (EnvReadArgs.read args) otherwise
+      return (ExitCode 1u8)
     endlet
-    if Bool.not(Equatable.equal(List.length(arguments) 1u64)) then
-      let _ be await StdoutText.write(out "usage: gate <notes directory>\n") endlet
-      return ExitCode(2u8)
+    if (Bool.not (Equatable.equal (List.length arguments) 1u64)) do
+      let _ = await (StdoutText.write out "usage: gate <notes directory>\n")
+      return (ExitCode 2u8)
     endif
-    let {list: list reader: reader} be notes endlet
-    let Result.ok(value: names) be await tally.listNotes(list) else
-      let _ be await StdoutText.write(out "the notes directory cannot be listed\n")
-      endlet
-      return ExitCode(1u8)
+    let {list = list reader = reader} = notes
+    let (Result.ok value = names) = await (tally.listNotes list) otherwise
+      let _ = await (StdoutText.write out "the notes directory cannot be listed\n")
+      return (ExitCode 1u8)
     endlet
-    let empty be tally.Tally(counts: [] shown: "" logged: "") endlet
-    let found be await tally.readNotes(reader names empty) endlet
-    let tally.Tally(counts: counts shown: shown logged: _) be found endlet
-    let summary be metric.summarize(counts) endlet
-    let total be Str.concat(metric.render(summary) "\n") endlet
-    let _ be await StdoutText.write(out Str.concat(shown total)) endlet
-    let metricLine be await report(metrics summary) endlet
-    let writeLog be
-      proc
-        takes {text: Str}
-        returns outcome: Result(Void FsError)
+    let empty = (tally.Tally counts = [] shown = "" logged = "")
+    let found = await (tally.readNotes reader names empty)
+    let (tally.Tally counts = counts shown = shown logged = _) = found
+    let summary = (metric.summarize counts)
+    let total = (Str.concat (metric.render summary) "\n")
+    let _ = await (StdoutText.write out (Str.concat shown total))
+    let metricLine = await (report metrics summary)
+    let writeLog =
+      procLambda
+        {text: Str} outcome: (Result Void FsError)
         performs {DirWriteText}
         do
-          let Result.ok(value: at) be RelativePath(["gate.log"]) endlet
-          return await DirWriteText.write(logs at text)
-      endproc
+          let (Result.ok value = at) = (RelativePath ["gate.log"])
+          return await (DirWriteText.write logs at text)
+      endprocLambda
+    let (Result.ok value = _) =
+      await (tally.record found summary metricLine writeLog) otherwise
+      return (ExitCode 1u8)
     endlet
-    let Result.ok(value: _) be
-      await tally.record(found summary metricLine writeLog) else
-      return ExitCode(1u8)
-    endlet
-    return ExitCode(0u8)
+    return (ExitCode 0u8)
 endproc
 
 // Writes the mean of `summary` to `gate.metric` in the metric directory, if
 // there is one, and returns the log's line about it.
 proc report
-  takes {metrics: Option(DirWriteText) summary: metric.Summary}
-  returns logged: Str
+  {metrics: (Option DirWriteText) summary: metric.Summary} logged: Str
   performs {DirWriteText}
   do
-    let Option.some(value: directory) be metrics else return "metric: absent\n" endlet
-    let Result.ok(value: at) be RelativePath(["gate.metric"]) endlet
-    let outcome be await DirWriteText.write(directory at meanText(summary)) endlet
+    let (Option.some value = directory) = metrics otherwise return "metric: absent\n" endlet
+    let (Result.ok value = at) = (RelativePath ["gate.metric"])
+    let outcome = await (DirWriteText.write directory at (meanText summary))
     match outcome
-      case Result.ok(value: _)
-        return "metric: gate.metric\n"
-      case Result.err(error: error)
-        return tally.line("" "metric" tally.describe(error))
+      case (Result.ok value = _) do
+        return "metric: gate.metric\n" endcase
+      case (Result.err error = error) do
+        return (tally.line "" "metric" (tally.describe error)) endcase
     endmatch
 endproc
 
 // The metric file's text: the mean number of lines per note.
 fn meanText
-  takes {summary: metric.Summary}
-  returns text: Str
+  {summary: metric.Summary} text: Str
   do
-    let Option.some(value: mean) be metric.meanLines(summary) else
+    let (Option.some value = mean) = (metric.meanLines summary) otherwise
       return "no notes\n"
     endlet
-    return Str.concat("mean lines per note: " Str.concat(From.convert(mean) "\n"))
+    return (Str.concat "mean lines per note: " (Str.concat (From.convert mean) "\n"))
 endfn

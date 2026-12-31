@@ -1,14 +1,14 @@
-type Positive of I32 where isPositive endtype
-fn isPositive takes {v: I32} returns r: Bool
-  requires Ordered.greater(v 100i32) else true
-  do return Ordered.greater(v 0i32)
+type Positive = I32 invariant isPositive endtype
+fn isPositive {v: I32} r: Bool
+  requires (Ordered.greater v 100i32) else true endrequires
+  do return (Ordered.greater v 0i32)
 endfn
-fn pos takes {x: I32} returns r: I32
-  requires Ordered.greater(x 0i32)
+fn pos {x: I32} r: I32
+  requires (Ordered.greater x 0i32)
   do return x
 endfn
-fn f takes {p: Positive} returns r: I32
+fn f {p: Positive} r: I32
   do
-    let Positive(raw) be p endlet
-    return pos(raw)
+    let (Positive raw) = p
+    return (pos raw)
 endfn

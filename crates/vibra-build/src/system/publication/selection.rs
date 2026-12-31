@@ -59,8 +59,8 @@ impl Selection {
 
     fn layout(&self, slot: &Slot) -> Option<String> {
         let text = format!(
-            "{{format: @buildSelection.v1 target: {} triple: \"{}\" \
-             generation: \"{}\" executableDigest: \"{}\" manifestDigest: \"{}\"}}",
+            "{{format = @buildSelection.v1 target = {} triple = \"{}\" \
+             generation = \"{}\" executableDigest = \"{}\" manifestDigest = \"{}\"}}",
             slot.target, slot.triple, self.generation, self.executable, self.manifest
         );
         format_document(&parse_data(None, text.as_bytes()))

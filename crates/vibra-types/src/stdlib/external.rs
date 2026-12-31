@@ -696,8 +696,8 @@ mod tests {
         returns: &str,
     ) -> String {
         format!(
-            "interface {name}\n  visibility @public\n  proc {member}\n    \
-             takes {{{takes}}}\n    returns outcome: {returns}\n    external @host\n    \
+            "interface {name}\n  visibility @public\n  do proc {member}\n    \
+             {{{takes}}} outcome: {returns}\n    external @host\n    \
              symbol \"{symbol}\"\n  endproc\nendinterface\n"
         )
     }
@@ -719,8 +719,8 @@ mod tests {
         returns: &str,
     ) -> String {
         format!(
-            "interface {name}\n  visibility @public\n  fn {member}\n    \
-             takes {{{takes}}}\n    returns narrowed: {returns}\n    external @compiler\n    \
+            "interface {name}\n  visibility @public\n  do fn {member}\n    \
+             {{{takes}}} narrowed: {returns}\n    external @compiler\n    \
              symbol \"{symbol}\"\n  endfn\nendinterface\n"
         )
     }
@@ -736,7 +736,7 @@ mod tests {
             "write",
             "io.stdoutText",
             "grant: Self value: Str",
-            "Result(Void IoError)",
+            "(Result Void IoError)",
         );
         assert_eq!(check("@std.io", &source), Vec::new());
         let source = bound(
@@ -744,7 +744,7 @@ mod tests {
             "entries",
             "fs.readEntries",
             "grant: Self at: RelativePath",
-            "Result(List(Str) FsError)",
+            "(Result (List Str) FsError)",
         );
         assert_eq!(check("@std.fs", &source), Vec::new());
     }
@@ -755,25 +755,25 @@ mod tests {
         let text = |takes: &str, returns: &str| {
             bound("DirReadText", "read", "fs.readText", takes, returns)
         };
-        let at_str = text("grant: Self at: Str", "Result(Str FsError)");
+        let at_str = text("grant: Self at: Str", "(Result Str FsError)");
         assert_eq!(codes(check("@std.fs", &at_str)), mismatch);
-        let bytes = text("grant: Self at: RelativePath", "Result(Bytes FsError)");
+        let bytes = text("grant: Self at: RelativePath", "(Result Bytes FsError)");
         assert_eq!(codes(check("@std.fs", &bytes)), mismatch);
-        let error = text("grant: Self at: RelativePath", "Result(Str ScopeError)");
-        let error = format!("use @std.policy.ScopeError enduse\n\n{error}");
+        let error = text("grant: Self at: RelativePath", "(Result Str ScopeError)");
+        let error = format!("use @std.policy.ScopeError\n\n{error}");
         assert_eq!(codes(check("@std.fs", &error)), mismatch);
         let extra = text(
             "grant: Self at: RelativePath max: U64",
-            "Result(Str FsError)",
+            "(Result Str FsError)",
         );
         assert_eq!(codes(check("@std.fs", &extra)), mismatch);
     }
 
     #[test]
     fn performs_on_a_host_bound_member_is_a_signature_mismatch() {
-        let source = "interface StdoutText\n  visibility @public\n  proc write\n    \
-                      takes {grant: Self value: Str}\n    \
-                      returns outcome: Result(Void IoError)\n    \
+        let source = "interface StdoutText\n  visibility @public\n  do proc write\n    \
+                      {grant: Self value: Str}\n    \
+                      outcome: (Result Void IoError)\n    \
                       performs {StdoutText}\n    external @host\n    \
                       symbol \"io.stdoutText\"\n  endproc\nendinterface\n";
         assert_eq!(
@@ -791,16 +791,16 @@ mod tests {
             "grant: Self limits: GrantLimits",
             "Self",
         );
-        let limit = format!("use @std.policy.GrantLimits enduse\n\n{limit}");
+        let limit = format!("use @std.policy.GrantLimits\n\n{limit}");
         assert_eq!(check("@std.io", &limit), Vec::new());
         let sub = narrowing(
             "DirList",
             "sub",
             "grant.sub",
             "grant: Self prefix: RelativePath",
-            "Result(Self ScopeError)",
+            "(Result Self ScopeError)",
         );
-        let sub = format!("use @std.policy.ScopeError enduse\n\n{sub}");
+        let sub = format!("use @std.policy.ScopeError\n\n{sub}");
         assert_eq!(check("@std.fs", &sub), Vec::new());
     }
 
@@ -815,7 +815,7 @@ mod tests {
             "restrict",
             "grant.restrict",
             "grant: Self policy: FsPolicy",
-            "Result(Self ScopeError)",
+            "(Result Self ScopeError)",
         );
         assert_eq!(check("@std.io", &restrict), owner);
         let local = narrowing(
@@ -838,10 +838,10 @@ mod tests {
             "limit",
             "grant.limit",
             "grant: Self limits: GrantLimits",
-            "Result(Self ScopeError)",
+            "(Result Self ScopeError)",
         );
         let source = format!(
-            "use @std.policy.GrantLimits enduse\n\nuse @std.policy.ScopeError enduse\n\n{source}"
+            "use @std.policy.GrantLimits\n\nuse @std.policy.ScopeError\n\n{source}"
         );
         assert_eq!(
             codes(check("@std.io", &source)),
@@ -853,16 +853,16 @@ mod tests {
     /// row with the labelled section `labelled` and the result `returns`.
     fn environment(labelled: &str, returns: &str) -> String {
         format!(
-            "use @std.env.EnvReadVar enduse\n\nuse @std.env.EnvReadArgs enduse\n\n\
-             interface TestWorld\n  visibility @public\n  proc environment\n    \
-             takes {{world: Self}}\n    labelled {{{labelled}}}\n    \
-             returns grants: {returns}\n    external @host\n    \
+            "use @std.env.EnvReadVar\n\nuse @std.env.EnvReadArgs\n\n\
+             interface TestWorld\n  visibility @public\n  do proc environment\n    \
+             {{world: Self {labelled}}}\n    \
+             grants: {returns}\n    external @host\n    \
              symbol \"testWorld.environment\"\n  endproc\nendinterface\n"
         )
     }
 
     const VARIABLES: &str =
-        "variables: Dict(Str Str) be [:] arguments: List(Str) be []";
+        "variables: (Dict Str Str) = [=] arguments: (List Str) = []";
 
     #[test]
     fn a_test_world_row_on_test_world_is_accepted() {
@@ -876,11 +876,11 @@ mod tests {
         let mismatch = vec![DiagnosticCode::ExternalSignatureMismatch];
         let grants = "{variables: EnvReadVar arguments: EnvReadArgs}";
         let swapped = environment(
-            "arguments: List(Str) be [] variables: Dict(Str Str) be [:]",
+            "arguments: (List Str) = [] variables: (Dict Str Str) = [=]",
             grants,
         );
         assert_eq!(codes(check("@std.test", &swapped)), mismatch);
-        let missing = environment("variables: Dict(Str Str) be [:]", grants);
+        let missing = environment("variables: (Dict Str Str) = [=]", grants);
         assert_eq!(codes(check("@std.test", &missing)), mismatch);
         let result = environment(VARIABLES, "{variables: EnvReadVar}");
         assert_eq!(codes(check("@std.test", &result)), mismatch);
@@ -898,7 +898,7 @@ mod tests {
         assert_eq!(check("@std.io", &other), vec![owner.clone()]);
         let moved = interface("StdoutText", "write", "io.stdoutText");
         assert_eq!(check("@std.fs", &moved), vec![owner.clone()]);
-        let top = "proc write\n  takes {grant: Bytes}\n  returns done: Void\n  \
+        let top = "proc write\n  {grant: Bytes} done: Void\n  \
                    visibility @public\n  external @host\n  symbol \"io.stdoutText\"\nendproc\n";
         assert_eq!(check("@std.io", top), vec![owner]);
         let world = interface("StdoutText", "directory", "testWorld.directory");

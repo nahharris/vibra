@@ -1,5 +1,5 @@
 fn f
-  returns r: I32
+  {} r: I32
   do
     return r
 endfn

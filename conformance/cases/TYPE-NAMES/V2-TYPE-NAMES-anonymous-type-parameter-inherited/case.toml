@@ -15,4 +15,4 @@ verdict = "refuted"
 code = "@name.genericRedeclaration"
 level = "@error"
 source = "src/app/main.vib"
-span = { start = 70, end = 71 }
+span = { start = 87, end = 88 }

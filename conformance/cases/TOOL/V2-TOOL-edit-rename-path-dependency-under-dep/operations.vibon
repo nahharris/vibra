@@ -1,1 +1,1 @@
-[{kind: @rename subject: @money.cents.cents name: "base"}]
+[{kind = @rename subject = @money.cents.cents name = "base"}]

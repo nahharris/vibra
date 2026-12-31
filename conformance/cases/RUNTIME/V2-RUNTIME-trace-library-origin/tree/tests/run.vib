@@ -1,15 +1,15 @@
-use @std.assert enduse
+use @std.assert
 
-use @std.test.TestWorld enduse
+use @std.test.TestWorld
 
-use @std.io enduse
+use @std.io
 
-use @std.io.StdinText enduse
+use @std.io.StdinText
 
 test "reads all"
-  takes {world: TestWorld}
+  {world: TestWorld}
   performs {TestWorld StdinText}
   do
-    let {stdinText: input} be await TestWorld.streams(world stdin: "hi") endlet
-    assert.equal(Result.ok(value: "hi") await io.readAllText(input))
+    let {stdinText = input} = await (TestWorld.streams world stdin = "hi")
+    (assert.equal (Result.ok value = "hi") await (io.readAllText input))
 endtest

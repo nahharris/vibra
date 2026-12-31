@@ -61,7 +61,7 @@ fn labelled_call(
             captures: Vec::new(),
             defaults: vec![zero("a"), zero("b")],
             body,
-            entry_guard: None,
+            entry_guard: Vec::new(),
             exit_guard: None,
         }),
         captures: Vec::new(),
@@ -283,7 +283,7 @@ fn guarded(
     exit: Option<ExitGuard>,
 ) -> CheckedFunction {
     CheckedFunction {
-        entry_guard: entry,
+        entry_guard: entry.into_iter().collect(),
         exit_guard: exit,
         ..function(name, signature(vec![Type::I32], Type::I32), body, 2)
     }
@@ -685,7 +685,7 @@ fn v9_a_call_through_a_closure_value_binds_its_defaults() {
                 IntegerOp::Add,
                 vec![var(0, Type::I32), var(1, Type::I32)],
             ),
-            entry_guard: None,
+            entry_guard: Vec::new(),
             exit_guard: None,
         }),
         captures: Vec::new(),

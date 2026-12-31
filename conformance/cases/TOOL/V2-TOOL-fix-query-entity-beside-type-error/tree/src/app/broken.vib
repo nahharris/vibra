@@ -1,3 +1,3 @@
-fn bad returns r: I32 do
+fn bad {} r: I32 do
   return "x"
 endfn

@@ -1,1 +1,1 @@
-fn main returns r: {I32 Str} do let id be fn(T) takes {x: T} returns r: T do return x endfn endlet return {id(1i32) id("x")} endfn
+fn main {} r: {I32 Str} do let id = lambda {x: T} r: T generic {T} do return x endlambda return {(id 1i32) (id "x")} endfn

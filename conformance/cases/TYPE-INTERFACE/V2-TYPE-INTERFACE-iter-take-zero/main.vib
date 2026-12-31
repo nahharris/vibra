@@ -1,25 +1,23 @@
 fn main
-  returns r: List(U64)
+  {} r: (List U64)
   do
-    return Iter.collect(Iter.take(Iter.filter(Naturals(0u64) never) 0u64))
+    return (Iter.collect (Iter.take (Iter.filter (Naturals 0u64) never) 0u64))
 endfn
 
 fn never
-  takes {n: U64}
-  returns r: Bool
+  {n: U64} r: Bool
   do
     return false
 endfn
 
-type Naturals of U64
-  impl Iter
-    type Item of U64 endtype
+type Naturals = U64
+  do impl Iter
+    do type Item = U64
     fn next
-      takes {value: Self}
-      returns step: Option({Item Self})
+      {value: Self} step: (Option {Item Self})
       do
-        let Naturals(n) be value endlet
-        return Option.some(value: {n Naturals(U64.add(n 1u64))})
+        let (Naturals n) = value
+        return (Option.some value = {n (Naturals (U64.add n 1u64))})
     endfn
   endimpl
 endtype

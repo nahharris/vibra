@@ -1,0 +1,108 @@
+D1-repair 1 @tests.observations."parcel" @test.invalid
+  diagnostic: @type.argumentMismatch
+  diagnostic: @type.argumentMismatch
+passed 0, failed 1, selected 1
+src/hello/route.vib:9:17: @error @type.argumentMismatch: the callee takes no labelled argument `f`
+src/hello/route.vib:9:29: @error @type.argumentMismatch: the callee takes no labelled argument `value`
+D1 1 @tests.observations."parcel" @test.invalid
+  diagnostic: @syntax.invalidForm
+  diagnostic: @syntax.invalidForm
+  diagnostic: @syntax.invalidForm
+  diagnostic: @syntax.invalidForm
+  diagnostic: @syntax.unmatchedDelimiter
+  diagnostic: @name.privateAccess
+  diagnostic: @name.privateAccess
+  diagnostic: @name.privateAccess
+passed 0, failed 1, selected 1
+src/hello/route.vib:5:1: @error @syntax.invalidForm: a `fn` is `fn name`, a signature `{parameters} result: Type`, optional `generic {T}`, its sections, and `do` and a body
+src/hello/route.vib:5:70: @error @syntax.invalidForm: only `use`, `type`, `interface`, `fn`, `proc`, `let`, and `test` are top-level forms
+src/hello/route.vib:6:3: @error @syntax.invalidForm: a module value is `let name: Type = expression`, followed by `endlet` only when visibility or documentation clauses are present
+src/hello/route.vib:9:3: @error @syntax.invalidForm: only `use`, `type`, `interface`, `fn`, `proc`, `let`, and `test` are top-level forms
+src/hello/route.vib:10:1: @error @syntax.unmatchedDelimiter: this closer closes nothing
+tests/observations.vib:4:26: @error @name.privateAccess: `stamp` is private to its module
+tests/observations.vib:5:28: @error @name.privateAccess: `stamp` is private to its module
+tests/observations.vib:6:26: @error @name.privateAccess: `stamp` is private to its module
+D2 0 @tests.observations."parcel" @test.passed
+passed 1, failed 0, selected 1
+H2-repair 1 @tests.observations."parcel" @test.invalid
+  diagnostic: @syntax.invalidForm
+  diagnostic: @name.unknownSymbol
+  diagnostic: @name.unknownSymbol
+  diagnostic: @name.unknownSymbol
+passed 0, failed 1, selected 1
+src/hello/route.vib:6:10: @error @syntax.invalidForm: parameters are `pattern: Type` entries
+src/hello/route.vib:7:68: @error @name.unknownSymbol: `station` names nothing here
+src/hello/route.vib:7:88: @error @name.unknownSymbol: `separator` names nothing here
+src/hello/route.vib:8:23: @error @name.unknownSymbol: `parcel` names nothing here
+H2 1 @tests.observations."parcel" @test.invalid
+  diagnostic: @syntax.invalidForm
+  diagnostic: @syntax.invalidForm
+  diagnostic: @syntax.invalidForm
+  diagnostic: @syntax.invalidForm
+  diagnostic: @syntax.invalidForm
+  diagnostic: @syntax.unmatchedDelimiter
+  diagnostic: @name.privateAccess
+  diagnostic: @name.privateAccess
+  diagnostic: @name.privateAccess
+passed 0, failed 1, selected 1
+src/hello/route.vib:6:1: @error @syntax.invalidForm: a `fn` is `fn name`, a signature `{parameters} result: Type`, optional `generic {T}`, its sections, and `do` and a body
+src/hello/route.vib:6:10: @error @syntax.invalidForm: parameters are `pattern: Type` entries
+src/hello/route.vib:6:79: @error @syntax.invalidForm: only `use`, `type`, `interface`, `fn`, `proc`, `let`, and `test` are top-level forms
+src/hello/route.vib:7:1: @error @syntax.invalidForm: a module value is `let name: Type = expression`, followed by `endlet` only when visibility or documentation clauses are present
+src/hello/route.vib:8:1: @error @syntax.invalidForm: only `use`, `type`, `interface`, `fn`, `proc`, `let`, and `test` are top-level forms
+src/hello/route.vib:9:1: @error @syntax.unmatchedDelimiter: this closer closes nothing
+tests/observations.vib:4:26: @error @name.privateAccess: `stamp` is private to its module
+tests/observations.vib:5:28: @error @name.privateAccess: `stamp` is private to its module
+tests/observations.vib:6:26: @error @name.privateAccess: `stamp` is private to its module
+L1-repair 1 @tests.observations."parcel" @test.invalid
+  diagnostic: @syntax.invalidForm
+  diagnostic: @syntax.invalidForm
+  diagnostic: @syntax.invalidForm
+  diagnostic: @syntax.invalidForm
+  diagnostic: @syntax.unmatchedDelimiter
+  diagnostic: @syntax.invalidForm
+  diagnostic: @syntax.invalidForm
+  diagnostic: @name.unknownSymbol
+  diagnostic: @name.unknownSymbol
+  diagnostic: @name.unknownSymbol
+  diagnostic: @name.privateAccess
+  diagnostic: @name.privateAccess
+  diagnostic: @name.privateAccess
+passed 0, failed 1, selected 1
+src/hello/route.vib:1:1: @error @syntax.invalidForm: a `fn` is `fn name`, a signature `{parameters} result: Type`, optional `generic {T}`, its sections, and `do` and a body
+src/hello/route.vib:1:70: @error @syntax.invalidForm: only `use`, `type`, `interface`, `fn`, `proc`, `let`, and `test` are top-level forms
+src/hello/route.vib:2:3: @error @syntax.invalidForm: a module value is `let name: Type = expression`, followed by `endlet` only when visibility or documentation clauses are present
+src/hello/route.vib:5:3: @error @syntax.invalidForm: only `use`, `type`, `interface`, `fn`, `proc`, `let`, and `test` are top-level forms
+src/hello/route.vib:6:1: @error @syntax.unmatchedDelimiter: this closer closes nothing
+src/hello/route.vib:8:1: @error @syntax.invalidForm: a `fn` is `fn name`, a signature `{parameters} result: Type`, optional `generic {T}`, its sections, and `do` and a body
+src/hello/route.vib:8:20: @error @syntax.invalidForm: generic requires a nonempty vector of parameter names
+src/hello/route.vib:9:11: @error @name.unknownSymbol: `f` names nothing here
+src/hello/route.vib:9:14: @error @name.unknownSymbol: `f` names nothing here
+src/hello/route.vib:9:16: @error @name.unknownSymbol: `value` names nothing here
+tests/observations.vib:4:26: @error @name.privateAccess: `stamp` is private to its module
+tests/observations.vib:5:28: @error @name.privateAccess: `stamp` is private to its module
+tests/observations.vib:6:26: @error @name.privateAccess: `stamp` is private to its module
+L1 1 @tests.observations."parcel" @test.invalid
+  diagnostic: @syntax.invalidForm
+  diagnostic: @syntax.invalidForm
+  diagnostic: @syntax.invalidForm
+  diagnostic: @syntax.invalidForm
+  diagnostic: @name.unknownSymbol
+  diagnostic: @name.unknownSymbol
+  diagnostic: @name.unknownSymbol
+  diagnostic: @name.privateAccess
+  diagnostic: @name.privateAccess
+  diagnostic: @name.privateAccess
+passed 0, failed 1, selected 1
+src/hello/route.vib:1:1: @error @syntax.invalidForm: a `fn` is `fn name`, a signature `{parameters} result: Type`, optional `generic {T}`, its sections, and `do` and a body
+src/hello/route.vib:2:17: @error @syntax.invalidForm: an anonymous callable is `lambda` or `procLambda`, a signature `{parameters} result: Type`, optional `generic {T}`, its guards, and `do` and a body
+src/hello/route.vib:8:1: @error @syntax.invalidForm: a `fn` is `fn name`, a signature `{parameters} result: Type`, optional `generic {T}`, its sections, and `do` and a body
+src/hello/route.vib:8:10: @error @syntax.invalidForm: parameters are `pattern: Type` entries
+src/hello/route.vib:9:11: @error @name.unknownSymbol: `f` names nothing here
+src/hello/route.vib:9:14: @error @name.unknownSymbol: `f` names nothing here
+src/hello/route.vib:9:16: @error @name.unknownSymbol: `value` names nothing here
+tests/observations.vib:4:26: @error @name.privateAccess: `stamp` is private to its module
+tests/observations.vib:5:28: @error @name.privateAccess: `stamp` is private to its module
+tests/observations.vib:6:26: @error @name.privateAccess: `stamp` is private to its module
+L2 0 @tests.observations."parcel" @test.passed
+passed 1, failed 0, selected 1

@@ -1,6 +1,6 @@
 # Performance baseline
 
-The numbers that the tool of
+Except for object sizes, these are the numbers that the tool of
 [step 17](evidence/17-baseline-tool.md) measured in the [sweep](exit.md#the-sweep) of
 M2. No threshold is set and no speedup is claimed. That document says what each
 program does and what each number counts.
@@ -48,21 +48,24 @@ linked process. The calls are the sum over the routines.
 
 ## Object bytes
 
-The one metric that differs, in all eleven programs.
+M4 changed the canonical VIBON embedded in the objects. We measured all three
+targets with build_object at f554bf2f0 on Windows. All 22 Windows and Linux sizes
+match the [hosted measurements](https://github.com/nahharris/vibra/actions/runs/52820703316).
+The macOS sizes come from cross-compilation only. The timing samples remain from M2.
 
 | Program | Windows | Linux | macOS |
 | --- | ---: | ---: | ---: |
-| start | 2,573 | 3,016 | 2,384 |
-| effectful-walk | 87,147 | 92,664 | 83,040 |
-| float-to-str | 21,734 | 22,376 | 19,816 |
-| nested-value-5000 | 26,663 | 27,968 | 24,968 |
-| array-fold | 287,228 | 319,512 | 293,280 |
-| dict-insert | 155,300 | 153,744 | 139,488 |
-| non-tail-depth | 10,647 | 10,856 | 9,456 |
-| deep-tail-walk | 14,487 | 14,768 | 12,976 |
-| m3-demo-tests | 258,110 | 278,704 | 250,984 |
-| text-concat | 15,553 | 15,680 | 13,760 |
-| tail-loop | 17,601 | 18,272 | 16,192 |
+| start | 2,605 | 3,048 | 2,416 |
+| effectful-walk | 89,243 | 94,752 | 85,128 |
+| float-to-str | 22,174 | 22,816 | 20,256 |
+| nested-value-5000 | 27,247 | 28,552 | 25,552 |
+| array-fold | 295,356 | 327,632 | 301,400 |
+| dict-insert | 158,836 | 157,280 | 143,016 |
+| non-tail-depth | 10,831 | 11,040 | 9,640 |
+| deep-tail-walk | 14,767 | 15,048 | 13,256 |
+| m3-demo-tests | 264,214 | 284,800 | 257,088 |
+| text-concat | 15,841 | 15,968 | 14,048 |
+| tail-loop | 17,969 | 18,640 | 16,560 |
 
 The object is COFF on Windows, ELF on Linux and Mach-O on macOS. The formats differ in
 the size of a relocation and of a symbol, and the code in its calling convention

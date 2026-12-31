@@ -44,8 +44,8 @@ use vibra_workspace::{
 use crate::support::{committed_corpus, rules, scratch_directory, write};
 use crate::targets::{REFUSED, REFUSED_TYPE, refusing_set};
 
-const PROJECT: &str = "{format: @project.v2 package: {name: \"hello\" version: \"0.1.0\"} targets: [{name: @app kind: @lib root: \"src/app\"}] dependencies: [:]}";
-const BOOL_TYPE: &str = "{kind: @declared path: @std.bool.Bool seed: \"sha256:4268661a9b49c6b0bb8e217b87210f192a927e613ae076c3286270365f3334c7\" arguments: []}";
+const PROJECT: &str = "{format = @project.v2 package = {name = \"hello\" version = \"0.1.0\"} targets = [{name = @app kind = @lib root = \"src/app\"}] dependencies = [=]}";
+const BOOL_TYPE: &str = "{kind = @declared path = @std.bool.Bool seed = \"sha256:4268661a9b49c6b0bb8e217b87210f192a927e613ae076c3286270365f3334c7\" arguments = []}";
 #[test]
 fn world_fixtures_and_conflict_are_isolated() {
     let corpus = committed_corpus();
@@ -59,28 +59,28 @@ fn world_fixtures_and_conflict_are_isolated() {
 
 #[test]
 fn world_output_is_local_and_the_write_is_submitted_once() {
-    let source = r#"use @std.assert enduse
+    let source = r#"use @std.assert
 
-use @std.test.TestWorld enduse
+use @std.test.TestWorld
 
-use @std.io.StdoutText enduse
+use @std.io.StdoutText
 
 test "writes"
-  takes {world: TestWorld}
+  {world: TestWorld}
   performs {TestWorld StdoutText}
   do
-    let {stdoutText: out} be await TestWorld.streams(world stdin: "a") endlet
-    let _ be await StdoutText.write(out "x") endlet
-    let {stdout: bytes} be await TestWorld.output(world) endlet
-    assert.equal(1u64 Bytes.length(bytes))
+    let {stdoutText = out} = await (TestWorld.streams world stdin = "a")
+    let _ = await (StdoutText.write out "x")
+    let {stdout = bytes} = await (TestWorld.output world)
+    (assert.equal 1u64 (Bytes.length bytes))
 endtest
 
 test "fresh"
-  takes {world: TestWorld}
+  {world: TestWorld}
   performs {TestWorld}
   do
-    let {stdout: bytes} be await TestWorld.output(world) endlet
-    assert.equal(0u64 Bytes.length(bytes))
+    let {stdout = bytes} = await (TestWorld.output world)
+    (assert.equal 0u64 (Bytes.length bytes))
 endtest
 "#;
     let corpus = scratch(
@@ -105,16 +105,16 @@ endtest
             let document = result.document.unwrap();
             assert_eq!(document.matches("@test.passed").count(), 2, "{document}");
             assert_eq!(
-                document.matches("op: \"io.stdoutText\"").count(),
+                document.matches("op = \"io.stdoutText\"").count(),
                 1,
                 "{document}"
             );
             assert!(
-                document.contains("invocation: 3u64 parent: 1u64"),
+                document.contains("invocation = 3u64 parent = 1u64"),
                 "{document}"
             );
             assert!(
-                document.contains("issuedBy: {kind: @testWorld}"),
+                document.contains("issuedBy = {kind = @testWorld}"),
                 "{document}"
             );
         }
@@ -134,7 +134,7 @@ fn quoted(text: &str) -> String {
 
 /// The canonical text of the `Bool` whose case is `case`.
 fn bool_text(case: &str) -> String {
-    format!("{{kind: @enum typeInfo: {BOOL_TYPE} variant: @{case}}}")
+    format!("{{kind = @enum typeInfo = {BOOL_TYPE} variant = @{case}}}")
 }
 
 /// What one test of a hand-written run says.
@@ -183,7 +183,7 @@ fn scratch(id: &str, source: &str, items: &[(&str, Item<'_>)], result: &str) -> 
     write(
         &base,
         &format!("{directory}/tree/src/app/main.vib"),
-        "fn one returns r: U8 do return 1u8 endfn\n",
+        "fn one {} r: U8 do return 1u8 endfn\n",
     );
     write(&base, &format!("{directory}/tree/{TESTS}"), source);
     // The document needs the revision of the tree it describes, so it is
@@ -193,14 +193,14 @@ fn scratch(id: &str, source: &str, items: &[(&str, Item<'_>)], result: &str) -> 
         Corpus::discover(base.join("cases")).expect("the scratch corpus loads");
     let revision = revision(only(&corpus));
     let trace = format!(
-        "{{format: @auditTrace.v2 revision: \"{revision}\" drivers: [{{provider: \
-         @hostWorld.v2 version: \"0.0.2\"}}] policies: [:] redaction: @none events: []}}"
+        "{{format = @auditTrace.v2 revision = \"{revision}\" drivers = [{{provider = \
+         @hostWorld.v2 version = \"0.0.2\"}}] policies = [=] redaction = @none events = []}}"
     );
     let span = |call: &str| {
         let start = source.find(call).unwrap_or_else(|| panic!("`{call}`"));
         assert_eq!(source.matches(call).count(), 1, "`{call}` once");
         format!(
-            "primarySpan: {{sourceId: \"{TESTS}\" start: {start}u64 end: {}u64}}",
+            "primarySpan = {{sourceId = \"{TESTS}\" start = {start}u64 end = {}u64}}",
             start + call.len()
         )
     };
@@ -210,23 +210,23 @@ fn scratch(id: &str, source: &str, items: &[(&str, Item<'_>)], result: &str) -> 
             let name = format!("@tests.t.{}", quoted(name));
             match item {
                 Item::Unobservable(call) => format!(
-                    "    {{name: {name} result: @test.assertionFailed failure: {{kind: \
-                     @observation assertion: \"assert.equal\" {} observationError: \
-                     {{code: @tool.unsupportedValue typeInfo: @any}}}} auditTrace: {trace}}}",
+                    "    {{name = {name} result = @test.assertionFailed failure = {{kind = \
+                     @observation assertion = \"assert.equal\" {} observationError = \
+                     {{code = @tool.unsupportedValue typeInfo = @any}}}} auditTrace = {trace}}}",
                     span(call)
                 ),
                 Item::Passed => {
-                    format!("    {{name: {name} result: @test.passed auditTrace: {trace}}}")
+                    format!("    {{name = {name} result = @test.passed auditTrace = {trace}}}")
                 }
                 Item::Failed(row, call) => format!(
-                    "    {{name: {name} result: @test.assertionFailed failure: {{kind: \
-                     @assertion assertion: \"{row}\" {}}} auditTrace: {trace}}}",
+                    "    {{name = {name} result = @test.assertionFailed failure = {{kind = \
+                     @assertion assertion = \"{row}\" {}}} auditTrace = {trace}}}",
                     span(call)
                 ),
                 Item::Unequal(call, expected, actual) => format!(
-                    "    {{name: {name} result: @test.assertionFailed failure: {{kind: \
-                     @assertion assertion: \"assert.equal\" expected: {} actual: {} {}}} \
-                     auditTrace: {trace}}}",
+                    "    {{name = {name} result = @test.assertionFailed failure = {{kind = \
+                     @assertion assertion = \"assert.equal\" expected = {} actual = {} {}}} \
+                     auditTrace = {trace}}}",
                     quoted(expected),
                     quoted(actual),
                     span(call)
@@ -235,7 +235,7 @@ fn scratch(id: &str, source: &str, items: &[(&str, Item<'_>)], result: &str) -> 
         })
         .collect();
     let document = format!(
-        "{{\n  format: @testRun.v2\n  result: {result}\n  tests: [\n{}\n  ]\n}}\n",
+        "{{\n  format = @testRun.v2\n  result = {result}\n  tests = [\n{}\n  ]\n}}\n",
         tests.join("\n")
     );
     write(&base, &format!("{directory}/test-run.vibon"), &document);
@@ -311,27 +311,27 @@ fn matched_everywhere(case: &Case, name: &str) {
 /// operands. Every executor writes the hand-written run, at both quotas.
 #[test]
 fn every_assertion_passes_and_fails_as_the_hand_written_run_says() {
-    let source = "use @std.assert enduse\n\
+    let source = "use @std.assert\n\
                   \n\
-                  test \"true holds\" do assert.true(true) endtest\n\
+                  test \"true holds\" {} do (assert.true true) endtest\n\
                   \n\
-                  test \"true fails\" do assert.true(false) endtest\n\
+                  test \"true fails\" {} do (assert.true false) endtest\n\
                   \n\
-                  test \"false holds\" do assert.false(false) endtest\n\
+                  test \"false holds\" {} do (assert.false false) endtest\n\
                   \n\
-                  test \"false fails\" do assert.false(true) endtest\n\
+                  test \"false fails\" {} do (assert.false true) endtest\n\
                   \n\
-                  test \"bool equal\" do assert.equal(true true) endtest\n\
+                  test \"bool equal\" {} do (assert.equal true true) endtest\n\
                   \n\
-                  test \"bool differs\" do assert.equal(true false) endtest\n\
+                  test \"bool differs\" {} do (assert.equal true false) endtest\n\
                   \n\
-                  test \"u8 equal\" do assert.equal(7u8 7u8) endtest\n\
+                  test \"u8 equal\" {} do (assert.equal 7u8 7u8) endtest\n\
                   \n\
-                  test \"u8 differs\" do assert.equal(7u8 8u8) endtest\n\
+                  test \"u8 differs\" {} do (assert.equal 7u8 8u8) endtest\n\
                   \n\
-                  test \"str equal\" do assert.equal(\"warm\" \"warm\") endtest\n\
+                  test \"str equal\" {} do (assert.equal \"warm\" \"warm\") endtest\n\
                   \n\
-                  test \"str differs\" do assert.equal(\"warm\" \"cold\") endtest\n";
+                  test \"str differs\" {} do (assert.equal \"warm\" \"cold\") endtest\n";
     let corpus = scratch(
         "V2-PROJECT-test-root-assertions",
         source,
@@ -339,18 +339,18 @@ fn every_assertion_passes_and_fails_as_the_hand_written_run_says() {
             ("true holds", Item::Passed),
             (
                 "true fails",
-                Item::Failed("assert.true", "assert.true(false)"),
+                Item::Failed("assert.true", "(assert.true false)"),
             ),
             ("false holds", Item::Passed),
             (
                 "false fails",
-                Item::Failed("assert.false", "assert.false(true)"),
+                Item::Failed("assert.false", "(assert.false true)"),
             ),
             ("bool equal", Item::Passed),
             (
                 "bool differs",
                 Item::Unequal(
-                    "assert.equal(true false)",
+                    "(assert.equal true false)",
                     bool_text("true"),
                     bool_text("false"),
                 ),
@@ -358,13 +358,13 @@ fn every_assertion_passes_and_fails_as_the_hand_written_run_says() {
             ("u8 equal", Item::Passed),
             (
                 "u8 differs",
-                Item::Unequal("assert.equal(7u8 8u8)", "7u8".into(), "8u8".into()),
+                Item::Unequal("(assert.equal 7u8 8u8)", "7u8".into(), "8u8".into()),
             ),
             ("str equal", Item::Passed),
             (
                 "str differs",
                 Item::Unequal(
-                    "assert.equal(\"warm\" \"cold\")",
+                    "(assert.equal \"warm\" \"cold\")",
                     quoted("warm"),
                     quoted("cold"),
                 ),
@@ -383,13 +383,13 @@ fn every_assertion_passes_and_fails_as_the_hand_written_run_says() {
 /// the same work and each keeps the value after its run.
 #[test]
 fn module_values_are_initialized_again_in_each_test() {
-    let source = "use @std.assert enduse\n\
+    let source = "use @std.assert\n\
                   \n\
-                  let greeting: Str be \"warm\" endlet\n\
+                  let greeting: Str = \"warm\"\n\
                   \n\
-                  test \"reads\" do assert.equal(\"warm\" greeting) endtest\n\
+                  test \"reads\" {} do (assert.equal \"warm\" greeting) endtest\n\
                   \n\
-                  test \"reads again\" do assert.equal(\"warm\" greeting) endtest\n";
+                  test \"reads again\" {} do (assert.equal \"warm\" greeting) endtest\n";
     let corpus = scratch(
         "V2-PROJECT-test-root-fresh-module-values",
         source,
@@ -425,18 +425,18 @@ fn module_values_are_initialized_again_in_each_test() {
 /// in another test, matches on every executor.
 #[test]
 fn an_equality_is_refused_for_no_operand_type() {
-    let source = "use @std.assert enduse\n\
+    let source = "use @std.assert\n\
                   \n\
-                  test \"bool\" do assert.true(true) endtest\n\
+                  test \"bool\" {} do (assert.true true) endtest\n\
                   \n\
-                  test \"option\" do\n  \
-                    let none: Option(U8) be Option.none() endlet\n  \
-                    assert.equal(none none)\n\
+                  test \"option\" {} do\n  \
+                    let none: (Option U8) = (Option.none)\n  \
+                    (assert.equal none none)\n\
                   endtest\n\
                   \n\
-                  test \"convert\" do\n  \
-                    let _ be fn labelled {d: Dict(U8 U8) be [1u8: 2u8]} returns r: Dict(U8 U8) do return d endfn endlet\n  \
-                    assert.true(true)\n\
+                  test \"convert\" {} do\n  \
+                    let _ = lambda {d: (Dict U8 U8) = [1u8 = 2u8]} r: (Dict U8 U8) do return d endlambda\n  \
+                    (assert.true true)\n\
                   endtest\n";
     let corpus = scratch(
         "V2-PROJECT-test-root-other-equality",
@@ -454,7 +454,7 @@ fn an_equality_is_refused_for_no_operand_type() {
 /// The text of the interface value that holds `value` at the type `ty`.
 fn held(ty: &str, value: &str) -> String {
     format!(
-        "{{kind: @interface held: {{format: @value.v2 typeInfo: {ty} value: {value}}}}}"
+        "{{kind = @interface held = {{format = @value.v2 typeInfo = {ty} value = {value}}}}}"
     )
 }
 
@@ -465,24 +465,24 @@ fn held(ty: &str, value: &str) -> String {
 /// shows each operand with the type it holds.
 #[test]
 fn interface_values_are_equal_by_held_type_and_held_value() {
-    let source = "use @std.assert enduse\n\
+    let source = "use @std.assert\n\
                   \n\
-                  test \"one type\" do\n  \
-                    let a: Any be 7u8 endlet\n  \
-                    let b: Any be 7u8 endlet\n  \
-                    assert.equal(a b)\n\
+                  test \"one type\" {} do\n  \
+                    let a: Any = 7u8\n  \
+                    let b: Any = 7u8\n  \
+                    (assert.equal a b)\n\
                   endtest\n\
                   \n\
-                  test \"one type differs\" do\n  \
-                    let c: Any be 7u8 endlet\n  \
-                    let d: Any be 8u8 endlet\n  \
-                    assert.equal(c d)\n\
+                  test \"one type differs\" {} do\n  \
+                    let c: Any = 7u8\n  \
+                    let d: Any = 8u8\n  \
+                    (assert.equal c d)\n\
                   endtest\n\
                   \n\
-                  test \"other type\" do\n  \
-                    let e: Any be 0u8 endlet\n  \
-                    let f: Any be void endlet\n  \
-                    assert.equal(e f)\n\
+                  test \"other type\" {} do\n  \
+                    let e: Any = 0u8\n  \
+                    let f: Any = void\n  \
+                    (assert.equal e f)\n\
                   endtest\n";
     let corpus = scratch(
         "V2-PROJECT-test-root-interface-equality",
@@ -492,7 +492,7 @@ fn interface_values_are_equal_by_held_type_and_held_value() {
             (
                 "one type differs",
                 Item::Unequal(
-                    "assert.equal(c d)",
+                    "(assert.equal c d)",
                     held("@u8", "7u8"),
                     held("@u8", "8u8"),
                 ),
@@ -500,7 +500,7 @@ fn interface_values_are_equal_by_held_type_and_held_value() {
             (
                 "other type",
                 Item::Unequal(
-                    "assert.equal(e f)",
+                    "(assert.equal e f)",
                     held("@u8", "0u8"),
                     held("@void", "void"),
                 ),
@@ -516,14 +516,14 @@ fn interface_values_are_equal_by_held_type_and_held_value() {
 
 #[test]
 fn a_world_grant_hidden_in_a_collection_has_no_encoding() {
-    let source = "use @std.assert enduse\nuse @std.test.TestWorld enduse\n\
-        test \"sealed\" takes {world: TestWorld} do\n\
-          let hidden: Any be [world] endlet\n\
-          assert.equal(hidden hidden)\nendtest\n";
+    let source = "use @std.assert\nuse @std.test.TestWorld\n\
+        test \"sealed\" {world: TestWorld} do\n\
+          let hidden: Any = [world]\n\
+          (assert.equal hidden hidden)\nendtest\n";
     let corpus = scratch(
         "V2-PROJECT-test-hidden-grant",
         source,
-        &[("sealed", Item::Unobservable("assert.equal(hidden hidden)"))],
+        &[("sealed", Item::Unobservable("(assert.equal hidden hidden)"))],
         "@command.testFailed",
     );
     let judgment = judge(only(&corpus), Executor::Interpreter, observe);
@@ -534,13 +534,13 @@ fn a_world_grant_hidden_in_a_collection_has_no_encoding() {
 /// only constructed IR has, refuses the whole suite before any test runs.
 #[test]
 fn a_world_is_available_but_a_refused_form_still_refuses_the_case() {
-    let world = "use @std.assert enduse\n\
+    let world = "use @std.assert\n\
                  \n\
-                 use @std.test.TestWorld enduse\n\
+                 use @std.test.TestWorld\n\
                  \n\
-                 test \"plain\" do assert.true(true) endtest\n\
+                 test \"plain\" {} do (assert.true true) endtest\n\
                  \n\
-                 test \"worldly\" takes {world: TestWorld} do assert.true(true) endtest\n";
+                 test \"worldly\" {world: TestWorld} do (assert.true true) endtest\n";
     let corpus = scratch(
         "V2-PROJECT-test-root-world",
         world,
@@ -555,13 +555,13 @@ fn a_world_is_available_but_a_refused_form_still_refuses_the_case() {
     matched_everywhere(case, "a_test_that_takes_its_world");
 
     let form = format!(
-        "use @std.assert enduse\n\
+        "use @std.assert\n\
          \n\
-         test \"plain\" do assert.true(true) endtest\n\
+         test \"plain\" {{}} do (assert.true true) endtest\n\
          \n\
-         test \"convert\" do\n  \
+         test \"convert\" {{}} do\n  \
            {REFUSED}\n  \
-           assert.true(true)\n\
+           (assert.true true)\n\
          endtest\n{REFUSED_TYPE}"
     );
     let corpus = scratch(
@@ -793,11 +793,11 @@ fn a_trap_and_a_memory_event_end_only_their_own_test() {
 /// or of another root is no answer for the case.
 #[test]
 fn a_frame_that_is_not_the_tables_fails_the_harness() {
-    let source = "use @std.assert enduse\n\
+    let source = "use @std.assert\n\
                   \n\
-                  test \"one\" do assert.true(true) endtest\n\
+                  test \"one\" {} do (assert.true true) endtest\n\
                   \n\
-                  test \"two\" do assert.false(false) endtest\n";
+                  test \"two\" {} do (assert.false false) endtest\n";
     let corpus = scratch(
         "V2-PROJECT-test-root-frames",
         source,
@@ -847,27 +847,27 @@ fn a_frame_that_is_not_the_tables_fails_the_harness() {
 /// `assert.equal of another type`, which the walk names and lowers.
 #[test]
 fn every_type_the_process_compares_is_one_it_renders() {
-    let source = "use @std.assert enduse\n\
+    let source = "use @std.assert\n\
                   \n\
-                  type Point of {x: I32 y: I32} endtype\n\
+                  type Point = {x: I32 y: I32}\n\
                   \n\
-                  type Shape case circle {radius: F64} case empty endtype\n\
+                  type Shape = enum {circle: {radius: F64} empty: {}}\n\
                   \n\
-                  type Celsius of F64 endtype\n\
+                  type Celsius = F64\n\
                   \n\
-                  test \"types\" do\n  \
-                    assert.equal(7u8 7u8)\n  \
-                    assert.equal(void void)\n  \
-                    assert.equal(true true)\n  \
-                    assert.equal(\"warm\" \"warm\")\n  \
-                    assert.equal([1u8] [1u8])\n  \
-                    assert.equal('a' 'a')\n  \
-                    assert.equal(Point(x: 1i32 y: 2i32) Point(x: 1i32 y: 2i32))\n  \
-                    assert.equal(Shape.empty() Shape.empty())\n  \
-                    assert.equal(Celsius(1.5f64) Celsius(1.5f64))\n  \
-                    assert.equal({a: 1i32 b: \"b\"} {a: 1i32 b: \"b\"})\n  \
-                    assert.equal({1i32 @red} {1i32 @red})\n  \
-                    assert.equal(Option.some(value: 1u8) Option.some(value: 1u8))\n\
+                  test \"types\" {} do\n  \
+                    (assert.equal 7u8 7u8)\n  \
+                    (assert.equal void void)\n  \
+                    (assert.equal true true)\n  \
+                    (assert.equal \"warm\" \"warm\")\n  \
+                    (assert.equal [1u8] [1u8])\n  \
+                    (assert.equal 'a' 'a')\n  \
+                    (assert.equal (Point x = 1i32 y = 2i32) (Point x = 1i32 y = 2i32))\n  \
+                    (assert.equal (Shape.empty) (Shape.empty))\n  \
+                    (assert.equal (Celsius 1.5f64) (Celsius 1.5f64))\n  \
+                    (assert.equal {a = 1i32 b = \"b\"} {a = 1i32 b = \"b\"})\n  \
+                    (assert.equal {1i32 @red} {1i32 @red})\n  \
+                    (assert.equal (Option.some value = 1u8) (Option.some value = 1u8))\n\
                   endtest\n";
     let corpus = scratch(
         "V2-PROJECT-test-root-compared-types",
@@ -915,8 +915,8 @@ fn every_value_kind_compares_and_renders_on_every_executor() {
         .find(|case| case.manifest().id == "V2-RUNTIME-assert-equal-kinds")
         .expect("the case");
     let document = case.read_file("test-run.vibon").expect("the run reads");
-    let revision = format!("revision: \"{}\"", revision(case));
-    assert_eq!(document.matches("revision: ").count(), 9);
+    let revision = format!("revision = \"{}\"", revision(case));
+    assert_eq!(document.matches("revision = ").count(), 9);
     assert_eq!(document.matches(&revision).count(), 9, "{revision}");
     matched_everywhere(
         case,
@@ -946,33 +946,33 @@ fn every_value_kind_compares_and_renders_on_every_executor() {
 }
 
 /// The source of a generic comparison: `same` compares at its own parameter.
-const GENERIC: &str = "use @std.assert enduse\n\
+const GENERIC: &str = "use @std.assert\n\
                        \n\
-                       type Point of {x: I32 y: I32} endtype\n\
+                       type Point = {x: I32 y: I32}\n\
                        \n\
-                       fn same(T)\n  \
-                         takes {expected: T actual: T}\n  \
-                         returns done: Void\n  \
-                         given {T: Encodable}\n  \
+                       fn same\n  \
+                         {expected: T actual: T}\n  \
+                         done: Void\n  \
+                         generic {T} where T: Encodable\n  \
                          do\n    \
-                           assert.equal(expected actual)\n    \
+                           (assert.equal expected actual)\n    \
                            return void\n\
                        endfn\n\
                        \n\
-                       test \"points\" do same(Point(x: 1i32 y: 2i32) Point(x: 2i32 y: 2i32)) endtest\n\
+                       test \"points\" {} do (same (Point x = 1i32 y = 2i32) (Point x = 2i32 y = 2i32)) endtest\n\
                        \n\
-                       test \"held\" do\n  \
-                         let held: Any be fn takes {v: I32} returns r: I32 do return v endfn endlet\n  \
-                         same(held held)\n\
+                       test \"held\" {} do\n  \
+                         let held: Any = lambda {v: I32} r: I32 do return v endlambda\n  \
+                         (same held held)\n\
                        endtest\n\
                        \n\
-                       test \"numbers\" do same(1u8 1u8) endtest\n";
+                       test \"numbers\" {} do (same 1u8 1u8) endtest\n";
 
 /// The text of a declared `Point` of the generic source.
 fn point(x: u8, y: u8) -> String {
     format!(
-        "{{kind: @record typeInfo: {{kind: @declared path: @tests.t.Point seed: \
-         \"sha256:{POINT_SEED}\" arguments: []}} fields: {{x: {x}i32 y: {y}i32}}}}"
+        "{{kind = @record typeInfo = {{kind = @declared path = @tests.t.Point seed = \
+         \"sha256:{POINT_SEED}\" arguments = []}} fields = {{x = {x}i32 y = {y}i32}}}}"
     )
 }
 
@@ -995,12 +995,12 @@ fn a_generic_comparison_is_rendered_at_its_type_at_run_time() {
             (
                 "points",
                 Item::Unequal(
-                    "assert.equal(expected actual)",
+                    "(assert.equal expected actual)",
                     point(1, 2),
                     point(2, 2),
                 ),
             ),
-            ("held", Item::Unobservable("assert.equal(expected actual)")),
+            ("held", Item::Unobservable("(assert.equal expected actual)")),
             ("numbers", Item::Passed),
         ],
         "@command.testFailed",
@@ -1174,30 +1174,30 @@ fn rejects_replay(id: &str, label: &str, expected: &[(&str, u64)]) {
 /// inside an indirectly entered helper keeps its own span.
 #[test]
 fn assertion_values_report_the_invocation_that_failed() {
-    let source = r#"use @std.assert enduse
+    let source = r#"use @std.assert
 
-fn check takes {predicate: Fn({Bool} Void)} returns done: Void do
-    predicate(false)
-    return predicate(true)
+fn check {predicate: (Fn {Bool} Void)} done: Void do
+    (predicate false)
+    return (predicate true)
 endfn
 
-fn inner takes {flag: Bool} returns done: Void do
-    assert.true(flag)
+fn inner {flag: Bool} done: Void do
+    (assert.true flag)
     return void
 endfn
 
-test "tail" do check(assert.false) endtest
-test "direct" do
-    let invoke: Fn({Bool} Void) be inner endlet
-    invoke(false)
+test "tail" {} do (check assert.false) endtest
+test "direct" {} do
+    let invoke: (Fn {Bool} Void) = inner
+    (invoke false)
 endtest
 "#;
     let corpus = scratch(
         "V2-PROJECT-test-root-assertion-values",
         source,
         &[
-            ("tail", Item::Failed("assert.false", "predicate(true)")),
-            ("direct", Item::Failed("assert.true", "assert.true(flag)")),
+            ("tail", Item::Failed("assert.false", "(predicate true)")),
+            ("direct", Item::Failed("assert.true", "(assert.true flag)")),
         ],
         "@command.testFailed",
     );

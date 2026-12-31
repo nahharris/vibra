@@ -1,8 +1,8 @@
-fn main returns r: U8 do return pick() endfn
+fn main {} r: U8 do return (pick) endfn
 
-fn pick labelled {xs: Bytes be Bytes([1u8]) text: Str be Str(['é'])} returns r: U8 do
+fn pick {xs: Bytes = (Bytes [1u8]) text: Str = (Str ['é'])} r: U8 do
   match {xs text}
-    case {Bytes([n]) "é"} return n
-    case _ return 0u8
+    case {(Bytes [n]) "é"} do return n endcase
+    case _ do return 0u8 endcase
   endmatch
 endfn

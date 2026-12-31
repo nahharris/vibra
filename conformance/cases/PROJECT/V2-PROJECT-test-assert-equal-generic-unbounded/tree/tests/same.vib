@@ -1,12 +1,11 @@
-use @std.assert enduse
+use @std.assert
 
 // Asserts through `assert.equal`, generic over any type.
-fn same(T)
-  takes {expected: T actual: T}
-  returns done: Void
+fn same
+  {expected: T actual: T} done: Void generic {T}
   do
-    assert.equal(expected actual)
+    (assert.equal expected actual)
     return void
 endfn
 
-test "ints" do same(1i32 1i32) endtest
+test "ints" {} do (same 1i32 1i32) endtest

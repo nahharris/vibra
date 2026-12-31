@@ -1,11 +1,10 @@
-use @std.fs.RelativePath enduse
+use @std.fs.RelativePath
 
-use @std.policy.ScopeError enduse
+use @std.policy.ScopeError
 
 fn named
-  takes {names: List(Str)}
-  returns found: Result(RelativePath ScopeError)
+  {names: (List Str)} found: (Result RelativePath ScopeError)
   do
-    let path be try RelativePath(names) endlet
-    return Result.ok(value: path)
+    let path = try (RelativePath names)
+    return (Result.ok value = path)
 endfn

@@ -1,17 +1,17 @@
-use @std.assert enduse
+use @std.assert
 
-use @std.fs.DirReadText enduse
+use @std.fs.DirReadText
 
-use @std.fs.RelativePath enduse
+use @std.fs.RelativePath
 
-use @pilot.reader enduse
+use @pilot.reader
 
 test "no reader gives the fallback"
-  performs {DirReadText}
+  {} performs {DirReadText}
   do
-    let Result.ok(value: at) be RelativePath(["a.txt"]) endlet
-    assert.equal(
-      Result.ok(value: "fallback")
-      await reader.readOptional(Option.none() at "fallback")
+    let (Result.ok value = at) = (RelativePath ["a.txt"])
+    (assert.equal
+      (Result.ok value = "fallback")
+      await (reader.readOptional (Option.none) at "fallback")
     )
 endtest

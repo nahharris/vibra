@@ -16,4 +16,4 @@ testRun = "test-run.vibon"
 code = "@type.argumentMismatch"
 level = "@error"
 source = "tests/math.vib"
-span = { start = 50, end = 54 }
+span = { start = 47, end = 51 }

@@ -17,30 +17,29 @@ use crate::targets::{self, directories, leaves, project, target, with_cases};
 const EFFECTS: &str = "@std.env.EnvReadArgs @std.fs.DirReadText";
 
 const USES: &str = "
-use @std.env.EnvReadArgs enduse
-use @std.fs.DirReadText enduse
-use @std.fs.FsError enduse
-use @std.fs.RelativePath enduse
-use @std.process.ExitCode enduse
+use @std.env.EnvReadArgs
+use @std.fs.DirReadText
+use @std.fs.FsError
+use @std.fs.RelativePath
+use @std.process.ExitCode
 ";
 
 /// Awaits one plan of a read through the required leaf twice, then reads
 /// through the optional leaf.
 const READS: &str = "
 proc main
-  takes {args: EnvReadArgs notes: DirReadText extra: Option(DirReadText)}
-  returns code: ExitCode
+  {args: EnvReadArgs notes: DirReadText extra: (Option DirReadText)} code: ExitCode
   performs {DirReadText}
   do
-    let Result.ok(value: at) be RelativePath([\"a.txt\"]) endlet
-    let plan be DirReadText.read(notes at) endlet
-    let Result.ok(value: _) be await plan else return ExitCode(1u8) endlet
-    let Result.ok(value: _) be await plan else return ExitCode(2u8) endlet
-    let Option.some(value: held) be extra else return ExitCode(3u8) endlet
-    let Result.err(error: FsError.notFound()) be await DirReadText.read(held at) else
-      return ExitCode(0u8)
+    let (Result.ok value = at) = (RelativePath [\"a.txt\"])
+    let plan = (DirReadText.read notes at)
+    let (Result.ok value = _) = await plan otherwise return (ExitCode 1u8) endlet
+    let (Result.ok value = _) = await plan otherwise return (ExitCode 2u8) endlet
+    let (Option.some value = held) = extra otherwise return (ExitCode 3u8) endlet
+    let (Result.err error = (FsError.notFound)) = await (DirReadText.read held at) otherwise
+      return (ExitCode 0u8)
     endlet
-    return ExitCode(4u8)
+    return (ExitCode 4u8)
 endproc";
 
 /// A world with the directories and the files given, whose program arguments
@@ -53,17 +52,17 @@ fn world(directories: &[&str], files: &[&str]) -> HostWorld {
         .join(" ");
     let files = files
         .iter()
-        .map(|path| format!("{path:?}: \"text of {path}\""))
+        .map(|path| format!("{path:?} = \"text of {path}\""))
         .collect::<Vec<_>>()
         .join(" ");
     let files = if files.is_empty() {
         String::new()
     } else {
-        format!("files: [{files}]")
+        format!("files = [{files}]")
     };
     let text = format!(
-        "{{format: @hostWorld.v2 directories: [{directories}] {files} \
-         args: [\"/notes\" \"/extra\"]}}"
+        "{{format = @hostWorld.v2 directories = [{directories}] {files} \
+         args = [\"/notes\" \"/extra\"]}}"
     );
     decode_world(Some("world.vibon"), text.as_bytes())
         .unwrap_or_else(|diagnostics| panic!("{text}\n{diagnostics:?}"))
@@ -102,7 +101,7 @@ fn lowered(target: &PreparedTarget) -> Program {
 
 /// How many completed reads of a file the document of `outcome` holds.
 fn reads(outcome: &RunOutcome) -> usize {
-    outcome.document().matches("op: \"fs.readText\"").count()
+    outcome.document().matches("op = \"fs.readText\"").count()
 }
 
 #[test]
@@ -135,7 +134,7 @@ fn a_read_end_to_end() {
         ("", &both[1..], &files[1..], None, 0),
         // Each await of the plan is one invocation of the grant. The second
         // cannot reserve one, so nothing is dispatched and no event is kept.
-        ("limits: {invocations: 1u64}", &both, &files, Some(2), 1),
+        ("limits = {invocations = 1u64}", &both, &files, Some(2), 1),
     ] {
         let target = target(
             &project(EFFECTS, &directories(&["notes", "extra"], limits)),
@@ -161,18 +160,17 @@ fn a_reply_matches_the_patterns_of_the_checked_error_type() {
             &project(EFFECTS, &directories(&["notes"], "")),
             &format!(
                 "{USES}
-                proc main takes {{args: EnvReadArgs notes: DirReadText}}
-                  returns code: ExitCode performs {{DirReadText}}
+                proc main {{args: EnvReadArgs notes: DirReadText}} code: ExitCode performs {{DirReadText}}
                   do
-                    let Result.ok(value: at) be RelativePath([\"{name}\"]) endlet
-                    let got be await DirReadText.read(notes at) endlet
-                    let Result.err(error: FsError.denied()) be got else
-                      let Result.err(error: FsError.notFound()) be got else
-                        return ExitCode(0u8)
+                    let (Result.ok value = at) = (RelativePath [\"{name}\"])
+                    let got = await (DirReadText.read notes at)
+                    let (Result.err error = (FsError.denied)) = got otherwise
+                      let (Result.err error = (FsError.notFound)) = got otherwise
+                        return (ExitCode 0u8)
                       endlet
-                      return ExitCode(1u8)
+                      return (ExitCode 1u8)
                     endlet
-                    return ExitCode(2u8)
+                    return (ExitCode 2u8)
                   endproc"
             ),
         );

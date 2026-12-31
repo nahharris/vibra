@@ -77,8 +77,7 @@ impl<'a> InterfaceDecl<'a> {
     /// The `given` section.
     #[must_use]
     pub fn given(&self) -> Option<Given<'a>> {
-        child_of_kind(self.node, SyntaxKind::Given)
-            .and_then(|node| Given::new(node, self.text))
+        Given::new(self.node, self.text)
     }
 
     /// The `role` section.

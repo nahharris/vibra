@@ -1,5 +1,5 @@
-fn main returns r: List(Any) do
-  let hidden: Any be work() endlet
+fn main {} r: (List Any) do
+  let hidden: Any = (work)
   return [hidden]
 endfn
-proc work returns r: I32 do return 1i32 endproc
+proc work {} r: I32 do return 1i32 endproc

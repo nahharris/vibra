@@ -16,4 +16,4 @@ testRun = "test-run.vibon"
 code = "@contract.unusedEffect"
 level = "@warning"
 source = "tests/run.vib"
-span = { start = 682, end = 685 }
+span = { start = 585, end = 588 }

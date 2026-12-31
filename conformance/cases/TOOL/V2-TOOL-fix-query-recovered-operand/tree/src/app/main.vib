@@ -1,10 +1,10 @@
-fn pick(T) takes {a: T b: T} returns r: T do
+fn pick {a: T b: T} r: T generic {T} do
   return a
 endfn
 
-fn main takes {p: I32} returns r: I32 do
-  let y be pick(1i32 "x") endlet
-  let w be pick("x" 1i32) endlet
-  let z be I32.add(y p) endlet
+fn main {p: I32} r: I32 do
+  let y = (pick 1i32 "x")
+  let w = (pick "x" 1i32)
+  let z = (I32.add y p)
   return z
 endfn

@@ -1,15 +1,12 @@
-fn main returns r: Str do return show(1i32) endfn
+fn main {} r: Str do return (show 1i32) endfn
 
-fn show(T)
-  takes {v: T}
-  returns r: Str
-  given {T: Printable}
+fn show
+  {v: T} r: Str generic {T}
+  where T: Printable
   do
-    return Printable.render(v)
+    return (Printable.render v)
 endfn
 interface Printable
-  fn render
-    takes {value: Self}
-    returns text: Str
-  endfn
+  do fn render
+    {value: Self} text: Str
 endinterface

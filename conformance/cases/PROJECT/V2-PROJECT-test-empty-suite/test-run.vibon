@@ -1,1 +1,1 @@
-{format: @testRun.v2 result: @command.ok tests: []}
+{format = @testRun.v2 result = @command.ok tests = []}

@@ -1,1 +1,1 @@
-let defaultRetries: U8 be 3u8 endlet
+let defaultRetries: U8 = 3u8

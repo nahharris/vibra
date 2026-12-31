@@ -15,5 +15,5 @@ verdict = "refuted"
 code = "@name.redeclaration"
 level = "@error"
 source = "src/app/main.vib"
-span = { start = 118, end = 122 }
-related = [{ source = "src/app/main.vib", span = { start = 90, end = 94 } }]
+span = { start = 110, end = 114 }
+related = [{ source = "src/app/main.vib", span = { start = 91, end = 95 } }]

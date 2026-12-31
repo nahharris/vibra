@@ -217,3 +217,106 @@ and the interpreter for `run`, `test`, `eval` and
 compile-time evaluation. [MCP](../../spec/05-tooling.md#mcp-server) has
 no build tool. Share the workspace engine and leave adapter work to the
 scheduled release. No change to shipped v0.0.1 evidence.
+
+## Syntax review
+
+On 2026-12-29 the owner made a final Vibra and VIBON review a v0.0.3
+release gate, requested experiments with smaller models and asked for a
+durable scientific record. The owner also directed that one macro name
+have one grammar and suggested `lambda`.
+
+### Round 1 decisions
+
+The owner answered yes to all four numbered recommendations on 2026-12-29
+in the syntax review conversation. **Accepted** here records direction for
+the [M4 draft](m4/surface.md). Normative changes, implementation and
+qualification remain pending. The [study](m4/study/README.md) found no
+clear winner. The owner chose a consistent grammar across contexts.
+
+| ID | Status | Depends on | Decision and rationale | M4 steps |
+| --- | --- | --- | --- | --- |
+| S1 | accepted | — | Use prefix application throughout, including types and patterns. Keep arithmetic as named calls such as `(I32.mul x y)`. Today's `f(g (x))` obscures call boundaries. Paired infix and conventional precedence both add a second expression rule. | 01, 03, 05 |
+| S2 | accepted | — | Switch Vibra and VIBON together. On value bindings use `:` for types, `=` for values and `[=]` for an empty dictionary. The distinction between `{x: T}` and `{x = v}` becomes visible. S2.1 covers type bindings. Requalify changed canonical bytes and dependent artifacts. | 01–06 |
+| S3 | accepted | — | Use `if … do …` with zero or more `elseif … do` clauses and one `endif`. Only discarded results may omit `else`. Use `otherwise … endlet` for binding failure so `else` in `if p do let x = v else … endif` belongs to `if`. No general `cases` form. | 01, 04–05 |
+| S4 | accepted | — | Use `lambda … endlambda` for anonymous functions and `procLambda … endprocLambda` for anonymous procedures. Reserve `fn` and `proc` for named declarations. Distinct openers preserve one grammar each, even when a procedure has an empty effect row. | 01, 04–05 |
+
+### Round 2 decisions
+
+On 2026-12-29 the owner accepted questions 1, 3 and 4 of the second
+syntax round in the review conversation. For question 2 the owner requested
+evidence about shared versus role-specific words, learning cost and names
+lost to programs. The draft uses `when` for the accepted guard. Testing
+`if` as a counterfactual does not reopen guard semantics. The follow-up
+below records the benchmark-based vocabulary choices.
+
+| ID | Status | Depends on | Choice, recommendation and counterexample | M4 steps |
+| --- | --- | --- | --- | --- |
+| S5 | accepted | S1, S2 | One parameter vector. Required positionals precede defaulted labels in declarations and calls. Preserve written evaluation order. Re-author `f(k: first() second())` with ordered temporaries. Use lists for runtime varargs. Macro bodies may still contain any number of statements. | 01, 03–04 |
+| S6.1 | accepted | S2 | At most one interface bound per parameter for v0.0.3. Reject `T: {I J}`. Multiple bounds would need rules for shared member names. | 01, 04 |
+| S7.1 | accepted | S3, S4 | Include `case … when` with a certified Bool predicate. A false guard continues to the next arm. A guarded `some` can reject a matching value and cannot establish exhaustiveness. | 01, 04–05 |
+
+### Keyword decisions
+
+On 2026-12-29 the owner delegated all three vocabulary decisions to the
+agent using the benchmarks. These are draft selections under that delegation.
+The [study](m4/keywords/README.md) gives the scores, limits and tie-breaks.
+Do not repeat the vocabulary vote. Normative approval remains separate.
+
+| ID | Status | Depends on | Decision and counterexample | M4 steps |
+| --- | --- | --- | --- | --- |
+| S6 | selected | S2, S4 | Use `where T: I` for bounds and `invariant` for construction predicates. Retire `given`. A generic type may need both clauses. This pair scored highest in declaration repair, with three models tied. | 01, 04 |
+| S6.2 | selected | S3, S6, S7.1 | Use contextual markers only at unique clause boundaries, including `when` and `invariant`. Preserve the identifier in `let when = 1i32`. Global reservation would also break existing `variant` fields if that marker were introduced. Keep independent openers and typed closers reserved. | 01–05 |
+| S5.1 | selected | S5 | Keep `let` in both scopes. Both bind immutable values. A module binding requires a named, typed target and a pure initializer. A local pattern can fail. No writing gain justified adding `def`. | 01, 04 |
+
+### Interface member review
+
+On 2026-12-29 the owner directed reuse of `type` and `let` for associated
+types and constants and suggested omitting `abstract`. The [draft](m4/surface.md#interface-members)
+uses the existing bodyless callable rule. The owner also asked why S8
+limited early returns. The question leaves the multiplicity decision open.
+
+| ID | Status | Depends on | Decision and counterexample | M4 steps |
+| --- | --- | --- | --- | --- |
+| S7.4 | owner direction | S2.1, S5.1 | Use `type Item` and `type Item = U8`, and `let width: U64` and `let width: U64 = 8u64`. The enclosing scope constrains one grammar per opener. A module binding cannot omit its initializer. | 01, 04 |
+| S7.5 | selected | S4 | Keep bodyless interface signatures. Omit `abstract`. An empty `do` still has a body and fails the return check. | 01, 04 |
+
+### Type assignments and closers
+
+On 2026-12-29 the owner corrected the closer on `type Item` and clarified
+the meaning of both signs for values and types. This supersedes the draft's
+`of`, colon for associated choices and unconditional declaration closers.
+The [matched exercise](m4/type-slots/README.md) followed that direction.
+The use of `do` for member lists is the draft's proposed way to distinguish
+members from following declarations.
+
+| ID | Status | Depends on | Decision and counterexample | M4 steps |
+| --- | --- | --- | --- | --- |
+| S2.1 | owner direction | S2 | For a type, `:` states a bound and `=` supplies a type. For a value, `:` gives its type and `=` supplies its value. In `where I: (Iter Item = T)`, T is the exact choice, not another bound. A nominal definition retains distinct identity. | 01, 03–05 |
+| S7.7 | owner direction | S7.4 | A form with fixed operands alone takes no closer. One assignment counts as one operand. The draft applies this to bodyless signatures too. A `generic` or `performs` clause or a body requires the typed closer. | 01, 04–05 |
+
+### Associated constant selection
+
+On 2026-12-29 the owner supplied the applied interface spelling for
+multiple implementations. This supersedes the proposed exclusion of
+interfaces with positional arguments.
+
+| ID | Status | Depends on | Decision and counterexample | M4 steps |
+| --- | --- | --- | --- | --- |
+| S7.8 | owner direction | S1, S7.4 | Use [`Type.(Interface args…).member`](m4/surface.md#associated-constant-lookup) to distinguish implementations of the same interface. `Wire.(Encoding U8).width` and `Wire.(Encoding U16).width` select distinct keys even though both results are U64. | 01, 03–06 |
+
+### Final syntax decisions
+
+On 2026-12-29 the owner accepted all six recommendations, including the
+test boundaries and the six-step graph. These decisions close design review.
+The [study](m4/composition/README.md) found no cross-model winner among
+the notation alternatives. The rationale below resolves the ties. Step 01
+still has to align the normative chapters and machine contracts.
+
+| ID | Status | Depends on | Decision and rationale | M4 steps |
+| --- | --- | --- | --- | --- |
+| S7 | accepted | S3, S4, S7.7 | Use `case Pattern [when guard] do … endcase` and `block … endblock` for standalone expression blocks. Introduce member lists with `do` so the next declaration after a short type stays a sibling. | 01, 04 |
+| S7.2 | accepted | S1, S2.1, S6.2 | Adopt [`enum {…}`](m4/enums.md) with unique nonempty alternatives and nominal identity under `type`. A written empty tuple gives zero slots, a written record expands into labels, all other payloads take one argument. Fix arity before substitution. | 01, 03–06 |
+| S7.3 | accepted | S7.2 | Include [structural anonymous enums](m4/enums.md#anonymous-use). Require an expected type for `(.hit 6i32)` and use the subject type in patterns. No inferred unions, widening or implicit nominal conversion. Revise the charter and machine schemas together. | 01–06 |
+| S7.6 | accepted | S7.4, S7.8 | Require the full interface reference even for a unique implementation. Each required constant has one typed, acyclic constant definition per implementation. Share the interface member namespace. Permit lookup through a matching declared bound. Adding another implementation preserves old lookups. | 01, 03–06 |
+| S8 | accepted | S5, S6 | Allow any number of static preconditions first, then any number of [ordered runtime checks](m4/surface.md#contract-guards-s8). First failure returns immediately and skips the postcondition. Preserve order through exports and repeated awaits. At most one `ensures`, one `invariant`, one `performs` and one `where` per type parameter in their respective scopes. | 01, 04 |
+| S9 | accepted | S1–S4 | Use the [six steps and test boundaries](m4/README.md#step-table) in one standing PR. Merge locally into `v0.0.3/m4`. Batch pushes, run affected checks and reserve full three-host requalification for the final inputs. A parser-only cutover would leave stale canonical bytes. | 01–06 |

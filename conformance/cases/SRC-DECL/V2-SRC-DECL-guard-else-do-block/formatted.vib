@@ -1,6 +1,5 @@
-fn f
-  returns r: Void
-  ensures ready else do false enddo
+fn f {} r: Void
+  ensures ready else block false endblock endensures
   do
     return void
 endfn

@@ -17,22 +17,18 @@ use vibra_workspace::{
 };
 
 /// A package model of the directory interface.
-pub(super) const MODEL_IMPL: &str = "impl DirReadText
+pub(super) const MODEL_IMPL: &str = "impl DirReadText do
               proc read
-                takes {grant: Self at: RelativePath}
-                returns outcome: Result(Str FsError)
-                do return Result.err(error: FsError.notFound()) endproc
+                {grant: Self at: RelativePath} outcome: (Result Str FsError)
+                do return (Result.err error = (FsError.notFound)) endproc
               fn restrict
-                takes {grant: Self policy: FsPolicy}
-                returns narrowed: Result(Self ScopeError)
-                do return Result.ok(value: grant) endfn
+                {grant: Self policy: FsPolicy} narrowed: (Result Self ScopeError)
+                do return (Result.ok value = grant) endfn
               fn sub
-                takes {grant: Self prefix: RelativePath}
-                returns narrowed: Result(Self ScopeError)
-                do return Result.ok(value: grant) endfn
+                {grant: Self prefix: RelativePath} narrowed: (Result Self ScopeError)
+                do return (Result.ok value = grant) endfn
               fn limit
-                takes {grant: Self limits: GrantLimits}
-                returns narrowed: Self
+                {grant: Self limits: GrantLimits} narrowed: Self
                 do return grant endfn
             endimpl";
 
@@ -40,9 +36,9 @@ pub(super) const MODEL_IMPL: &str = "impl DirReadText
 /// `effects` is its ceiling and `grants` its recipes.
 pub(super) fn project(effects: &str, grants: &str) -> String {
     format!(
-        r#"{{format: @project.v2 package: {{name: "core" version: "0.1.0"}}
-targets: [{{name: @app kind: @bin root: "src/app" entry: @app.main.main
-effects: [{effects}] grants: {grants}}}] dependencies: [:]}}"#
+        r#"{{format = @project.v2 package = {{name = "core" version = "0.1.0"}}
+targets = [{{name = @app kind = @bin root = "src/app" entry = @app.main.main
+effects = [{effects}] grants = {grants}}}] dependencies = [=]}}"#
     )
 }
 
@@ -52,16 +48,17 @@ effects: [{effects}] grants: {grants}}}] dependencies: [:]}}"#
 pub(super) fn directories(leaves: &[&str], limits: &str) -> String {
     let directories = leaves.iter().enumerate().map(|(index, leaf)| {
         format!(
-            r#"@{leaf}: {{provider: @host.fs.directory
-resource: {{kind: @argumentPath index: {index}u64 source: @args}}
-policy: {{format: @scopePolicy.v1 family: @filesystem expression:
-{{kind: @fileRule root: @{leaf} prefix: [] depth: @tree actions: [@read]
-names: {{kind: @suffix value: ".txt"}}}}}} {limits} after: [@args]}}"#
+            r#"@{leaf} = {{provider = @host.fs.directory
+resource = {{kind = @argumentPath index = {index}u64 source = @args}}
+policy = {{format = @scopePolicy.v1 family = @filesystem expression =
+{{kind = @fileRule root = @{leaf} prefix = [] depth = @tree actions = [@read]
+names = {{kind = @suffix value = ".txt"}}}}}} {limits} after = [@args]}}"#
         )
     });
-    let args = "@args: {provider: @host.env.args resource: {kind: @processArguments} \
-                after: []}"
-        .to_owned();
+    let args =
+        "@args = {provider = @host.env.args resource = {kind = @processArguments} \
+                after = []}"
+            .to_owned();
     let recipes = std::iter::once(args).chain(directories);
     format!("[{}]", recipes.collect::<Vec<_>>().join("\n"))
 }
@@ -122,33 +119,32 @@ pub(super) fn target_of(project: &str, modules: &[(&str, &str)]) -> PreparedTarg
 /// Calling sample reaches the widening through its module initializer.
 pub(super) fn imported_model(extra: &str) -> PreparedTarget {
     let model = format!(
-        "use @std.fs.DirReadText enduse
-        use @std.fs.RelativePath enduse
-        use @std.fs.FsError enduse
-        use @std.fs.FsPolicy enduse
-        use @std.policy.GrantLimits enduse
-        use @std.policy.ScopeError enduse
-        type Model of U8 {} endtype
-        let stored: DirReadText be Model(1u8) endlet
-        fn sample returns r: DirReadText visibility @public do return stored endfn",
+        "use @std.fs.DirReadText
+        use @std.fs.RelativePath
+        use @std.fs.FsError
+        use @std.fs.FsPolicy
+        use @std.policy.GrantLimits
+        use @std.policy.ScopeError
+        type Model = U8 do {} endtype
+        let stored: DirReadText = (Model 1u8)
+        fn sample {{}} r: DirReadText visibility @public do return stored endfn",
         MODEL_IMPL.replace(
-            "do return Result.err",
-            "do let _ be 1i32 endlet return Result.err"
+            "do return (Result.err",
+            "do let _ = 1i32 return (Result.err"
         )
     );
     let main = format!(
-        r#"use @app.models.sample enduse
-        use @std.env.EnvReadArgs enduse
-        use @std.fs.DirReadText enduse
-        use @std.fs.RelativePath enduse
-        use @std.process.ExitCode enduse
-        proc main takes {{args: EnvReadArgs notes: DirReadText}}
-          returns code: ExitCode performs {{DirReadText}}
+        r#"use @app.models.sample
+        use @std.env.EnvReadArgs
+        use @std.fs.DirReadText
+        use @std.fs.RelativePath
+        use @std.process.ExitCode
+        proc main {{args: EnvReadArgs notes: DirReadText}} code: ExitCode performs {{DirReadText}}
           do
-            let Result.ok(value: at) be RelativePath(["a.txt"]) endlet
-            let Result.ok(value: _) be await DirReadText.read(notes at) else return ExitCode(7u8) endlet
+            let (Result.ok value = at) = (RelativePath ["a.txt"])
+            let (Result.ok value = _) = await (DirReadText.read notes at) otherwise return (ExitCode 7u8) endlet
             {extra}
-            return ExitCode(0u8)
+            return (ExitCode 0u8)
         endproc"#
     );
     prepared_with_model(
@@ -214,13 +210,13 @@ pub(super) fn leaves(target: &PreparedTarget) -> Vec<&str> {
 
 /// A statement whose default is the constant [`refusing`] refuses, in a module
 /// that ends with [`REFUSED_TYPE`].
-pub(super) const REFUSED: &str = "let _ be fn labelled {d: Refused be Refused(1u8 2u8)} \
-     returns r: Refused do return d endfn endlet";
+pub(super) const REFUSED: &str = "let _ = lambda {d: Refused = (Refused 1u8 2u8)} \
+     r: Refused do return d endlambda";
 
 /// The declarations [`REFUSED`] names.
 pub(super) const REFUSED_TYPE: &str = "
-type Refused of {U8 U8} endtype
-fn refuses takes {parts: {U8 U8}} returns kept: Bool do return Bool.true() endfn
+type Refused = {U8 U8}
+fn refuses {parts: {U8 U8}} kept: Bool do return (Bool.true) endfn
 ";
 
 /// `program`, checked from a source with [`REFUSED`] and [`REFUSED_TYPE`], as
@@ -324,13 +320,13 @@ pub(super) struct StatTarget {
 pub(super) const STAT: StatTarget = StatTarget {
     symbol: "fs.metadataStat",
     interface: "std.fs.DirStat",
-    recipe: r#"provider: @host.fs.directory
-            resource: {kind: @fixedPath path: "data"}
-            policy: {format: @scopePolicy.v1 family: @filesystem expression:
-              {kind: @directoryRule root: @leaf prefix: [] depth: @tree
-               actions: [@stat]}}"#,
-    call: "let Result.ok(value: at) be RelativePath([]) endlet
-               let _ be await DirStat.stat(leaf at) endlet",
+    recipe: r#"provider = @host.fs.directory
+            resource = {kind = @fixedPath path = "data"}
+            policy = {format = @scopePolicy.v1 family = @filesystem expression =
+              {kind = @directoryRule root = @leaf prefix = [] depth = @tree
+               actions = [@stat]}}"#,
+    call: "let (Result.ok value = at) = (RelativePath [])
+               let _ = await (DirStat.stat leaf at)",
 };
 
 impl StatTarget {
@@ -345,15 +341,15 @@ impl StatTarget {
         target(
             &project(
                 &format!("@{interface}"),
-                &format!("[@leaf: {{{recipe} after: []}}]"),
+                &format!("[@leaf = {{{recipe} after = []}}]"),
             ),
             &format!(
-                "use @{interface} enduse
-                use @std.fs.RelativePath enduse
-                use @std.process.ExitCode enduse
-                proc main takes {{leaf: {name}}} returns code: ExitCode
+                "use @{interface}
+                use @std.fs.RelativePath
+                use @std.process.ExitCode
+                proc main {{leaf: {name}}} code: ExitCode
                   performs {{{name}}}
-                  do {call} return ExitCode(0u8) endproc"
+                  do {call} return (ExitCode 0u8) endproc"
             ),
         )
     }

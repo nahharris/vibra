@@ -15,23 +15,23 @@ verdict = "refuted"
 code = "@grant.invalidBinding"
 level = "@error"
 source = "project.vibon"
-span = { start = 213, end = 371 }
-related = [{ source = "src/app/main.vib", span = { start = 167, end = 172 } }]
+span = { start = 224, end = 392 }
+related = [{ source = "src/app/main.vib", span = { start = 133, end = 138 } }]
 
 [[expect.diagnostics]]
 code = "@contract.unusedEffect"
 level = "@warning"
 source = "src/app/main.vib"
-span = { start = 248, end = 259 }
+span = { start = 205, end = 216 }
 
 [[expect.diagnostics]]
 code = "@contract.unusedEffect"
 level = "@warning"
 source = "src/app/main.vib"
-span = { start = 260, end = 271 }
+span = { start = 217, end = 228 }
 
 [[expect.diagnostics]]
 code = "@contract.unusedEffect"
 level = "@warning"
 source = "src/app/main.vib"
-span = { start = 272, end = 282 }
+span = { start = 229, end = 239 }

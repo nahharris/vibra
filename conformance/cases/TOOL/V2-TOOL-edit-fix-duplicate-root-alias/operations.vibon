@@ -1,1 +1,1 @@
-[{kind: @fix subject: @app.main.read}]
+[{kind = @fix subject = @app.main.read}]

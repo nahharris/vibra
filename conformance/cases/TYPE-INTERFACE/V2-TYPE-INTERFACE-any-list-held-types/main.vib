@@ -1,7 +1,7 @@
 fn main
-  returns r: List(Any)
+  {} r: (List Any)
   do
-    let a: Any be 200u8 endlet
-    let b: Any be {1u8 2u8} endlet
+    let a: Any = 200u8
+    let b: Any = {1u8 2u8}
     return [a b]
 endfn

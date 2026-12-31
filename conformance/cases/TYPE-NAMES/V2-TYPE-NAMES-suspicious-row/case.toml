@@ -15,4 +15,4 @@ verdict = "accepted"
 code = "@type.suspiciousRow"
 level = "@warning"
 source = "src/app/main.vib"
-span = { start = 657, end = 674 }
+span = { start = 558, end = 576 }

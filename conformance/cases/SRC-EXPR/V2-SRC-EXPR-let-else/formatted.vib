@@ -1,6 +1,5 @@
-let n: I32 be
-  do
-    let Option.some(value: head) be items(0u64) else return 0i32 endlet
+let n: I32 =
+  block
+    let (Option.some value = head) = (items 0u64) otherwise return 0i32 endlet
     head
-  enddo
-endlet
+  endblock

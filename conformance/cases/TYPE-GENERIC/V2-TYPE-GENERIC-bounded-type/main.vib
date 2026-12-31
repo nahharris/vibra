@@ -1,26 +1,24 @@
-fn main returns r: I32 do
-  let s be Sorted.single(3i32) endlet
-  return Sorted.first(s 0i32)
+fn main {} r: I32 do
+  let s = (Sorted.single 3i32)
+  return (Sorted.first s 0i32)
 endfn
 
-type Sorted(T) of List(T)
-  given {T: Ordered}
-  fn single
-    takes {item: T}
-    returns sorted: Sorted(T)
+type Sorted = (List T) generic {T}
+  where T: Ordered
+  do fn single
+    {item: T} sorted: (Sorted T)
     do
-      return Sorted([item])
+      return (Sorted [item])
   endfn
   fn first
-    takes {sorted: Self fallback: T}
-    returns head: T
+    {sorted: Self fallback: T} head: T
     do
-      let Sorted(items) be sorted endlet
-      match items(0u64)
-        case Option.some(value: v)
-          return Ordered.max(v fallback)
-        case Option.none()
-          return fallback
+      let (Sorted items) = sorted
+      match (items 0u64)
+        case (Option.some value = v) do
+          return (Ordered.max v fallback) endcase
+        case (Option.none) do
+          return fallback endcase
       endmatch
   endfn
 endtype

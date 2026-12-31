@@ -1,5 +1,5 @@
-use @std.process.ExitCode enduse
+use @std.process.ExitCode
 
-proc main returns code: ExitCode do
-  return ExitCode(0u8)
+proc main {} code: ExitCode do
+  return (ExitCode 0u8)
 endproc

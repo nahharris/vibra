@@ -1,1 +1,1 @@
-[{kind: @replace subject: @money.cents.cents.do text: "return 200i32"}]
+[{kind = @replace subject = @money.cents.cents.do text = "return 200i32"}]

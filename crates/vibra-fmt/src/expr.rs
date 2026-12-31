@@ -5,10 +5,10 @@
 //!
 //! - a construct on one line when it holds no comment, no nested `let`, and
 //!   fits within the limit;
-//! - in a multi-line `if`, `then` on the condition's line and `else` alone on
+//! - in a multi-line `if`, `do` on the condition's line and `else` alone on
 //!   its line at the `if`'s indentation, each body one step in; in a
 //!   multi-line `match`, each `case` one step in and its body one further
-//!   step in; a multi-line `do` with its statements one step in and `enddo`
+//!   step in; a multi-line `do` with its statements one step in and `endblock`
 //!   on its own line;
 //! - a multi-line `let` with `be` on the pattern's line, the initializer on
 //!   that line when it fits and otherwise on the next line one step in,
@@ -75,8 +75,6 @@ pub(crate) enum Work<'a> {
     TypeNode(&'a CstNode),
     /// A `requires` or `ensures` guard.
     Guard(&'a CstNode),
-    /// The entries of a `labelled` section.
-    Labelled(&'a CstNode),
     /// A declaration, a named member, or an anonymous callable.
     Declaration(&'a CstNode),
 }
@@ -211,7 +209,6 @@ pub(crate) fn run<'a>(
             Work::Type(nodes) => type_entry(&nodes, text, &mut next),
             Work::TypeNode(node) => type_node(node, text, &mut next)?,
             Work::Guard(node) => guard(node, text, &mut next)?,
-            Work::Labelled(node) => labelled(node, text, &mut next)?,
             Work::Declaration(node) => declaration(node, text, comments, &mut next)?,
         }
         work.extend(next.into_iter().rev());
@@ -238,7 +235,7 @@ fn tokens<'a>(nodes: &[&'a CstNode], text: &str, next: &mut Vec<Work<'a>>) {
         if let Some(previous) = previous {
             let glued_after = matches!(previous, "(" | "{" | "[" | ".");
             let glued_before =
-                punctuation && matches!(token, ")" | "}" | "]" | "(" | ":" | ".");
+                punctuation && matches!(token, ")" | "}" | "]" | ":" | ".");
             if !glued_after && !glued_before {
                 written.push(' ');
             }
@@ -252,13 +249,14 @@ fn tokens<'a>(nodes: &[&'a CstNode], text: &str, next: &mut Vec<Work<'a>>) {
 /// Schedules one form node.
 fn form<'a>(node: &'a CstNode, text: &str, next: &mut Vec<Work<'a>>) -> Option<()> {
     match node.kind() {
+        SyntaxKind::Path => next.push(Work::Tokens(vec![node])),
         SyntaxKind::Postfix => {
             let items = significant(node);
             let (primary, suffixes) = items.split_first()?;
             next.push(Work::Form(primary));
             for suffix in suffixes {
                 if suffix.kind() == SyntaxKind::Paren {
-                    group(suffix, Entries::Expressions, text, next)?;
+                    next.push(Work::Type(vec![suffix]));
                 } else {
                     next.push(Work::Tokens(vec![suffix]));
                 }
@@ -280,7 +278,7 @@ fn form<'a>(node: &'a CstNode, text: &str, next: &mut Vec<Work<'a>>) -> Option<(
     Some(())
 }
 
-/// `do body enddo`.
+/// `block body endblock`.
 fn do_form<'a>(node: &'a CstNode, text: &str, next: &mut Vec<Work<'a>>) -> Option<()> {
     let items = significant(node);
     let [opener, body, closer] = items.as_slice() else {
@@ -290,31 +288,51 @@ fn do_form<'a>(node: &'a CstNode, text: &str, next: &mut Vec<Work<'a>>) -> Optio
         return None;
     }
     next.push(emit(Item::Begin));
-    next.extend(word(opener, "do"));
+    next.extend(word(opener, "block"));
     next.extend([emit(Item::Indent), Work::Body(body)]);
     next.extend(close(closer, text, true, Item::Space));
     Some(())
 }
 
-/// `if condition then body [else body] endif`.
+/// `if condition do body [else body] endif`.
 fn if_form<'a>(node: &'a CstNode, text: &str, next: &mut Vec<Work<'a>>) -> Option<()> {
     let items = significant(node);
     let (opener, rest) = items.split_first()?;
     let (closer, rest) = rest.split_last()?;
-    let then = rest.iter().position(|item| is_word(item, text, "then"))?;
     next.push(emit(Item::Begin));
     next.extend(word(opener, "if "));
-    next.push(Work::Expr(rest.get(..then)?.to_vec()));
-    let then_word = rest.get(then)?;
-    next.extend(word(then_word, " then"));
-    next.push(emit(Item::Indent));
-    for item in rest.get(then + 1..)? {
-        if is_word(item, text, "else") {
-            next.extend([Work::Before(item), emit(Item::Dedent), emit(Item::Space)]);
-            next.extend(word(item, "else"));
+    let mut remaining = rest;
+    loop {
+        let at = remaining
+            .iter()
+            .position(|item| is_word(item, text, "do"))?;
+        next.push(Work::Expr(remaining.get(..at)?.to_vec()));
+        next.extend(word(remaining.get(at)?, " do"));
+        next.push(emit(Item::Indent));
+        let body = remaining
+            .get(at + 1)
+            .filter(|item| item.kind() == SyntaxKind::Body)?;
+        next.push(Work::Body(body));
+        remaining = remaining.get(at + 2..)?;
+        let Some((separator, tail)) = remaining.split_first() else {
+            break;
+        };
+        next.extend([
+            Work::Before(separator),
+            emit(Item::Dedent),
+            emit(Item::Space),
+        ]);
+        if is_word(separator, text, "elseif") {
+            next.extend(word(separator, "elseif "));
+            remaining = tail;
+        } else if is_word(separator, text, "else") {
+            next.extend(word(separator, "else"));
             next.push(emit(Item::Indent));
-        } else if item.kind() == SyntaxKind::Body {
-            next.push(Work::Body(item));
+            let [body] = tail else {
+                return None;
+            };
+            next.push(Work::Body(body));
+            break;
         } else {
             return None;
         }
@@ -344,28 +362,36 @@ fn match_form<'a>(
         emit(Item::Indent),
     ]);
     let arms = rest.get(first_arm..)?;
-    for (index, arm) in arms.iter().enumerate() {
+    for arm in arms {
         if arm.kind() != SyntaxKind::Arm {
             return None;
         }
         let parts = significant(arm);
         let (case, rest) = parts.split_first()?;
-        let (body, pattern) = rest.split_last()?;
-        if body.kind() != SyntaxKind::Body {
-            return None;
-        }
+        let (endcase, rest) = rest.split_last()?;
+        let (body, rest) = rest.split_last()?;
+        let (do_word, head) = rest.split_last()?;
+        let guard = head
+            .iter()
+            .position(|n| n.kind() == SyntaxKind::Identifier && n.text(text) == "when");
         next.push(emit(Item::Space));
         next.extend(word(case, "case "));
+        next.push(Work::Pattern(
+            head.get(..guard.unwrap_or(head.len()))?.to_vec(),
+        ));
+        if let Some(at) = guard {
+            next.extend(word(head.get(at)?, " when "));
+            next.push(Work::Expr(head.get(at + 1..)?.to_vec()));
+        }
+        next.extend(word(do_word, " do"));
         next.extend([
-            Work::Pattern(pattern.to_vec()),
             emit(Item::Indent),
             Work::Body(body),
+            Work::Before(endcase),
+            emit(Item::Dedent),
+            emit(Item::Space),
         ]);
-        // A comment before `endmatch` is in the last arm's body.
-        if index + 1 == arms.len() {
-            next.push(Work::Before(closer));
-        }
-        next.push(emit(Item::Dedent));
+        next.extend(token(endcase, text));
     }
     next.extend(close(closer, text, true, Item::Space));
     Some(())
@@ -375,16 +401,16 @@ fn match_form<'a>(
 /// takes the place of the pattern.
 fn let_form<'a>(node: &'a CstNode, text: &str, next: &mut Vec<Work<'a>>) -> Option<()> {
     let items = significant(node);
-    let be = items.iter().position(|item| is_word(item, text, "be"))?;
+    let be = items.iter().position(|item| item.text(text) == "=")?;
     let colon = items
         .get(..be)?
         .iter()
         .position(|item| is_colon(item, text));
-    let closer = items.len().saturating_sub(1);
+    let closer = items.len();
     let fallback = items
         .iter()
         .skip(be)
-        .position(|item| is_word(item, text, "else"))
+        .position(|item| is_word(item, text, "otherwise"))
         .map(|offset| be + offset);
     next.push(emit(Item::Begin));
     next.extend(word(items.first()?, "let "));
@@ -393,21 +419,20 @@ fn let_form<'a>(node: &'a CstNode, text: &str, next: &mut Vec<Work<'a>>) -> Opti
         next.extend(word(items.get(colon)?, ": "));
         next.push(Work::Type(items.get(colon + 1..be)?.to_vec()));
     }
-    next.extend(word(items.get(be)?, " be"));
+    next.extend(word(items.get(be)?, " ="));
     next.extend(value_group(items.get(be + 1..fallback.unwrap_or(closer))?));
     if let Some(fallback) = fallback {
         let body = items
             .get(fallback + 1)
             .filter(|body| body.kind() == SyntaxKind::Body)?;
-        next.extend(word(items.get(fallback)?, " else"));
+        next.extend(word(items.get(fallback)?, " otherwise"));
         next.extend([emit(Item::Indent), Work::Body(body)]);
     }
-    next.extend(close(
-        items.get(closer)?,
-        text,
-        fallback.is_some(),
-        Item::Space,
-    ));
+    if fallback.is_some() {
+        next.extend(close(items.last()?, text, true, Item::Space));
+    } else {
+        next.push(emit(Item::End));
+    }
     Some(())
 }
 
@@ -442,7 +467,7 @@ fn pattern<'a>(
     let (first, rest) = nodes.split_first()?;
     match first.kind() {
         SyntaxKind::Path => next.push(Work::Tokens(vec![first])),
-        SyntaxKind::Brace | SyntaxKind::Bracket => {
+        SyntaxKind::Brace | SyntaxKind::Bracket | SyntaxKind::Paren => {
             group(first, Entries::Patterns, text, next)?;
         }
         kind if kind.is_leaf() && kind != SyntaxKind::Comment => {
@@ -450,12 +475,8 @@ fn pattern<'a>(
         }
         _ => return None,
     }
-    match rest {
-        [] => {}
-        [paren] if paren.kind() == SyntaxKind::Paren => {
-            group(paren, Entries::Patterns, text, next)?;
-        }
-        _ => return None,
+    if !rest.is_empty() {
+        return None;
     }
     Some(())
 }
@@ -484,14 +505,6 @@ fn entry_value<'a>(
             let first = *items.get(*at)?;
             nodes.push(first);
             *at += 1;
-            if first.kind() == SyntaxKind::Path
-                && let Some(&paren) = items
-                    .get(*at)
-                    .filter(|item| item.kind() == SyntaxKind::Paren)
-            {
-                nodes.push(paren);
-                *at += 1;
-            }
             Some(Work::Pattern(nodes))
         }
     }
@@ -509,8 +522,11 @@ fn group<'a>(
     let items = significant(node);
     let (open, rest) = items.split_first()?;
     let (closer, inner) = rest.split_last()?;
+    let is_equals = |node: &CstNode| {
+        node.kind() == SyntaxKind::Punctuation && node.text(text) == "="
+    };
     let empty_dict = entries == Entries::Expressions
-        && matches!(inner, [colon] if is_colon(colon, text));
+        && matches!(inner, [equals] if is_equals(equals));
     if inner.is_empty() || empty_dict {
         for item in &items {
             next.extend(token(item, text));
@@ -531,18 +547,18 @@ fn group<'a>(
                 SyntaxKind::Identifier | SyntaxKind::ReservedWord
             )
         });
-        let colon = inner.get(at + 1).filter(|colon| is_colon(colon, text));
-        if let (Some(label), Some(colon)) = (label, colon) {
+        let equals = inner.get(at + 1).filter(|equals| is_equals(equals));
+        if let (Some(label), Some(equals)) = (label, equals) {
             next.extend(token(label, text));
-            next.extend(word(colon, ": "));
+            next.extend(word(equals, " = "));
             at += 2;
         }
         next.push(entry_value(inner, &mut at, entries, text)?);
         if entries == Entries::Expressions
-            && let Some(colon) = inner.get(at).filter(|colon| is_colon(colon, text))
+            && let Some(equals) = inner.get(at).filter(|equals| is_equals(equals))
         {
             at += 1;
-            next.extend(word(colon, ": "));
+            next.extend(word(equals, " = "));
             next.push(entry_value(inner, &mut at, entries, text)?);
         }
     }
@@ -585,47 +601,15 @@ fn guard<'a>(node: &'a CstNode, text: &str, next: &mut Vec<Work<'a>>) -> Option<
     if let Some((else_word, consequence)) = consequence.and_then(<[_]>::split_first) {
         next.extend([emit(Item::Indent), emit(Item::Space)]);
         next.extend(word(else_word, "else "));
-        next.extend([Work::Expr(consequence.to_vec()), emit(Item::Dedent)]);
+        let (closer, value) = consequence.split_last()?;
+        next.extend([
+            Work::Expr(value.to_vec()),
+            emit(Item::Dedent),
+            emit(Item::Space),
+        ]);
+        next.extend(token(closer, text));
     }
     next.push(emit(Item::End));
-    Some(())
-}
-
-/// `{name: Type be default …}`: on one line when it fits, otherwise one
-/// entry per line, one step in, with the closing brace on its own line.
-fn labelled<'a>(node: &'a CstNode, text: &str, next: &mut Vec<Work<'a>>) -> Option<()> {
-    let items = significant(node);
-    let (open, rest) = items.split_first()?;
-    let (closer, inner) = rest.split_last()?;
-    if inner.is_empty() {
-        next.extend(token(open, text));
-        next.extend(token(closer, text));
-        return Some(());
-    }
-    next.push(emit(Item::Begin));
-    next.extend(token(open, text));
-    next.extend([emit(Item::Indent), emit(Item::Soft)]);
-    let mut at = 0;
-    while at < inner.len() {
-        if at > 0 {
-            next.push(emit(Item::Space));
-        }
-        let label = *inner.get(at)?;
-        let colon = inner.get(at + 1).filter(|colon| is_colon(colon, text))?;
-        next.push(Work::Tokens(vec![label]));
-        next.extend(word(colon, ": "));
-        at += 2;
-        let be = at
-            + inner
-                .get(at..)?
-                .iter()
-                .position(|item| is_word(item, text, "be"))?;
-        next.push(Work::Type(inner.get(at..be)?.to_vec()));
-        next.extend(word(inner.get(be)?, " be "));
-        at = be + 1;
-        next.push(entry_value(inner, &mut at, Entries::Expressions, text)?);
-    }
-    next.extend(close(closer, text, true, Item::Soft));
     Some(())
 }
 
@@ -648,9 +632,8 @@ fn entries<'a>(nodes: &[&'a CstNode], text: &str) -> Vec<Vec<&'a CstNode>> {
     let mut entries: Vec<Vec<&'a CstNode>> = Vec::new();
     let mut previous: Option<&CstNode> = None;
     for node in nodes {
-        let joins = previous.is_some_and(|previous| is_colon(previous, text))
-            || is_colon(node, text)
-            || node.kind() == SyntaxKind::Paren;
+        let delimiter = |n: &CstNode| is_colon(n, text) || n.text(text) == "=";
+        let joins = previous.is_some_and(delimiter) || delimiter(node);
         match entries.last_mut() {
             Some(entry) if joins => entry.push(node),
             _ => entries.push(vec![node]),
@@ -667,7 +650,7 @@ fn type_entry<'a>(nodes: &[&'a CstNode], text: &str, next: &mut Vec<Work<'a>>) {
         !matches!(node.kind(), SyntaxKind::Whitespace | SyntaxKind::Comment)
     });
     for (index, node) in nodes.enumerate() {
-        if index > 0 && !is_colon(node, text) && node.kind() != SyntaxKind::Paren {
+        if index > 0 && !is_colon(node, text) {
             next.push(emit(Item::Text(" ".to_owned())));
         }
         next.push(Work::TypeNode(node));

@@ -4,8 +4,9 @@
 //! products and collections", and "Bodies and statements". An expression is
 //! no node of its own: it is the `return`, `try`, and `await` tokens written
 //! before one `@postfix` node, in the node that holds it. A `@postfix` holds
-//! its primary, then each `(…)` application and `.name` field read in written
-//! order. The views read what shaping built; a part that shaping kept in an
+//! a primary and its field reads. An application primary contains the
+//! callee followed by its arguments. The views flatten nested heads into
+//! evaluation order. A part that shaping kept in an
 //! `@error` node is absent from them.
 
 use super::callable::Callable;
@@ -13,7 +14,9 @@ use super::construct::is_trivia;
 use super::declaration::{Ident, name_of};
 use super::pattern::{Pattern, read_pattern};
 use super::statement::{Body, Let};
+use super::types::TypeExpr;
 use crate::cst::{CstNode, SyntaxKind};
+use vibra_diagnostics::ByteSpan;
 
 /// The significant children of `node`: no trivia, no `@error` node, and no
 /// `@missing` leaf.
@@ -53,17 +56,18 @@ pub(crate) fn is_word(node: &CstNode, text: &str, word: &str) -> bool {
     node.kind() == SyntaxKind::ReservedWord && node.text(text) == word
 }
 
-/// The label at `items[*at]`, a name followed by `:`; moves past both.
+/// The label at `items[*at]`, a name followed by the slot delimiter; moves past both.
 pub(crate) fn read_label<'a>(
     items: &[&'a CstNode],
     at: &mut usize,
     text: &'a str,
+    delimiter: &str,
 ) -> Option<Ident<'a>> {
     let name = items.get(*at)?;
     if !name.kind().is_leaf()
         || !items
             .get(*at + 1)
-            .is_some_and(|colon| is_mark(colon, text, ":"))
+            .is_some_and(|mark| is_mark(mark, text, delimiter))
     {
         return None;
     }
@@ -165,7 +169,7 @@ impl<'a> Expr<'a> {
     }
 }
 
-/// `primary { "(" { argument } ")" | "." identifier }`.
+/// `primary { "." identifier }`.
 #[derive(Clone, Copy, Debug)]
 pub struct Postfix<'a> {
     node: &'a CstNode,
@@ -188,31 +192,113 @@ impl<'a> Postfix<'a> {
         self.node
     }
 
-    /// The primary the suffixes apply to.
-    #[must_use]
-    pub fn primary(&self) -> Option<Primary<'a>> {
-        significant(self.node)
-            .first()
-            .and_then(|node| Primary::of(node, self.text))
+    /// Walk the callee spine without recursing on chains of indirect calls.
+    fn spine(&self) -> impl Iterator<Item = &'a CstNode> {
+        std::iter::successors(Some(self.node), |node| {
+            let head = *significant(node).first()?;
+            if head.kind() != SyntaxKind::Paren {
+                return None;
+            }
+            group_entries(head)
+                .into_iter()
+                .next()
+                .filter(|n| n.kind() == SyntaxKind::Postfix)
+        })
     }
 
-    /// The applications and field reads, in written order.
+    fn constant(&self, node: &'a CstNode) -> Option<(Primary<'a>, ByteSpan)> {
+        let items = significant(node);
+        let [receiver, dot, interface, second, member, ..] = items.as_slice() else {
+            return None;
+        };
+        if receiver.kind() != SyntaxKind::Identifier
+            || !receiver.text(self.text).starts_with(char::is_uppercase)
+            || dot.text(self.text) != "."
+            || second.text(self.text) != "."
+            || !(interface.kind() == SyntaxKind::Paren
+                || interface.text(self.text).starts_with(char::is_uppercase))
+        {
+            return None;
+        }
+        Some((
+            Primary::Constant(
+                TypeExpr::selector(receiver, self.text)?,
+                TypeExpr::selector(interface, self.text)?,
+                name_of(member, self.text)?,
+            ),
+            ByteSpan::new(receiver.span().start(), member.span().end()),
+        ))
+    }
+
+    /// The initial operand, before applying any calls or field reads.
+    #[must_use]
+    pub fn primary(&self) -> Option<Primary<'a>> {
+        let bottom = self.spine().last()?;
+        if let Some((primary, _)) = self.constant(bottom) {
+            return Some(primary);
+        }
+        let head = *significant(bottom).first()?;
+        if head.kind() == SyntaxKind::Paren {
+            return read_expr(&group_entries(head), &mut 0, self.text)
+                .map(Primary::Operand);
+        }
+        Primary::of(head, self.text)
+    }
+
+    /// Span of the initial operand without the surrounding applications.
+    #[must_use]
+    pub fn primary_span(&self) -> Option<ByteSpan> {
+        let bottom = self.spine().last()?;
+        if let Some((_, span)) = self.constant(bottom) {
+            return Some(span);
+        }
+        let head = *significant(bottom).first()?;
+        if head.kind() == SyntaxKind::Paren {
+            let items = group_entries(head);
+            let operand = read_expr(&items, &mut 0, self.text)?;
+            return Some(ByteSpan::new(
+                items.first()?.span().start(),
+                operand.node().span().end(),
+            ));
+        }
+        Some(head.span())
+    }
+
+    /// The applications and field reads in evaluation order.
     #[must_use]
     pub fn suffixes(&self) -> Vec<Suffix<'a>> {
-        let items = significant(self.node);
+        self.spanned_suffixes()
+            .into_iter()
+            .map(|(item, _)| item)
+            .collect()
+    }
+
+    /// Each operation paired with its original call group or field selection.
+    #[must_use]
+    pub fn spanned_suffixes(&self) -> Vec<(Suffix<'a>, ByteSpan)> {
         let mut suffixes = Vec::new();
-        let mut at = 1;
-        while let Some(&item) = items.get(at) {
-            if item.kind() == SyntaxKind::Paren {
-                suffixes.push(Suffix::Call(arguments(item, self.text)));
-                at += 1;
-            } else if let Some(name) =
-                items.get(at + 1).and_then(|name| name_of(name, self.text))
-            {
-                suffixes.push(Suffix::Field(name));
-                at += 2;
+        for node in self.spine().collect::<Vec<_>>().into_iter().rev() {
+            let items = significant(node);
+            let Some((head, rest)) = items.split_first() else {
+                continue;
+            };
+            if head.kind() == SyntaxKind::Paren {
+                suffixes.push((Suffix::Call(arguments(head, self.text)), head.span()));
+            }
+            let rest = if self.constant(node).is_some() {
+                rest.get(4..).unwrap_or_default()
             } else {
-                break;
+                rest
+            };
+            for pair in rest.chunks_exact(2) {
+                if let [dot, field] = pair
+                    && let Some(name) = name_of(field, self.text)
+                {
+                    suffixes.push((
+                        Suffix::Field(name),
+                        ByteSpan::new(dot.span().start(), field.span().end()),
+                    ));
+                }
             }
         }
         suffixes
@@ -237,7 +323,7 @@ impl<'a> Postfix<'a> {
     }
 }
 
-/// `expr` or `label: expr`.
+/// `expr` or `label = expr`.
 #[derive(Clone, Debug)]
 pub struct Argument<'a> {
     /// The label, when one is written.
@@ -251,8 +337,11 @@ fn arguments<'a>(paren: &'a CstNode, text: &'a str) -> Vec<Argument<'a>> {
     let items = group_entries(paren);
     let mut out = Vec::new();
     let mut at = 0;
+    if read_expr(&items, &mut at, text).is_none() {
+        return out;
+    }
     while at < items.len() {
-        let label = read_label(&items, &mut at, text);
+        let label = read_label(&items, &mut at, text, "=");
         let Some(value) = read_expr(&items, &mut at, text) else {
             break;
         };
@@ -264,6 +353,12 @@ fn arguments<'a>(paren: &'a CstNode, text: &'a str) -> Vec<Argument<'a>> {
 /// The form a postfix form starts with.
 #[derive(Clone, Debug)]
 pub enum Primary<'a> {
+    /// A callee with its own prefix, as in `(try factory x)`.
+    Operand(Expr<'a>),
+    /// A qualified associated constant, with an explicit implementation key.
+    Constant(TypeExpr<'a>, TypeExpr<'a>, Ident<'a>),
+    /// A case whose enum comes from the expected type.
+    Anonymous(Ident<'a>),
     /// A name.
     Name(Ident<'a>),
     /// A string, character, integer, float, or atom literal, or `void`.
@@ -274,13 +369,13 @@ pub enum Primary<'a> {
     Record(Vec<(Ident<'a>, Expr<'a>)>),
     /// `[a b]`.
     List(Vec<Expr<'a>>),
-    /// `[key: value …]`, `[:]` when empty.
+    /// `[key = value …]`, `[=]` when empty.
     Dict(Vec<(Expr<'a>, Expr<'a>)>),
     /// `if … endif`.
     If(If<'a>),
     /// `match … endmatch`.
     Match(Match<'a>),
-    /// `do … enddo`.
+    /// `do … endblock`.
     Do(DoBlock<'a>),
     /// An anonymous `fn` or `proc`.
     Callable(Callable<'a>),
@@ -289,6 +384,9 @@ pub enum Primary<'a> {
 impl<'a> Primary<'a> {
     fn of(node: &'a CstNode, text: &'a str) -> Option<Self> {
         Some(match node.kind() {
+            SyntaxKind::Path => {
+                Self::Anonymous(name_of(node.children().last()?, text)?)
+            }
             SyntaxKind::Identifier => Self::Name(name_of(node, text)?),
             SyntaxKind::String
             | SyntaxKind::Character
@@ -312,7 +410,7 @@ fn product<'a>(brace: &'a CstNode, text: &'a str) -> Primary<'a> {
     let mut fields = Vec::new();
     let mut components = Vec::new();
     while at < items.len() {
-        let label = read_label(&items, &mut at, text);
+        let label = read_label(&items, &mut at, text, "=");
         let Some(value) = read_expr(&items, &mut at, text) else {
             break;
         };
@@ -330,14 +428,14 @@ fn product<'a>(brace: &'a CstNode, text: &'a str) -> Primary<'a> {
 
 fn collection<'a>(bracket: &'a CstNode, text: &'a str) -> Primary<'a> {
     let items = group_entries(bracket);
-    if matches!(items.as_slice(), [colon] if is_mark(colon, text, ":")) {
+    if matches!(items.as_slice(), [colon] if is_mark(colon, text, "=")) {
         return Primary::Dict(Vec::new());
     }
     let mut at = 0;
     let mut elements = Vec::new();
     let mut entries = Vec::new();
     while let Some(key) = read_expr(&items, &mut at, text) {
-        if items.get(at).is_some_and(|colon| is_mark(colon, text, ":")) {
+        if items.get(at).is_some_and(|colon| is_mark(colon, text, "=")) {
             at += 1;
             let Some(value) = read_expr(&items, &mut at, text) else {
                 break;
@@ -363,7 +461,7 @@ fn body_child<'a>(node: &'a CstNode, skip: usize, text: &'a str) -> Option<Body<
         .map(|body| Body::of(body, text))
 }
 
-/// `if condition then body [else body] endif`.
+/// An `if` with ordered conditional branches and a final optional `else`.
 #[derive(Clone, Copy, Debug)]
 pub struct If<'a> {
     node: &'a CstNode,
@@ -377,14 +475,41 @@ impl<'a> If<'a> {
         self.node
     }
 
-    /// The condition.
+    /// The `if` and `elseif` conditions and scoped bodies in source order.
+    #[must_use]
+    pub fn branches(&self) -> Vec<(Expr<'a>, Body<'a>)> {
+        let items = significant(self.node);
+        let mut at = 0;
+        let mut branches = Vec::new();
+        while items.get(at).is_some_and(|n| {
+            is_word(n, self.text, "if") || is_word(n, self.text, "elseif")
+        }) {
+            at += 1;
+            let Some(expr) = read_expr(&items, &mut at, self.text) else {
+                break;
+            };
+            if !items.get(at).is_some_and(|n| is_word(n, self.text, "do")) {
+                break;
+            }
+            at += 1;
+            let Some(body) = items.get(at).filter(|n| n.kind() == SyntaxKind::Body)
+            else {
+                break;
+            };
+            branches.push((expr, Body::of(body, self.text)));
+            at += 1;
+        }
+        branches
+    }
+
+    /// The initial condition.
     #[must_use]
     pub fn condition(&self) -> Option<Expr<'a>> {
         let items = significant(self.node);
         read_expr(&items, &mut 1, self.text)
     }
 
-    /// The body after `then`.
+    /// The body after the first `do`.
     #[must_use]
     pub fn then_body(&self) -> Option<Body<'a>> {
         body_child(self.node, 0, self.text)
@@ -393,7 +518,10 @@ impl<'a> If<'a> {
     /// The body after `else`, when one is written.
     #[must_use]
     pub fn else_body(&self) -> Option<Body<'a>> {
-        body_child(self.node, 1, self.text)
+        let items = significant(self.node);
+        let at = items.iter().position(|n| is_word(n, self.text, "else"))?;
+        let body = items.get(at + 1).filter(|n| n.kind() == SyntaxKind::Body)?;
+        Some(Body::of(body, self.text))
     }
 }
 
@@ -454,14 +582,27 @@ impl<'a> MatchArm<'a> {
         read_pattern(&items, &mut 1, self.text)
     }
 
-    /// The body, which ends at the next `case` or at `endmatch`.
+    /// The optional predicate, in the scope of this pattern.
+    #[must_use]
+    pub fn guard(&self) -> Option<Expr<'a>> {
+        let items = significant(self.node);
+        let mut at = 1;
+        read_pattern(&items, &mut at, self.text)?;
+        if items.get(at)?.text(self.text) != "when" {
+            return None;
+        }
+        at += 1;
+        read_expr(&items, &mut at, self.text)
+    }
+
+    /// The body between `do` and `endcase`.
     #[must_use]
     pub fn body(&self) -> Option<Body<'a>> {
         body_child(self.node, 0, self.text)
     }
 }
 
-/// `do body enddo`.
+/// `block body endblock`.
 #[derive(Clone, Copy, Debug)]
 pub struct DoBlock<'a> {
     node: &'a CstNode,

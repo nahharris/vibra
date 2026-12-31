@@ -15,11 +15,11 @@ use vibra_workspace::{Discovery, WorkspaceCapture};
 
 use crate::support::TempDir;
 
-const PROJECT: &str = "{format: @project.v2 package: {name: \"t\" version: \"0.1.0\"} targets: [{name: @app kind: @lib root: \"src/app\"}] dependencies: [:]}\n";
+const PROJECT: &str = "{format = @project.v2 package = {name = \"t\" version = \"0.1.0\"} targets = [{name = @app kind = @lib root = \"src/app\"}] dependencies = [=]}\n";
 
 const MAIN: &str = "src/app/main.vib";
 
-const MODEL: &str = "type Cents of I32\n  visibility @public\nendtype\n";
+const MODEL: &str = "type Cents = I32\n  visibility @public\nendtype\n";
 
 fn atom(text: &str) -> AtomText {
     AtomText::parse(text).expect("an atom")
@@ -56,14 +56,12 @@ fn staged(proposal: &Proposal, path: &str) -> String {
 const TWO_FUNCTIONS: &str = "// Header.
 
 // Above f.
-fn f
-  returns r: I32
+fn f {} r: I32
   do
     return 1i32
 endfn
 
-fn g
-  returns r: I32
+fn g {} r: I32
   do
     return 2i32
 endfn
@@ -77,22 +75,21 @@ endfn
 fn the_header_stays_first_and_a_comment_moves_with_its_import() {
     let main = "// Header.
 
-use @std.str enduse
+use @std.str
 
 // Free between imports.
 
 // The model.
-use @app.model enduse
+use @app.model
 
 fn origin
-  returns cents: model.Cents
+  {} cents: model.Cents
   do
-    return model.Cents(0i32)
+    return (model.Cents 0i32)
 endfn
 
 fn same
-  takes {text: str.Str}
-  returns copy: str.Str
+  {text: str.Str} copy: str.Str
   do
     return text
 endfn
@@ -109,21 +106,18 @@ endfn
         "// Header.
 
 // The model.
-use @app.model enduse
+use @app.model
 
 // Free between imports.
 
-use @std.str enduse
+use @std.str
 
-fn origin
-  returns cents: model.Cents
+fn origin {} cents: model.Cents
   do
-    return model.Cents(0i32)
+    return (model.Cents 0i32)
 endfn
 
-fn same
-  takes {text: str.Str}
-  returns copy: str.Str
+fn same {text: str.Str} copy: str.Str
   do
     return text
 endfn
@@ -136,19 +130,18 @@ endfn
 #[test]
 fn a_header_directly_above_the_first_import_moves_with_it() {
     let main = "// Header.
-use @std.str enduse
+use @std.str
 
-use @app.model enduse
+use @app.model
 
 fn origin
-  returns cents: model.Cents
+  {} cents: model.Cents
   do
-    return model.Cents(0i32)
+    return (model.Cents 0i32)
 endfn
 
 fn same
-  takes {text: str.Str}
-  returns copy: str.Str
+  {text: str.Str} copy: str.Str
   do
     return text
 endfn
@@ -161,9 +154,8 @@ endfn
         }],
     );
     assert!(
-        staged(&proposal, MAIN).starts_with(
-            "use @app.model enduse\n\n// Header.\nuse @std.str enduse\n\n"
-        ),
+        staged(&proposal, MAIN)
+            .starts_with("use @app.model\n\n// Header.\nuse @std.str\n\n"),
         "{}",
         staged(&proposal, MAIN)
     );
@@ -184,8 +176,7 @@ fn removing_the_first_declaration_keeps_the_header_and_takes_its_comment() {
         staged(&proposal, MAIN),
         "// Header.
 
-fn g
-  returns r: I32
+fn g {} r: I32
   do
     return 2i32
 endfn
@@ -202,7 +193,7 @@ fn replacing_the_first_declaration_keeps_the_header_and_replaces_its_comment() {
         &[(MAIN, TWO_FUNCTIONS)],
         &[Operation::Replace {
             subject: atom("@app.main.f"),
-            text: "// New.\nfn f returns r: I32 do return 3i32 endfn".to_owned(),
+            text: "// New.\nfn f {} r: I32 do return 3i32 endfn".to_owned(),
         }],
     );
     assert_eq!(
@@ -210,14 +201,12 @@ fn replacing_the_first_declaration_keeps_the_header_and_replaces_its_comment() {
         "// Header.
 
 // New.
-fn f
-  returns r: I32
+fn f {} r: I32
   do
     return 3i32
 endfn
 
-fn g
-  returns r: I32
+fn g {} r: I32
   do
     return 2i32
 endfn
@@ -239,7 +228,7 @@ fn a_rename_leaves_every_comment_in_place() {
     );
     assert_eq!(
         staged(&proposal, MAIN),
-        TWO_FUNCTIONS.replace("fn f\n", "fn one\n")
+        TWO_FUNCTIONS.replace("fn f ", "fn one ")
     );
 }
 
@@ -258,7 +247,7 @@ fn the_assert_import_goes_after_a_free_header_and_above_an_attached_one() {
         &[
             (
                 "tests/main.vib",
-                "// Header.\n\ntest \"runs\"\n  do\nendtest\n",
+                "// Header.\n\ntest \"runs\" {}\n  do\nendtest\n",
             ),
             ("src/app/model.vib", MODEL),
         ],
@@ -266,14 +255,14 @@ fn the_assert_import_goes_after_a_free_header_and_above_an_attached_one() {
     );
     assert_eq!(
         staged(&free, "tests/main.vib"),
-        "// Header.\n\nuse @std.assert enduse\n\ntest \"runs\"\n  do\nendtest\n"
+        "// Header.\n\nuse @std.assert\n\ntest \"runs\" {}\n  do\nendtest\n"
     );
     let attached = proposal(
         "comments-fix-attached",
         &[
             (
                 "tests/main.vib",
-                "// Header.\ntest \"runs\"\n  do\nendtest\n",
+                "// Header.\ntest \"runs\" {}\n  do\nendtest\n",
             ),
             ("src/app/model.vib", MODEL),
         ],
@@ -281,26 +270,24 @@ fn the_assert_import_goes_after_a_free_header_and_above_an_attached_one() {
     );
     assert_eq!(
         staged(&attached, "tests/main.vib"),
-        "use @std.assert enduse\n\n// Header.\ntest \"runs\"\n  do\nendtest\n"
+        "use @std.assert\n\n// Header.\ntest \"runs\" {}\n  do\nendtest\n"
     );
 }
 
 /// A type with a comment that belongs to no member, then a member a comment
 /// stands directly before.
-const MEMBERS: &str = "type User of {name: Str}
+const MEMBERS: &str = "type User = {name: Str} do
   // About the members.
 
   // Above size.
   fn size
-    takes {user: Self}
-    returns n: I32
+    {user: Self} n: I32
     do
       return 0i32
   endfn
 
   fn other
-    takes {user: Self}
-    returns n: I32
+    {user: Self} n: I32
     do
       return 1i32
   endfn
@@ -322,14 +309,13 @@ fn removing_a_member_keeps_a_free_comment_and_takes_its_own() {
     );
     assert_eq!(
         staged(&proposal, MAIN),
-        "type User of {name: Str}
-  // About the members.
-  fn other
-    takes {user: Self}
-    returns n: I32
-    do
-      return 1i32
-  endfn
+        "type User = {name: Str}
+  do
+    // About the members.
+    fn other {user: Self} n: I32
+      do
+        return 1i32
+    endfn
 endtype
 "
     );
@@ -344,26 +330,22 @@ fn replacing_a_member_keeps_a_free_comment_and_replaces_its_own() {
         &[(MAIN, MEMBERS)],
         &[Operation::Replace {
             subject: atom("@app.main.User.size"),
-            text: "fn size takes {user: Self} returns n: I32 do return 2i32 endfn"
-                .to_owned(),
+            text: "fn size {user: Self} n: I32 do return 2i32 endfn".to_owned(),
         }],
     );
     assert_eq!(
         staged(&proposal, MAIN),
-        "type User of {name: Str}
-  // About the members.
-  fn size
-    takes {user: Self}
-    returns n: I32
-    do
-      return 2i32
-  endfn
-  fn other
-    takes {user: Self}
-    returns n: I32
-    do
-      return 1i32
-  endfn
+        "type User = {name: Str}
+  do
+    // About the members.
+    fn size {user: Self} n: I32
+      do
+        return 2i32
+    endfn
+    fn other {user: Self} n: I32
+      do
+        return 1i32
+    endfn
 endtype
 "
     );

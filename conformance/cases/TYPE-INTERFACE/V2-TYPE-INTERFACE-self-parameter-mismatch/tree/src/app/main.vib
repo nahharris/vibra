@@ -1,1 +1,1 @@
-fn main returns r: Bool do return Ordered.less(1i32 "x") endfn
+fn main {} r: Bool do return (Ordered.less 1i32 "x") endfn

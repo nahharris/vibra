@@ -2,7 +2,7 @@ id = "V2-SRC-READER-expr-recovery"
 rule = "V2-SRC-READER-expr-recovery"
 profile = "readerV2"
 operation = "reader"
-description = "07-diagnostics-and-conformance.md#recovery: `endlet` closes the open argument list as missing and then the value; the next value is exact, and the formatter returns the bytes unchanged"
+description = "07-diagnostics-and-conformance.md#recovery: Recover a missing argument closer and preserve the next binding."
 
 [inputs]
 source = "input.vib"
@@ -15,5 +15,5 @@ formatted = "formatted.vib"
 [[expect.diagnostics]]
 code = "@syntax.unmatchedDelimiter"
 level = "@error"
-span = { start = 17, end = 23 }
-related = [{ span = { start = 15, end = 16 } }]
+span = { start = 16, end = 22 }
+related = [{ span = { start = 13, end = 14 } }]

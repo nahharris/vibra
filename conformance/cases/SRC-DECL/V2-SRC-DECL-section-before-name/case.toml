@@ -2,7 +2,7 @@ id = "V2-SRC-DECL-section-before-name"
 rule = "V2-SRC-DECL-section-before-name"
 profile = "readerV2"
 operation = "reader"
-description = "01-source-language.md#grammar: a section written before the name is @syntax.invalidForm at that section"
+description = "01-source-language.md#grammar: The signature cannot precede the function name."
 
 [inputs]
 source = "input.vib"
@@ -13,4 +13,4 @@ verdict = "refuted"
 [[expect.diagnostics]]
 code = "@syntax.invalidForm"
 level = "@error"
-span = { start = 3, end = 19 }
+span = { start = 0, end = 33 }

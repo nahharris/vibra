@@ -1,0 +1,84 @@
+CORE
+
+Interface Tariff:
+  type Unit
+  fee: I32
+
+Type Kiosk: U8 implements Tariff:
+  Unit = I32
+  fee = 3i32
+end Type
+
+Type Ticket:
+  ride { cost: I32 }
+  free
+end Type
+
+Function bill(ticket: Ticket, openNow: Bool, valid: Bool, scale: I32 = 2i32): I32 total
+  require openNow else return -1i32
+  require valid else return -2i32
+  match ticket:
+    ride { cost: n } if Ordered.greater(n, 0i32) =>
+      return I32.add(I32.mul(n, scale), Kiosk.Tariff.fee)
+    ride { cost: _ } => return 0i32
+    free => return 0i32
+  end match
+end Function
+
+Function quote(): I32 amount
+  return bill(Ticket.ride { cost: 4i32 }, true, true, 5i32)
+end Function
+
+IO
+
+Import @std.io.IoError
+Import @std.io.StdoutText
+
+Procedure send(text: Str, push: Procedure(Str): Result(Void, IoError)): Result(Void, IoError) status
+  return await push(text)
+end Procedure
+
+Procedure show(out: StdoutText, n: I32): Result(Void, IoError) status
+  let tag =
+    if Ordered.greater(n, 0i32) then "paid"
+    elseif Ordered.less(n, 0i32) then "error"
+    else "free"
+  end if
+  let push = Procedure(s: Str) captures out: Result(Void, IoError) sent
+    return await StdoutText.write(out, s)
+  end Procedure
+  return await send(tag, push)
+end Procedure
+
+UTIL
+
+Type Batch<T: Ordered> { value: T, count: U32 }
+  invariant(raw: { value: T, count: U32 }): Bool ok =
+    Ordered.greater(raw.count, 0u32)
+end Type
+
+Function bump(items: List(I32)): I32 r
+  let n = match Option.some(value) <- List.lookup(items, 0u64) else 0i32
+  let inc = Function(x: I32): I32 y
+    return I32.add(x, 1i32)
+  end Function
+  return inc(n)
+end Function
+
+Function unpack(): I32 r
+  let ans: enum { hit(I32), miss } = hit(bump([4i32]))
+  match ans:
+    hit(v) => return v
+    miss => return 0i32
+  end match
+end Function
+
+DATA
+
+{
+  amount: 23i32,
+  denied: -1i32,
+  tag: "paid",
+  value: 5i32,
+  extra: {}
+}

@@ -98,14 +98,14 @@ fn indirect_tails(program: &Program) -> usize {
 /// result at `DEPTH`: one per hop.
 const FIELDS: &[(&str, &str)] = &[(
     "core",
-    "type Table of {even: Fn({Table I32 I32} I32) odd: Fn({Table I32 I32} I32)} endtype
-    fn even takes {t: Table n: I32 acc: I32} returns r: I32 do
-      if Equatable.equal(n 0i32) then return acc
-      else return t.odd(t I32.sub(n 1i32) I32.add(acc 1i32)) endif endfn
-    fn odd takes {t: Table n: I32 acc: I32} returns r: I32 do
-      if Equatable.equal(n 0i32) then return acc
-      else return t.even(t I32.sub(n 1i32) I32.add(acc 1i32)) endif endfn
-    fn sample returns r: I32 do return even(Table(even: even odd: odd) DEPTH 0i32) endfn",
+    "type Table = {even: (Fn {Table I32 I32} I32) odd: (Fn {Table I32 I32} I32)}
+    fn even {t: Table n: I32 acc: I32} r: I32 do
+      if (Equatable.equal n 0i32) do return acc
+      else return (t.odd t (I32.sub n 1i32) (I32.add acc 1i32)) endif endfn
+    fn odd {t: Table n: I32 acc: I32} r: I32 do
+      if (Equatable.equal n 0i32) do return acc
+      else return (t.even t (I32.sub n 1i32) (I32.add acc 1i32)) endif endfn
+    fn sample {} r: I32 do return (even (Table even = even odd = odd) DEPTH 0i32) endfn",
 )];
 
 /// The same recursion across two modules: `even` and the entry in `app.core`,
@@ -114,33 +114,33 @@ const FIELDS: &[(&str, &str)] = &[(
 const ACROSS: &[(&str, &str)] = &[
     (
         "relay",
-        "type Table of {even: Fn({Table I32 I32} I32) odd: Fn({Table I32 I32} I32)}
+        "type Table = {even: (Fn {Table I32 I32} I32) odd: (Fn {Table I32 I32} I32)}
        visibility @public endtype
-    fn odd takes {t: Table n: I32 acc: I32} returns r: I32 visibility @public do
-      if Equatable.equal(n 0i32) then return acc
-      else return t.even(t I32.sub(n 1i32) I32.add(acc 1i32)) endif endfn",
+    fn odd {t: Table n: I32 acc: I32} r: I32 visibility @public do
+      if (Equatable.equal n 0i32) do return acc
+      else return (t.even t (I32.sub n 1i32) (I32.add acc 1i32)) endif endfn",
     ),
     (
         "core",
-        "use @app.relay.Table enduse
-    use @app.relay.odd enduse
-    fn even takes {t: Table n: I32 acc: I32} returns r: I32 do
-      if Equatable.equal(n 0i32) then return acc
-      else return t.odd(t I32.sub(n 1i32) I32.add(acc 1i32)) endif endfn
-    fn sample returns r: I32 do return even(Table(even: even odd: odd) DEPTH 0i32) endfn",
+        "use @app.relay.Table
+    use @app.relay.odd
+    fn even {t: Table n: I32 acc: I32} r: I32 do
+      if (Equatable.equal n 0i32) do return acc
+      else return (t.odd t (I32.sub n 1i32) (I32.add acc 1i32)) endif endfn
+    fn sample {} r: I32 do return (even (Table even = even odd = odd) DEPTH 0i32) endfn",
     ),
 ];
 
 /// A closure that calls itself through its parameter.
 const CLOSURE: &[(&str, &str)] = &[(
     "core",
-    "type Loop of {run: Fn({Loop I32 I32} I32)} endtype
-    fn sample returns r: I32 do
-      let step be fn takes {l: Loop n: I32 acc: I32} returns r: I32 do
-        if Equatable.equal(n 0i32) then return acc
-        else return l.run(l I32.sub(n 1i32) I32.add(acc 1i32)) endif
-      endfn endlet
-      return step(Loop(run: step) DEPTH 0i32)
+    "type Loop = {run: (Fn {Loop I32 I32} I32)}
+    fn sample {} r: I32 do
+      let step = lambda {l: Loop n: I32 acc: I32} r: I32 do
+        if (Equatable.equal n 0i32) do return acc
+        else return (l.run l (I32.sub n 1i32) (I32.add acc 1i32)) endif
+      endlambda
+      return (step (Loop run = step) DEPTH 0i32)
     endfn",
 )];
 
@@ -149,15 +149,15 @@ const CLOSURE: &[(&str, &str)] = &[(
 /// Its result at `DEPTH` is `DEPTH` times `k`.
 const OWNED: &[(&str, &str)] = &[(
     "core",
-    "fn hop takes {n: I32 acc: I32 k: I32} returns r: I32 do
-      if Equatable.equal(n 0i32) then return acc
+    "fn hop {n: I32 acc: I32 k: I32} r: I32 do
+      if (Equatable.equal n 0i32) do return acc
       else
-        let f be fn takes {m: I32 a: I32} returns r: I32 do
-          return hop(m I32.add(a k) k)
-        endfn endlet
-        return f(I32.sub(n 1i32) acc)
+        let f = lambda {m: I32 a: I32} r: I32 do
+          return (hop m (I32.add a k) k)
+        endlambda
+        return (f (I32.sub n 1i32) acc)
       endif endfn
-    fn sample returns r: I32 do return hop(DEPTH 0i32 1i32) endfn",
+    fn sample {} r: I32 do return (hop DEPTH 0i32 1i32) endfn",
 )];
 
 /// A generic function as a value, across modules: its wrapper holds the
@@ -165,20 +165,20 @@ const OWNED: &[(&str, &str)] = &[(
 const GENERIC: &[(&str, &str)] = &[
     (
         "relay",
-        "type Spin(T) of {run: Fn({Spin(T) I32 I32 T} I32)} visibility @public endtype
-    fn spin(T) takes {s: Spin(T) n: I32 acc: I32 x: T} returns r: I32
+        "type Spin = {run: (Fn {(Spin T) I32 I32 T} I32)} generic {T} visibility @public endtype
+    fn spin {s: (Spin T) n: I32 acc: I32 x: T} r: I32 generic {T}
       visibility @public do
-      let _ be [x x] endlet
-      if Equatable.equal(n 0i32) then return acc
-      else return s.run(s I32.sub(n 1i32) I32.add(acc 1i32) x) endif endfn",
+      let _ = [x x]
+      if (Equatable.equal n 0i32) do return acc
+      else return (s.run s (I32.sub n 1i32) (I32.add acc 1i32) x) endif endfn",
     ),
     (
         "core",
-        "use @app.relay.Spin enduse
-    use @app.relay.spin enduse
-    fn sample returns r: I32 do
-      let s: Spin(Str) be Spin(run: spin) endlet
-      return spin(s DEPTH 0i32 \"a\")
+        "use @app.relay.Spin
+    use @app.relay.spin
+    fn sample {} r: I32 do
+      let s: (Spin Str) = (Spin run = spin)
+      return (spin s DEPTH 0i32 \"a\")
     endfn",
     ),
 ];
@@ -187,14 +187,14 @@ const GENERIC: &[(&str, &str)] = &[
 /// call, so its activations grow with its depth.
 const PENDING: &[(&str, &str)] = &[(
     "core",
-    "type Table of {even: Fn({Table I32 I32} I32) odd: Fn({Table I32 I32} I32)} endtype
-    fn even takes {t: Table n: I32 acc: I32} returns r: I32 do
-      if Equatable.equal(n 0i32) then return acc
-      else return I32.add(t.odd(t I32.sub(n 1i32) acc) 1i32) endif endfn
-    fn odd takes {t: Table n: I32 acc: I32} returns r: I32 do
-      if Equatable.equal(n 0i32) then return acc
-      else return I32.add(t.even(t I32.sub(n 1i32) acc) 1i32) endif endfn
-    fn sample returns r: I32 do return even(Table(even: even odd: odd) DEPTH 0i32) endfn",
+    "type Table = {even: (Fn {Table I32 I32} I32) odd: (Fn {Table I32 I32} I32)}
+    fn even {t: Table n: I32 acc: I32} r: I32 do
+      if (Equatable.equal n 0i32) do return acc
+      else return (I32.add (t.odd t (I32.sub n 1i32) acc) 1i32) endif endfn
+    fn odd {t: Table n: I32 acc: I32} r: I32 do
+      if (Equatable.equal n 0i32) do return acc
+      else return (I32.add (t.even t (I32.sub n 1i32) acc) 1i32) endif endfn
+    fn sample {} r: I32 do return (even (Table even = even odd = odd) DEPTH 0i32) endfn",
 )];
 
 /// Each tail-recursive program, by name, with the result it computes from its

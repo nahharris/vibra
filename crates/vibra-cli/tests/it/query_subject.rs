@@ -10,10 +10,10 @@ use serde_json::{Value, json};
 use crate::support::{LIBRARY, TempDir, codes, envelope, envelope_in, run_in};
 
 const MATH: &str = "use @std.text as str enduse\n\n\
-fn double takes {x: I32} returns r: I32 do\n  return I32.add(x x)\nendfn\n";
+fn double {x: I32} r: I32 do\n  return (I32.add x x)\nendfn\n";
 
 const TWO: &str =
-    "use @std.text as str enduse\n\nfn str returns r: I32 do\n  return 1i32\nendfn\n";
+    "use @std.text as str enduse\n\nfn str {} r: I32 do\n  return 1i32\nendfn\n";
 
 fn library(label: &str) -> TempDir {
     TempDir::project(
@@ -35,7 +35,7 @@ fn query(directory: &TempDir, arguments: &[&str]) -> (i32, Value) {
 /// each, whether or not it applies there.
 #[test]
 fn a_member_has_one_shape_at_every_kind_of_subject() {
-    let module = "fn double takes {x: I32} returns r: I32 do\n  return x\nendfn\n";
+    let module = "fn double {x: I32} r: I32 do\n  return x\nendfn\n";
     let directory = TempDir::project(
         "cli-query-one-shape",
         LIBRARY,
@@ -167,8 +167,7 @@ fn an_answer_validates_and_names_its_revision() {
 /// module refers to `double`, so its `references` are an empty list.
 #[test]
 fn the_options_come_from_the_closed_table() {
-    let module =
-        "fn double takes {x: I32} returns r: I32 do\n  return I32.add(x x)\nendfn\n";
+    let module = "fn double {x: I32} r: I32 do\n  return (I32.add x x)\nendfn\n";
     let directory = TempDir::project(
         "cli-query-options",
         LIBRARY,
@@ -288,7 +287,7 @@ fn an_ambiguous_subject_is_one_invalid_plan() {
 fn a_fault_or_a_limit_answers_before_the_subject() {
     let fault = TempDir::project(
         "cli-query-fault",
-        "{format: @project.v2 package: {name: \"t\"}}",
+        "{format = @project.v2 package = {name = \"t\"}}",
         &[],
     );
     let (code, document) = query(&fault, &["@workspace"]);
@@ -299,9 +298,9 @@ fn a_fault_or_a_limit_answers_before_the_subject() {
     assert_eq!(document["payload"], json!({}));
     let depth = 1_025;
     let module = format!(
-        "let x: I32 be {}1i32{} endlet\n",
-        "do ".repeat(depth),
-        " enddo".repeat(depth)
+        "let x: I32 = {}1i32{}\n",
+        "block ".repeat(depth),
+        " endblock".repeat(depth)
     );
     let deep = TempDir::project(
         "cli-query-nesting",

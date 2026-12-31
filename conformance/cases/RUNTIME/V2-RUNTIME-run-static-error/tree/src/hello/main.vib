@@ -1,12 +1,11 @@
-use @std.io.StdoutText enduse
+use @std.io.StdoutText
 
-use @std.process.ExitCode enduse
+use @std.process.ExitCode
 
 proc main
-  takes {out: StdoutText}
-  returns code: ExitCode
+  {out: StdoutText} code: ExitCode
   performs {StdoutText}
   do
-    let _ be await StdoutText.write(out "hello\n") endlet
-    return ExitCode("a")
+    let _ = await (StdoutText.write out "hello\n")
+    return (ExitCode "a")
 endproc

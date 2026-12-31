@@ -15,5 +15,5 @@ verdict = "refuted"
 code = "@project.invalidEntrySignature"
 level = "@error"
 source = "project.vibon"
-span = { start = 119, end = 133 }
-related = [{ source = "src/app/main.vib", span = { start = 37, end = 41 } }]
+span = { start = 128, end = 142 }
+related = [{ source = "src/app/main.vib", span = { start = 30, end = 34 } }]

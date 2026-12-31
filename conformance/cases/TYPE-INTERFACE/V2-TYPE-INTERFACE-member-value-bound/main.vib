@@ -1,23 +1,20 @@
 fn main
-  returns r: Str
+  {} r: Str
   do
-    return show(Celsius(1i32))
+    return (show (Celsius 1i32))
 endfn
 
 interface Printable
-  fn render
-    takes {value: Self}
-    returns text: Str
-  endfn
+  do fn render
+    {value: Self} text: Str
 endinterface
-type Celsius of I32
-  impl Printable
-    fn render
-      takes {value: Self}
-      returns text: Str
+type Celsius = I32
+  do impl Printable
+    do fn render
+      {value: Self} text: Str
       do
         return "warm"
     endfn
   endimpl
 endtype
-fn show(T) given {T: Printable} takes {x: T} returns s: Str do let f: Fn({T} Str) be Printable.render endlet return f(x) endfn
+fn show {x: T} s: Str generic {T} where T: Printable do let f: (Fn {T} Str) = Printable.render return (f x) endfn

@@ -1,35 +1,33 @@
-use @std.assert enduse
+use @std.assert
 
-use @std.test.TestWorld enduse
+use @std.test.TestWorld
 
-use @std.fs.DirReadText enduse
+use @std.fs.DirReadText
 
 // A generic box ordered for every argument: its own implementations decide,
 // whatever the argument holds.
-type Box(T) of T
-  impl Equatable
-    fn equal
-      takes {left: Self right: Self}
-      returns same: Bool
+type Box = T generic {T}
+  do impl Equatable
+    do fn equal
+      {left: Self right: Self} same: Bool
       do
         return true
     endfn
   endimpl
   impl Ordered
-    fn compare
-      takes {left: Self right: Self}
-      returns order: Ordering
+    do fn compare
+      {left: Self right: Self} order: Ordering
       do
-        return Ordering.equal()
+        return (Ordering.equal)
     endfn
   endimpl
 endtype
 
 test "box"
-  takes {world: TestWorld}
+  {world: TestWorld}
   performs {TestWorld}
   do
-    let {readText: reader} be await TestWorld.directory(world) endlet
-    let names be [Box(reader): "one"] endlet
-    assert.equal(Option.some(value: "one") names(Box(reader)))
+    let {readText = reader} = await (TestWorld.directory world)
+    let names = [(Box reader) = "one"]
+    (assert.equal (Option.some value = "one") (names (Box reader)))
 endtest

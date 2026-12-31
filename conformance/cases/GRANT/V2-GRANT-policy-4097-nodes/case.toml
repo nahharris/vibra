@@ -15,22 +15,22 @@ verdict = "refuted"
 code = "@grant.policyTooComplex"
 level = "@error"
 source = "project.vibon"
-span = { start = 398, end = 16926 }
+span = { start = 421, end = 16959 }
 
 [[expect.diagnostics]]
 code = "@contract.unusedEffect"
 level = "@warning"
 source = "src/app/main.vib"
-span = { start = 248, end = 259 }
+span = { start = 205, end = 216 }
 
 [[expect.diagnostics]]
 code = "@contract.unusedEffect"
 level = "@warning"
 source = "src/app/main.vib"
-span = { start = 260, end = 271 }
+span = { start = 217, end = 228 }
 
 [[expect.diagnostics]]
 code = "@contract.unusedEffect"
 level = "@warning"
 source = "src/app/main.vib"
-span = { start = 272, end = 282 }
+span = { start = 229, end = 239 }

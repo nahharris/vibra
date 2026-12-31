@@ -264,7 +264,7 @@ impl TestRun {
             .map(|item| self.record(item))
             .collect::<Vec<_>>();
         format!(
-            "{{format: {TEST_RUN_FORMAT} result: {} tests: [{}]}}",
+            "{{format = {TEST_RUN_FORMAT} result = {} tests = [{}]}}",
             self.result.as_atom(),
             tests.join(" ")
         )
@@ -272,31 +272,31 @@ impl TestRun {
 
     fn record(&self, item: &TestItem) -> String {
         let mut fields = vec![
-            format!("name: {}", item.selector),
-            format!("result: {}", item.outcome.result()),
+            format!("name = {}", item.selector),
+            format!("result = {}", item.outcome.result()),
         ];
         match &item.outcome {
             TestOutcome::AssertionFailed(failure) => {
-                fields.push(format!("failure: {}", failure_record(failure)));
+                fields.push(format!("failure = {}", failure_record(failure)));
             }
             TestOutcome::Trap { trap, origin } => {
                 let origin = origin
                     .as_ref()
                     .map(|origin| {
                         format!(
-                            " origin: {}",
+                            " origin = {}",
                             span_record(origin.source_id(), origin.span())
                         )
                     })
                     .unwrap_or_default();
                 fields.push(format!(
-                    "trap: {{trapCode: {}{origin}}}",
+                    "trap = {{trapCode = {}{origin}}}",
                     trap.code().as_atom()
                 ));
             }
             _ => {}
         }
-        fields.push(format!("auditTrace: {}", trace::encode(&item.trace)));
+        fields.push(format!("auditTrace = {}", trace::encode(&item.trace)));
         format!("{{{}}}", fields.join(" "))
     }
 }
@@ -307,25 +307,25 @@ fn failure_record(failure: &TestAssertionFailure) -> String {
         FailureKind::Observation { .. } => "@observation",
     };
     let mut fields = vec![
-        format!("kind: {kind}"),
-        format!("assertion: {}", canonical_string(&failure.assertion)),
+        format!("kind = {kind}"),
+        format!("assertion = {}", canonical_string(&failure.assertion)),
     ];
     if let Some(expected) = &failure.expected {
-        fields.push(format!("expected: {}", canonical_string(expected)));
+        fields.push(format!("expected = {}", canonical_string(expected)));
     }
     if let Some(actual) = &failure.actual {
-        fields.push(format!("actual: {}", canonical_string(actual)));
+        fields.push(format!("actual = {}", canonical_string(actual)));
     }
     fields.push(format!(
-        "primarySpan: {}",
+        "primarySpan = {}",
         span_record(failure.origin.source_id(), failure.origin.span())
     ));
     if let FailureKind::Observation { code, .. } = &failure.kind {
         let type_info = observation_type(failure)
-            .map(|encoded| format!(" typeInfo: {encoded}"))
+            .map(|encoded| format!(" typeInfo = {encoded}"))
             .unwrap_or_default();
         fields.push(format!(
-            "observationError: {{code: {}{type_info}}}",
+            "observationError = {{code = {}{type_info}}}",
             code.as_atom()
         ));
     }
@@ -1049,42 +1049,42 @@ mod isolation {
         }
     }
 
-    const PROJECT: &str = "{format: @project.v2 package: {name: \"hello\" version: \
-                           \"0.1.0\"} targets: [{name: @app kind: @lib root: \
-                           \"src/app\"}] dependencies: [:]}";
+    const PROJECT: &str = "{format = @project.v2 package = {name = \"hello\" version = \
+                           \"0.1.0\"} targets = [{name = @app kind = @lib root = \
+                           \"src/app\"}] dependencies = [=]}";
 
-    const MAIN: &str = "use @std.io.StdoutText enduse\n\n\
-                        use @std.io.IoError enduse\n\n\
-                        proc emit\n  takes {grant: StdoutText}\n  \
-                        returns outcome: Result(Void IoError)\n  \
+    const MAIN: &str = "use @std.io.StdoutText\n\n\
+                        use @std.io.IoError\n\n\
+                        proc emit\n  {grant: StdoutText}\n  \
+                        outcome: (Result Void IoError)\n  \
                         performs {StdoutText}\n  visibility @public\n  do\n    \
-                        return await StdoutText.write(grant \"x\")\nendproc\n";
+                        return await (StdoutText.write grant \"x\")\nendproc\n";
 
-    const TESTS: &str = "use @std.assert enduse\n\n\
-                         use @std.test.TestWorld enduse\n\n\
-                         use @std.io.StdoutText enduse\n\n\
-                         test \"traps\"\n  takes {world: TestWorld}\n  \
+    const TESTS: &str = "use @std.assert\n\n\
+                         use @std.test.TestWorld\n\n\
+                         use @std.io.StdoutText\n\n\
+                         test \"traps\"\n  {world: TestWorld}\n  \
                          performs {TestWorld StdoutText}\n  do\n    \
-                         let {stdoutText: out} be await TestWorld.streams(world) endlet\n    \
-                         let _ be await StdoutText.write(out \"a\") endlet\n    \
-                         let _ be await StdoutText.write(out \"b\") endlet\n\
+                         let {stdoutText = out} = await (TestWorld.streams world)\n    \
+                         let _ = await (StdoutText.write out \"a\")\n    \
+                         let _ = await (StdoutText.write out \"b\")\n\
                          endtest\n\n\
-                         test \"writes\"\n  takes {world: TestWorld}\n  \
+                         test \"writes\"\n  {world: TestWorld}\n  \
                          performs {TestWorld StdoutText}\n  do\n    \
-                         let {stdoutText: out} be await TestWorld.streams(world) endlet\n    \
-                         let _ be await StdoutText.write(out \"c\") endlet\n\
+                         let {stdoutText = out} = await (TestWorld.streams world)\n    \
+                         let _ = await (StdoutText.write out \"c\")\n\
                          endtest\n";
 
     /// The tests of the entry tree: one test reaches `emit`, so that it is
     /// lowered.
-    const ENTRY_TESTS: &str = "use @std.assert enduse\n\n\
-                               use @std.test.TestWorld enduse\n\n\
-                               use @std.io.StdoutText enduse\n\n\
-                               use @app.main enduse\n\n\
-                               test \"emits\"\n  takes {world: TestWorld}\n  \
+    const ENTRY_TESTS: &str = "use @std.assert\n\n\
+                               use @std.test.TestWorld\n\n\
+                               use @std.io.StdoutText\n\n\
+                               use @app.main\n\n\
+                               test \"emits\"\n  {world: TestWorld}\n  \
                                performs {TestWorld StdoutText}\n  do\n    \
-                               let {stdoutText: out} be await TestWorld.streams(world) endlet\n    \
-                               let _ be await main.emit(out) endlet\n\
+                               let {stdoutText = out} = await (TestWorld.streams world)\n    \
+                               let _ = await (main.emit out)\n\
                                endtest\n";
 
     /// The project of `PROJECT` and `MAIN` with the tests `tests`.

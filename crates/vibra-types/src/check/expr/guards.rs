@@ -23,10 +23,10 @@ use super::super::declare::TypeData;
 use super::*;
 
 /// The guards a callable declaration writes, and its result name.
-#[derive(Clone, Copy, Debug, Default)]
+#[derive(Clone, Debug, Default)]
 pub(crate) struct GuardViews<'a> {
     /// The `requires`.
-    pub(crate) requires: Option<GuardView<'a>>,
+    pub(crate) requires: Vec<GuardView<'a>>,
     /// The `ensures`.
     pub(crate) ensures: Option<GuardView<'a>>,
     /// The result name.
@@ -37,7 +37,7 @@ impl<'a> GuardViews<'a> {
     /// The guards of `view`.
     pub(crate) fn of(view: &Callable<'a>) -> Self {
         Self {
-            requires: view.requires(),
+            requires: view.preconditions(),
             ensures: view.ensures(),
             result: view.result().map(|(name, _)| name),
         }
@@ -48,6 +48,7 @@ impl<'a> GuardViews<'a> {
 /// `exit`, and its consequence when `consequence`.
 #[derive(Clone)]
 struct GuardJob<'a> {
+    index: usize,
     exit: bool,
     consequence: bool,
     written: Expr<'a>,
@@ -64,9 +65,9 @@ pub(super) struct ClosureGuards<'a> {
     current: Option<(GuardJob<'a>, usize)>,
     /// The checked predicate and consequence of the `requires`, then of
     /// the `ensures`.
-    parts: [[Option<Node>; 2]; 2],
+    parts: Vec<[Option<Node>; 2]>,
     /// The span of the predicate of the `requires`, then of the `ensures`.
-    spans: [Option<ByteSpan>; 2],
+    spans: Vec<(bool, ByteSpan)>,
     /// The result name.
     result: Option<Ident<'a>>,
     /// The slot the candidate is bound to, and the length of the locals
@@ -305,7 +306,7 @@ impl<'a> BodyChecker<'_, 'a> {
         let truth = self.program.library_type(Library::Bool, Vec::new());
         let mut failed = false;
         let mut guards = Guards::default();
-        if let Some(view) = views.requires {
+        for &view in &views.requires {
             match self.guard(
                 view,
                 truth.as_ref(),
@@ -313,7 +314,7 @@ impl<'a> BodyChecker<'_, 'a> {
                 destructured,
                 bound,
             ) {
-                Some(guard) => guards.entry = Some(guard),
+                Some(guard) => guards.push_entry(guard),
                 None => failed = true,
             }
         }
@@ -363,28 +364,34 @@ impl<'a> BodyChecker<'_, 'a> {
             .program
             .library_type(Library::Bool, Vec::new())
             .is_some();
-        for (exit, view) in [(false, views.requires), (true, views.ensures)] {
-            let Some(view) = view else { continue };
+        for (exit, view) in views
+            .requires
+            .iter()
+            .map(|v| (false, v))
+            .chain(views.ensures.iter().map(|v| (true, v)))
+        {
             let Some(written) = view.predicate() else {
                 guards.failed = true;
                 continue;
             };
             let span = expr_span(&written);
-            if let Some(at) = guards.spans.get_mut(usize::from(exit)) {
-                *at = Some(span);
-            }
+            let index = guards.parts.len();
+            guards.parts.push([None, None]);
+            guards.spans.push((exit, span));
             if !truth {
                 self.unavailable(span, "a predicate without `Bool`");
                 guards.failed = true;
                 continue;
             }
             guards.jobs.push(GuardJob {
+                index,
                 exit,
                 consequence: false,
                 written,
             });
             if let Some(written) = view.consequence() {
                 guards.jobs.push(GuardJob {
+                    index,
                     exit,
                     consequence: true,
                     written,
@@ -421,7 +428,7 @@ impl<'a> BodyChecker<'_, 'a> {
             });
             let part = guards
                 .parts
-                .get_mut(usize::from(job.exit))
+                .get_mut(job.index)
                 .and_then(|parts| parts.get_mut(usize::from(job.consequence)));
             match (node, part) {
                 (Some(node), Some(part)) => *part = Some(node),
@@ -475,18 +482,10 @@ impl<'a> BodyChecker<'_, 'a> {
         let Some(truth) = self.program.library_type(Library::Bool, Vec::new()) else {
             return (guards.failed, out);
         };
-        for exit in [false, true] {
-            let at = usize::from(exit);
-            let Some([predicate, consequence]) =
-                guards.parts.get_mut(at).map(std::mem::take)
-            else {
-                continue;
-            };
-            let (Some(predicate), Some(span)) =
-                (predicate, guards.spans.get(at).copied().flatten())
-            else {
-                continue;
-            };
+        for ((exit, span), [predicate, consequence]) in
+            guards.spans.drain(..).zip(guards.parts.drain(..))
+        {
+            let Some(predicate) = predicate else { continue };
             let guard = CheckedGuard {
                 predicate: self.wrap_guard(
                     predicate,
@@ -500,7 +499,7 @@ impl<'a> BodyChecker<'_, 'a> {
                 span,
             };
             if !exit {
-                out.entry = Some(guard);
+                out.push_entry(guard);
             } else if let Some((slot, _)) = guards.candidate {
                 out.exit = Some((slot, guard));
             }
@@ -712,6 +711,7 @@ impl<'a> BodyChecker<'_, 'a> {
             None => None,
         };
         let closures = std::mem::take(&mut self.closures);
+        let arm_guards = std::mem::take(&mut self.arm_guards);
         // A `where … else` whose consequence is not a constant has no
         // checked invariant.
         found.checked = match (predicate, consequence, node) {
@@ -721,6 +721,7 @@ impl<'a> BodyChecker<'_, 'a> {
                 span,
                 operand,
                 closures,
+                arm_guards,
             }),
             (Some(predicate), Some(Some(constant)), Some(operand)) => {
                 Some(CheckedInvariant {
@@ -729,6 +730,7 @@ impl<'a> BodyChecker<'_, 'a> {
                     span,
                     operand,
                     closures,
+                    arm_guards,
                 })
             }
             _ => None,

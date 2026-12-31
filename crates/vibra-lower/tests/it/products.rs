@@ -132,7 +132,7 @@ fn holds(
     expected: &Held,
 ) -> Program {
     let source = format!(
-        "{declarations}\nfn sample returns r: {result} do return {expression} endfn"
+        "{declarations}\nfn sample {{}} r: {result} do return {expression} endfn"
     );
     let (capture, checked) = checked(&source);
     let outcome = eval(
@@ -190,12 +190,7 @@ fn the_empty_tuple_is_no_void() {
 fn a_tuple_is_stored_by_index() {
     let pair = tuple(vec![Scalar(1), Text("x")]);
     holds("", "{U8 Str}", "{1u8 \"x\"}", &pair);
-    let declared = holds(
-        "type Pair of {U8 Str} endtype",
-        "Pair",
-        "Pair(1u8 \"x\")",
-        &pair,
-    );
+    let declared = holds("type Pair = {U8 Str}", "Pair", "(Pair 1u8 \"x\")", &pair);
     assert_eq!(builds(&declared), [(ObjectKind::Tuple, 2)]);
 }
 
@@ -207,14 +202,14 @@ fn a_tuple_is_stored_by_index() {
 #[test]
 fn a_record_is_stored_by_its_type_and_not_as_written() {
     let canonical = record(vec![Scalar(1), Text("x")]);
-    for written in ["{a: 1u8 b: \"x\"}", "{b: \"x\" a: 1u8}"] {
+    for written in ["{a = 1u8 b = \"x\"}", "{b = \"x\" a = 1u8}"] {
         for result in ["{a: U8 b: Str}", "{b: Str a: U8}"] {
             holds("", result, written, &canonical);
         }
     }
-    for written in ["Forward(a: 1u8 b: \"x\")", "Forward(b: \"x\" a: 1u8)"] {
+    for written in ["(Forward a = 1u8 b = \"x\")", "(Forward b = \"x\" a = 1u8)"] {
         let program = holds(
-            "type Forward of {a: U8 b: Str} endtype",
+            "type Forward = {a: U8 b: Str}",
             "Forward",
             written,
             &canonical,
@@ -222,9 +217,9 @@ fn a_record_is_stored_by_its_type_and_not_as_written() {
         assert_eq!(builds(&program), [(ObjectKind::Record, 2)]);
     }
     let declared = record(vec![Text("x"), Scalar(1)]);
-    for written in ["Reverse(a: 1u8 b: \"x\")", "Reverse(b: \"x\" a: 1u8)"] {
+    for written in ["(Reverse a = 1u8 b = \"x\")", "(Reverse b = \"x\" a = 1u8)"] {
         holds(
-            "type Reverse of {b: Str a: U8} endtype",
+            "type Reverse = {b: Str a: U8}",
             "Reverse",
             written,
             &declared,
@@ -236,15 +231,15 @@ fn a_record_is_stored_by_its_type_and_not_as_written() {
 #[test]
 fn a_generic_record_is_stored_as_declared() {
     holds(
-        "type Box(T) of {item: T} endtype",
-        "Box(U8)",
-        "Box(item: 9u8)",
+        "type Box = {item: T} generic {T} endtype",
+        "(Box U8)",
+        "(Box item = 9u8)",
         &record(vec![Scalar(9)]),
     );
     holds(
-        "type Two(A B) of {second: B first: A} endtype",
-        "Two(U8 Str)",
-        "Two(first: 1u8 second: \"s\")",
+        "type Two = {second: B first: A} generic {A B} endtype",
+        "(Two U8 Str)",
+        "(Two first = 1u8 second = \"s\")",
         &record(vec![Text("s"), Scalar(1)]),
     );
 }
@@ -254,9 +249,9 @@ fn a_generic_record_is_stored_as_declared() {
 #[test]
 fn products_nest() {
     holds(
-        "type Named of {name: Str at: {U8 U8}} endtype",
-        "{Named {z: Bool a: {}} List({U8 Str})}",
-        "{Named(at: {3u8 4u8} name: \"n\") {z: Bool.true() a: {}} [{1u8 \"a\"} {2u8 \"b\"}]}",
+        "type Named = {name: Str at: {U8 U8}}",
+        "{Named {z: Bool a: {}} (List {U8 Str})}",
+        "{(Named at = {3u8 4u8} name = \"n\") {z = (Bool.true) a = {}} [{1u8 \"a\"} {2u8 \"b\"}]}",
         &tuple(vec![
             record(vec![Text("n"), tuple(vec![Scalar(3), Scalar(4)])]),
             record(vec![tuple(Vec::new()), Scalar(1)]),
@@ -272,9 +267,9 @@ fn products_nest() {
     // A product as the payload of a case and as the representation of a
     // wrapper.
     holds(
-        "type Held of {U8 Str} endtype\ntype Wrapped of Held endtype",
+        "type Held = {U8 Str}\ntype Wrapped = Held",
         "Wrapped",
-        "Wrapped(Held(5u8 \"w\"))",
+        "(Wrapped (Held 5u8 \"w\"))",
         &Object(kind::WRAPPER, vec![tuple(vec![Scalar(5), Text("w")])]),
     );
 }
@@ -283,17 +278,17 @@ fn products_nest() {
 #[test]
 fn a_binding_read_twice_fills_two_cells() {
     holds(
-        "fn twice takes {x: Str} returns r: {a: Str b: {Str Str}} do return {b: {x x} a: x} endfn",
+        "fn twice {x: Str} r: {a: Str b: {Str Str}} do return {b = {x x} a = x} endfn",
         "{a: Str b: {Str Str}}",
-        "twice(\"s\")",
+        "(twice \"s\")",
         &record(vec![Text("s"), tuple(vec![Text("s"), Text("s")])]),
     );
 }
 
 /// The effects here are the entries of functions, which the probe records.
-const TRACED: &str = "fn one returns r: U8 do return 1u8 endfn
-    fn two returns r: U8 do return 2u8 endfn
-    fn three returns r: U8 do return 3u8 endfn";
+const TRACED: &str = "fn one {} r: U8 do return 1u8 endfn
+    fn two {} r: U8 do return 2u8 endfn
+    fn three {} r: U8 do return 3u8 endfn";
 
 /// A dict literal evaluates the key and then the value of each pair, in
 /// written order, before it orders anything (06 "Evaluation"). It holds one
@@ -307,8 +302,8 @@ fn a_dict_runs_its_pairs_in_written_order_and_keeps_the_later_value() {
     let list = |cells: Vec<Held>| Object(kind::LIST, cells);
     let program = holds(
         TRACED,
-        "Dict(U8 U8)",
-        "[three(): one() one(): two() three(): three()]",
+        "(Dict U8 U8)",
+        "[(three) = (one) (one) = (two) (three) = (three)]",
         &list(vec![
             tuple(vec![Scalar(1), Scalar(2)]),
             tuple(vec![Scalar(3), Scalar(3)]),
@@ -321,14 +316,14 @@ fn a_dict_runs_its_pairs_in_written_order_and_keeps_the_later_value() {
     // empty list of entries.
     holds(
         TRACED,
-        "Dict(U8 List(U8))",
-        "[2u8: [one()] 1u8: [two()] 2u8: [three() three()]]",
+        "(Dict U8 (List U8))",
+        "[2u8 = [(one)] 1u8 = [(two)] 2u8 = [(three) (three)]]",
         &list(vec![
             tuple(vec![Scalar(1), list(vec![Scalar(2)])]),
             tuple(vec![Scalar(2), list(vec![Scalar(3), Scalar(3)])]),
         ]),
     );
-    holds("", "Dict(U8 U8)", "[:]", &list(Vec::new()));
+    holds("", "(Dict U8 U8)", "[=]", &list(Vec::new()));
 }
 
 /// The operands of a product are evaluated once each, in written order, and
@@ -351,19 +346,19 @@ fn operands_run_in_written_order_and_land_in_their_cells() {
     let ascending = record(vec![Scalar(1), Scalar(2), Scalar(3)]);
     let fields = "{a: U8 b: U8 c: U8}";
     for (written, entered) in [
-        ("{a: one() b: two() c: three()}", "one two three"),
-        ("{c: three() a: one() b: two()}", "three one two"),
-        ("{b: two() c: three() a: one()}", "two three one"),
+        ("{a = (one) b = (two) c = (three)}", "one two three"),
+        ("{c = (three) a = (one) b = (two)}", "three one two"),
+        ("{b = (two) c = (three) a = (one)}", "two three one"),
     ] {
         assert_eq!(order("", fields, written, &ascending), entered, "{written}");
     }
     // Declared against the canonical order, and written against both.
-    let declared = "type Down of {c: U8 b: U8 a: U8} endtype";
+    let declared = "type Down = {c: U8 b: U8 a: U8}";
     let descending = record(vec![Scalar(3), Scalar(2), Scalar(1)]);
     for (written, entered) in [
-        ("Down(a: one() b: two() c: three())", "one two three"),
-        ("Down(b: two() a: one() c: three())", "two one three"),
-        ("Down(c: three() b: two() a: one())", "three two one"),
+        ("(Down a = (one) b = (two) c = (three))", "one two three"),
+        ("(Down b = (two) a = (one) c = (three))", "two one three"),
+        ("(Down c = (three) b = (two) a = (one))", "three two one"),
     ] {
         assert_eq!(
             order(declared, "Down", written, &descending),
@@ -375,7 +370,7 @@ fn operands_run_in_written_order_and_land_in_their_cells() {
         order(
             "",
             "{U8 U8 U8}",
-            "{three() one() two()}",
+            "{(three) (one) (two)}",
             &tuple(vec![Scalar(3), Scalar(1), Scalar(2)])
         ),
         "three one two"
@@ -385,7 +380,7 @@ fn operands_run_in_written_order_and_land_in_their_cells() {
         order(
             "",
             "{a: U8 b: {U8 U8}}",
-            "{b: {three() two()} a: one()}",
+            "{b = {(three) (two)} a = (one)}",
             &record(vec![Scalar(1), tuple(vec![Scalar(3), Scalar(2)])])
         ),
         "three two one"
@@ -401,24 +396,24 @@ fn an_operand_that_returns_ends_the_product_early() {
     let source = |absent: &str| {
         format!(
             "{TRACED}
-            fn text returns r: Str do return \"held\" endfn
-            fn absent returns r: Option(U8) do return {absent} endfn
-            fn sample returns r: {{a: Str b: U8 c: U8 d: U8}} do
-              return {{a: text() c: three()
-                b: do let Option.some(value: found) be absent() else
-                     return {{a: \"left\" b: 9u8 c: 9u8 d: 9u8}}
-                   endlet found enddo
-                d: two()}}
+            fn text {{}} r: Str do return \"held\" endfn
+            fn absent {{}} r: (Option U8) do return {absent} endfn
+            fn sample {{}} r: {{a: Str b: U8 c: U8 d: U8}} do
+              return {{a = (text) c = (three)
+                b = block let (Option.some value = found) = (absent) otherwise
+                     return {{a = \"left\" b = 9u8 c = 9u8 d = 9u8}}
+                   endlet found endblock
+                d = (two)}}
             endfn"
         )
     };
-    let program = lower(&checked(&source("Option.none()")).1).unwrap();
+    let program = lower(&checked(&source("(Option.none)")).1).unwrap();
     let (result, entered) = stepped(&program);
     let nines = vec![Text("left"), Scalar(9), Scalar(9), Scalar(9)];
     assert_eq!(result, record(nines));
     assert_eq!(entered, ["sample", "text", "three", "absent"]);
 
-    let program = lower(&checked(&source("Option.some(value: 7u8)")).1).unwrap();
+    let program = lower(&checked(&source("(Option.some value = 7u8)")).1).unwrap();
     let (result, entered) = stepped(&program);
     let filled = vec![Text("held"), Scalar(7), Scalar(3), Scalar(2)];
     assert_eq!(result, record(filled));
@@ -429,15 +424,16 @@ fn an_operand_that_returns_ends_the_product_early() {
 /// each run once, including under quota one.
 #[test]
 fn fallible_invariants_run_once_in_written_order() {
-    let source = "type Range of {z: Str a: Bool} where valid else 7u8 endtype
-        fn valid takes {r: {a: Bool z: Str}} returns b: Bool do
-          let {a: flag} be r endlet return flag endfn
-        fn yes returns b: Bool do return Bool.true() endfn
-        fn no returns b: Bool do return Bool.false() endfn
-        fn text returns s: Str do return \"held\" endfn
-        fn sample returns r: U8 do
-          let _ be Range(a: yes() z: text()) endlet
-          let _ be Range(z: text() a: no()) endlet
+    let source =
+        "type Range = {z: Str a: Bool} invariant valid else 7u8 endinvariant endtype
+        fn valid {r: {a: Bool z: Str}} b: Bool do
+          let {a = flag} = r return flag endfn
+        fn yes {} b: Bool do return (Bool.true) endfn
+        fn no {} b: Bool do return (Bool.false) endfn
+        fn text {} s: Str do return \"held\" endfn
+        fn sample {} r: U8 do
+          let _ = (Range a = (yes) z = (text))
+          let _ = (Range z = (text) a = (no))
           return 1u8 endfn";
     let program = lower(&checked(source).1).unwrap();
     let (result, calls) = stepped(&program);
@@ -453,28 +449,29 @@ fn fallible_invariants_run_once_in_written_order() {
 /// The same type without the invariant lowers to the same result.
 #[test]
 fn a_product_with_a_fallible_invariant_lowers() {
-    let predicates = "fn small takes {raw: {low: U8 high: U8}} returns ok: Bool do return Bool.true() endfn
-        fn both takes {raw: {U8 U8}} returns ok: Bool do return Bool.true() endfn";
+    let predicates =
+        "fn small {raw: {low: U8 high: U8}} ok: Bool do return (Bool.true) endfn
+        fn both {raw: {U8 U8}} ok: Bool do return (Bool.true) endfn";
     for (declaration, construction) in [
         (
-            "type Range of {low: U8 high: U8} where small else 7u8 endtype",
-            "let _ be Range(low: 1u8 high: 2u8) endlet",
+            "type Range = {low: U8 high: U8} invariant small else 7u8 endinvariant endtype",
+            "let _ = (Range low = 1u8 high = 2u8)",
         ),
         (
-            "type Pair of {U8 U8} where both else 7u8 endtype",
-            "let _ be Pair(1u8 2u8) endlet",
+            "type Pair = {U8 U8} invariant both else 7u8 endinvariant endtype",
+            "let _ = (Pair 1u8 2u8)",
         ),
     ] {
         let source = |declaration: &str| {
             format!(
                 "{predicates}\n{declaration}
-                fn sample returns r: U8 do {construction} return 1u8 endfn"
+                fn sample {{}} r: U8 do {construction} return 1u8 endfn"
             )
         };
         let fallible = lower(&checked(&source(declaration)).1).unwrap();
         assert_eq!(stepped(&fallible).0, Scalar(1), "{declaration}");
-        let (plain, _) = declaration.split_once(" where").unwrap();
-        let lowered = lower(&checked(&source(&format!("{plain} endtype"))).1).unwrap();
+        let (plain, _) = declaration.split_once(" invariant").unwrap();
+        let lowered = lower(&checked(&source(plain)).1).unwrap();
         assert_eq!(stepped(&lowered).0, Scalar(1));
     }
     assert!(form::SLICE.contains(&form::INVARIANT));
@@ -570,48 +567,48 @@ fn code(program: &Program) -> String {
 /// in written order"), and the record keeps the order of its declaration.
 #[test]
 fn a_proved_invariant_leaves_no_predicate_and_one_evaluation_of_each_operand() {
-    let calls = "fn one returns r: U8 do return 1u8 endfn
-        fn two returns r: U8 do return 2u8 endfn";
-    let named = "fn ordered takes {r: {high: U8 low: U8}} returns ok: Bool do
-          return Ordered.lessOrEqual(r.low r.high)
+    let calls = "fn one {} r: U8 do return 1u8 endfn
+        fn two {} r: U8 do return 2u8 endfn";
+    let named = "fn ordered {r: {high: U8 low: U8}} ok: Bool do
+          return (Ordered.lessOrEqual r.low r.high)
         endfn
-        fn small takes {n: U8} returns ok: Bool do return Ordered.less(n 9u8) endfn";
+        fn small {n: U8} ok: Bool do return (Ordered.less n 9u8) endfn";
     let always =
-        "where fn takes {p: {U8 U8}} returns ok: Bool do return Bool.true() endfn";
-    let anywhere = "where fn takes {r: {high: U8 low: U8}} returns ok: Bool do return Bool.true() endfn";
+        "invariant lambda {p: {U8 U8}} ok: Bool do return (Bool.true) endlambda";
+    let anywhere = "invariant lambda {r: {high: U8 low: U8}} ok: Bool do return (Bool.true) endlambda";
     let pair = tuple(vec![Scalar(2), Scalar(1)]);
     // Declared against the canonical order of its names.
     let range = record(vec![Scalar(2), Scalar(1)]);
     for (declaration, invariant, result, expression, expected, run) in [
         (
-            "type Small of U8 _ endtype",
-            "where small",
+            "type Small = U8 _",
+            "invariant small",
             "Small",
-            "Small(2u8)",
+            "(Small 2u8)",
             Object(kind::WRAPPER, vec![Scalar(2)]),
             vec!["sample"],
         ),
         (
-            "type Range of {high: U8 low: U8} _ endtype",
-            "where ordered",
+            "type Range = {high: U8 low: U8} _",
+            "invariant ordered",
             "Range",
-            "Range(low: 1u8 high: 2u8)",
+            "(Range low = 1u8 high = 2u8)",
             range.clone(),
             vec!["sample"],
         ),
         (
-            "type Pair of {U8 U8} _ endtype",
+            "type Pair = {U8 U8} _",
             always,
             "Pair",
-            "Pair(two() one())",
+            "(Pair (two) (one))",
             pair,
             vec!["sample", "two", "one"],
         ),
         (
-            "type Range of {high: U8 low: U8} _ endtype",
+            "type Range = {high: U8 low: U8} _",
             anywhere,
             "Range",
-            "Range(low: one() high: two())",
+            "(Range low = (one) high = (two))",
             range,
             vec!["sample", "one", "two"],
         ),
@@ -619,10 +616,10 @@ fn a_proved_invariant_leaves_no_predicate_and_one_evaluation_of_each_operand() {
         let source = |declaration: String| {
             format!(
                 "{calls}\n{named}\n{declaration}
-                fn sample returns r: {result} do return {expression} endfn"
+                fn sample {{}} r: {result} do return {expression} endfn"
             )
         };
-        let proved = source(declaration.replace('_', invariant));
+        let proved = source(declaration.replace('_', &format!("{invariant} endtype")));
         let plain = source(declaration.replace('_', ""));
         let (bare, held, functions) = entered(&proved);
         assert_eq!(held, expected, "{proved}");
@@ -647,26 +644,26 @@ fn a_proved_invariant_leaves_no_predicate_and_one_evaluation_of_each_operand() {
 fn an_unproved_or_refuted_invariant_is_no_program_to_lower() {
     use crate::support::refused_by_checker;
 
-    let declarations = "type Range of {high: U8 low: U8} where ordered endtype
-        fn ordered takes {r: {high: U8 low: U8}} returns ok: Bool do
-          return Ordered.lessOrEqual(r.low r.high)
+    let declarations = "type Range = {high: U8 low: U8} invariant ordered endtype
+        fn ordered {r: {high: U8 low: U8}} ok: Bool do
+          return (Ordered.lessOrEqual r.low r.high)
         endfn";
     let unproved = format!(
         "{declarations}
-        fn make takes {{low: U8 high: U8}} returns r: Range do
-          return Range(low: low high: high)
+        fn make {{low: U8 high: U8}} r: Range do
+          return (Range low = low high = high)
         endfn
-        fn sample returns r: Range do return make(1u8 2u8) endfn"
+        fn sample {{}} r: Range do return (make 1u8 2u8) endfn"
     );
     assert!(refused_by_checker(&unproved).contains("ContractUnproved"));
     let refuted = format!(
         "{declarations}
-        fn sample returns r: Range do return Range(low: 2u8 high: 1u8) endfn"
+        fn sample {{}} r: Range do return (Range low = 2u8 high = 1u8) endfn"
     );
     assert!(refused_by_checker(&refuted).contains("ContractRefuted"));
     let proved = format!(
         "{declarations}
-        fn sample returns r: Range do return Range(low: 1u8 high: 2u8) endfn"
+        fn sample {{}} r: Range do return (Range low = 1u8 high = 2u8) endfn"
     );
     let (program, held, _) = entered(&proved);
     assert_eq!(held, record(vec![Scalar(2), Scalar(1)]));
@@ -678,15 +675,15 @@ fn an_unproved_or_refuted_invariant_is_no_program_to_lower() {
 /// the order of its declaration where the predicate fails.
 #[test]
 fn a_constant_of_a_product_with_a_bare_invariant_is_built() {
-    let declarations = "type Problem of {code: U8 at: U8} where fn takes {p: {at: U8 code: U8}} returns ok: Bool do return Bool.true() endfn endtype
-        type Good of U8 where accepted else Problem(at: 3u8 code: 7u8) endtype
-        fn accepted takes {n: U8} returns ok: Bool do return Equatable.equal(n 1u8) endfn";
+    let declarations = "type Problem = {code: U8 at: U8} invariant lambda {p: {at: U8 code: U8}} ok: Bool do return (Bool.true) endlambda endtype
+        type Good = U8 invariant accepted else (Problem at = 3u8 code = 7u8) endinvariant endtype
+        fn accepted {n: U8} ok: Bool do return (Equatable.equal n 1u8) endfn";
     let source = format!(
         "{declarations}
-        fn sample returns r: Problem do
-          match Good(2u8)
-            case Result.ok(value: _) return Problem(at: 0u8 code: 0u8)
-            case Result.err(error: e) return e
+        fn sample {{}} r: Problem do
+          match (Good 2u8)
+            case (Result.ok value = _) do return (Problem at = 0u8 code = 0u8) endcase
+            case (Result.err error = e) do return e endcase
           endmatch
         endfn"
     );
@@ -696,44 +693,45 @@ fn a_constant_of_a_product_with_a_bare_invariant_is_built() {
 
 #[test]
 fn product_branch_proofs_leave_only_the_written_test() {
-    let source = "type Range of {low: U8 high: U8} where ordered endtype
-        fn ordered takes {r: {high: U8 low: U8}} returns ok: Bool do
-          return Ordered.lessOrEqual(r.low r.high)
+    let source = "type Range = {low: U8 high: U8} invariant ordered endtype
+        fn ordered {r: {high: U8 low: U8}} ok: Bool do
+          return (Ordered.lessOrEqual r.low r.high)
         endfn
-        fn make takes {lo: U8 hi: U8} returns r: Range do
-          if ordered({high: hi low: lo}) then
-            return Range(low: lo high: hi)
+        fn make {lo: U8 hi: U8} r: Range do
+          if (ordered {high = hi low = lo}) do
+            return (Range low = lo high = hi)
           else
-            return Range(low: 0u8 high: 0u8)
+            return (Range low = 0u8 high = 0u8)
           endif
         endfn
-        fn sample returns r: Range do return make(1u8 2u8) endfn";
+        fn sample {} r: Range do return (make 1u8 2u8) endfn";
     for condition in [
-        "ordered({high: hi low: lo})",
-        "ordered({low: lo high: hi})",
-        "Ordered.lessOrEqual(lo hi)",
+        "(ordered {high = hi low = lo})",
+        "(ordered {low = lo high = hi})",
+        "(Ordered.lessOrEqual lo hi)",
     ] {
-        let guarded = source.replace("ordered({high: hi low: lo})", condition);
+        let guarded = source.replace("(ordered {high = hi low = lo})", condition);
         checked(&guarded);
         // The default member itself still needs non-static contract calls.
         // Exercise native lowering with the equivalent primitive comparison.
-        if condition.starts_with("Ordered.") {
+        if condition.starts_with("(Ordered.") {
             continue;
         }
         let guarded = guarded.replace(
-            "return Ordered.lessOrEqual(r.low r.high)",
-            "match Ordered.compare(r.low r.high)
-               case Ordering.greater() return Bool.false()
-               case _ return Bool.true()
+            "return (Ordered.lessOrEqual r.low r.high)",
+            "match (Ordered.compare r.low r.high)
+               case (Ordering.greater) do return (Bool.false) endcase
+               case _ do return (Bool.true) endcase
              endmatch",
         );
         let (program, held, calls) = entered(&guarded);
         assert_eq!(held, record(vec![Scalar(1), Scalar(2)]));
-        let (plain, _, written) = entered(&guarded.replace("where ordered", ""));
+        let (plain, _, written) =
+            entered(&guarded.replace("invariant ordered endtype", ""));
         assert_eq!(calls, written);
         assert_eq!(code(&program), code(&plain));
     }
-    let swapped = source.replace("low: lo high: hi", "low: hi high: lo");
+    let swapped = source.replace("low = lo high = hi", "low = hi high = lo");
     assert!(crate::support::refused_by_checker(&swapped).contains("ContractUnproved"));
 }
 
@@ -741,18 +739,18 @@ fn product_branch_proofs_leave_only_the_written_test() {
 /// new candidates enter valid, even with a yield after every block.
 #[test]
 fn ingress_rechecks_only_fresh_candidates() {
-    let source = "type Item of {data: U8 active: Bool} where valid else 9u8 endtype
-        fn valid takes {raw: {active: Bool data: U8}} returns ok: Bool do
+    let source = "type Item = {data: U8 active: Bool} invariant valid else 9u8 endinvariant endtype
+        fn valid {raw: {active: Bool data: U8}} ok: Bool do
           return raw.active endfn
-        fn copy takes {item: Item} returns r: Item do return item endfn
-        fn sample returns r: U8 do
-          match Item(data: 4u8 active: Bool.true())
-            case Result.ok(value: original)
-              let Item(data: part active: flag) be copy(original) endlet
-              let _ be Item(data: part active: flag) endlet
-              let _ be Item(data: part active: Bool.false()) endlet
-              return part
-            case Result.err(error: e) return e
+        fn copy {item: Item} r: Item do return item endfn
+        fn sample {} r: U8 do
+          match (Item data = 4u8 active = (Bool.true))
+            case (Result.ok value = original) do
+              let (Item data = part active = flag) = (copy original)
+              let _ = (Item data = part active = flag)
+              let _ = (Item data = part active = (Bool.false))
+              return part endcase
+            case (Result.err error = e) do return e endcase
           endmatch endfn";
     let program = lower(&checked(source).1).unwrap();
     let (result, calls) = stepped(&program);

@@ -277,7 +277,7 @@ fn dependency_writer_after_validation() {
     let tree = case_tree(P);
     let money = tree.join("money");
     let operations = vibra_workspace::edit::operations::decode_operations_operand(
-        "[{kind: @replace subject: @money.cents.cents.do text: \"return 300i32\"}]",
+        "[{kind = @replace subject = @money.cents.cents.do text = \"return 300i32\"}]",
     )
     .expect("operations");
     let busy = std::sync::Arc::new(std::sync::Mutex::new(None));
@@ -347,7 +347,7 @@ fn file_permanent() {
     ));
     assert_eq!(std::fs::read(tree.join(COORDINATION)).expect("file"), b"");
     let removal = vibra_workspace::edit::operations::decode_operations_operand(
-        "[{kind: @remove subject: @app.model}]",
+        "[{kind = @remove subject = @app.model}]",
     )
     .expect("operations");
     let _ = write(tree.path(), &removal);
@@ -673,7 +673,7 @@ fn discovery_grows_set() {
             std::fs::write(
                 package.join("project.vibon"),
                 format!(
-                    "{{format: @project.v2 package: {{name: \"{name}\" version: \"0.1.0\"}} targets: [{{name: @{name} kind: @lib root: \"src/{name}\"}}] dependencies: [:]}}"
+                    "{{format = @project.v2 package = {{name = \"{name}\" version = \"0.1.0\"}} targets = [{{name = @{name} kind = @lib root = \"src/{name}\"}}] dependencies = [=]}}"
                 ),
             )
             .expect("project");
@@ -682,9 +682,9 @@ fn discovery_grows_set() {
             std::fs::write(
                 &project,
                 text.replacen(
-                    "dependencies: [",
+                    "dependencies = [",
                     &format!(
-                        "dependencies: [\"{name}\": {{kind: @path path: \"{name}\"}} "
+                        "dependencies = [\"{name}\" = {{kind = @path path = \"{name}\"}} "
                     ),
                     1,
                 ),
@@ -719,7 +719,7 @@ fn one_order() {
         let money = tree.join("money");
         let money_operations =
             vibra_workspace::edit::operations::decode_operations_operand(
-                "[{kind: @replace subject: @money.cents.cents.do text: \"return 300i32\"}]",
+                "[{kind = @replace subject = @money.cents.cents.do text = \"return 300i32\"}]",
             )
             .expect("operations");
         let (paused, other) = if paused_on_root {
@@ -832,7 +832,7 @@ fn run_world() -> HostWorld {
 /// The writer of the row: a body of the root package's test helpers.
 fn helper_writer() -> Vec<Operation> {
     decode_operations_operand(
-        "[{kind: @replace subject: @tests.helpers.label.do text: \"return \\\"labels\\\"\"}]",
+        "[{kind = @replace subject = @tests.helpers.label.do text = \"return \\\"labels\\\"\"}]",
     )
     .expect("operations")
 }

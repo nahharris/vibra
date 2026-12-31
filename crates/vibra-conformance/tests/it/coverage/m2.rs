@@ -191,7 +191,7 @@ const COVERAGE_11: CoverageMap = &[
         ],
     ),
     (
-        "a rejected `RelativePath` is `ScopeError.invalidPath()`",
+        "a rejected `RelativePath` is `(ScopeError.invalidPath)`",
         &["V2-RUNTIME-relative-path-invalid-path"],
     ),
     (

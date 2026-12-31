@@ -298,8 +298,21 @@ fn function_unit(
         .collect::<Vec<_>>();
     let labelled = data.view.labelled();
     let views = GuardViews::of(&data.view);
-    let mut checked =
-        checker.callable(signature, &patterns, &labelled, scope, &views, body);
+    let mut checked = if data.view.is_constant() {
+        let statements = body.statements();
+        let [vibra_syntax::source::Statement::Expr(value)] = statements.as_slice()
+        else {
+            return;
+        };
+        checker.initializer(
+            &signature.result,
+            value.clone(),
+            scope.result_span,
+            Some(scope),
+        )
+    } else {
+        checker.callable(signature, &patterns, &labelled, scope, &views, body)
+    };
     // The sites a contract guard copied into an implementation states
     // span the interface's module.
     let contract_module = data
@@ -400,7 +413,7 @@ fn value_unit(
     };
     let mut checker = BodyChecker::new(program, layout, data.module, text);
     let written = data.view.written_type().map(|written| written.span());
-    let checked = checker.initializer(ty, value, written);
+    let checked = checker.initializer(ty, value, written, None);
     pass.values.insert(index, checked);
     closed_sites(pass, data.module, &mut checker);
     pass.sites.extend(
@@ -546,7 +559,7 @@ fn invariants(
         }
         let (Some(representation), Some(section), Some(text)) = (
             representation(&data.kind),
-            data.view.invariant(),
+            data.view.and_then(|v| v.invariant()),
             documents.get(data.module).and_then(Document::text),
         ) else {
             continue;
@@ -685,11 +698,9 @@ fn scope_at(
         };
         return (scope, body);
     }
-    let owner = program
-        .types
-        .iter()
-        .enumerate()
-        .find(|(_, data)| data.module == module && inside(data.view.node().span()));
+    let owner = program.types.iter().enumerate().find(|(_, data)| {
+        data.module == module && data.view.is_some() && inside(data.origin)
+    });
     match owner {
         Some((index, data)) => {
             let scope = CallableScope {
@@ -930,7 +941,7 @@ fn contract_guards<'a>(
             member.name().is_some_and(|name| name.text() == data.name)
         })?;
     let views = GuardViews::of(&contract);
-    if views.requires.is_none() && views.ensures.is_none() {
+    if views.requires.is_empty() && views.ensures.is_none() {
         return None;
     }
     let signature = data.signature.as_ref()?;
@@ -1660,7 +1671,7 @@ struct Assembled {
     /// The qualified name and index of every function of a declaration.
     functions: Vec<(String, usize)>,
     /// The predicate of each bare `requires`, by function index.
-    bare_requires: BTreeMap<usize, Node>,
+    bare_requires: BTreeMap<usize, Vec<Node>>,
     /// The function index of each lowered test, by test index.
     tests: BTreeMap<usize, usize>,
 }
@@ -1845,15 +1856,22 @@ fn assemble(
             {
                 Some(checked) => {
                     let fold = folds.get(&index).copied().unwrap_or_default();
-                    if let Some(guard) = &checked.guards.entry
-                        && guard.consequence.is_none()
-                    {
-                        bare_requires.insert(at, guard.predicate.clone());
+                    let predicates: Vec<_> = checked
+                        .guards
+                        .preconditions()
+                        .filter(|guard| guard.consequence.is_none())
+                        .map(|guard| guard.predicate.clone())
+                        .collect();
+                    if !predicates.is_empty() {
+                        bare_requires.insert(at, predicates);
                     }
-                    let entry_guard = match &checked.guards.entry {
-                        Some(guard) => lower_guard(program, guard, fold.entry)?,
-                        None => None,
-                    };
+                    let mut entry_guard = Vec::new();
+                    for (index, guard) in checked.guards.preconditions().enumerate() {
+                        let fold = if index == 0 { fold.entry } else { None };
+                        if let Some(g) = lower_guard(program, guard, fold)? {
+                            entry_guard.push(g);
+                        }
+                    }
                     let exit_guard = match &checked.guards.exit {
                         Some((candidate, guard)) => {
                             lower_guard(program, guard, fold.exit)?.map(|guard| {
@@ -1929,7 +1947,7 @@ fn assemble(
             )?,
             defaults: Vec::new(),
             body: FunctionBody::Expr(Box::new(body)),
-            entry_guard: None,
+            entry_guard: Vec::new(),
             exit_guard: None,
             slot_count,
             origin: origin(program, data.module, data.view.construct().span()),
@@ -1952,7 +1970,7 @@ fn assemble(
         let span = pass
             .invariants
             .get(ty)
-            .map_or(data.view.construct().span(), |checked| checked.span);
+            .map_or(data.origin, |checked| checked.span);
         functions.push(CheckedFunction {
             name: format!("{}.where", data.name),
             signature: signature_record(
@@ -2122,7 +2140,7 @@ fn stub(
         signature: record,
         defaults: Vec::new(),
         body: FunctionBody::Expr(Box::new(body)),
-        entry_guard: None,
+        entry_guard: Vec::new(),
         exit_guard: None,
         slot_count: signature.slot_count(),
         origin,
@@ -2280,7 +2298,7 @@ pub(super) fn signature_records(program: &Program<'_>) -> BTreeMap<String, Strin
     let binders_only = |binders: &[Binder]| {
         encode_binders(binders)
             .ok()
-            .map(|binders| format!("{{binders: {binders}}}"))
+            .map(|binders| format!("{{binders = {binders}}}"))
     };
     let mut records = BTreeMap::new();
     for (index, data) in program.functions.iter().enumerate() {
@@ -2301,7 +2319,7 @@ pub(super) fn signature_records(program: &Program<'_>) -> BTreeMap<String, Strin
         if let Some(Ok(info)) = data.ty.as_ref().map(encode_type) {
             records.insert(
                 data.identity.clone(),
-                format!("{{binders: [] typeInfo: {info}}}"),
+                format!("{{binders = [] typeInfo = {info}}}"),
             );
         }
     }
@@ -2329,7 +2347,11 @@ pub(super) fn signature_records(program: &Program<'_>) -> BTreeMap<String, Strin
         if let TypeKind::Variant(cases) = &data.kind {
             for case in cases {
                 let fields = case.fields.clone().unwrap_or_default();
-                let info = if fields.is_empty() {
+                let info = if let [(key, ty)] = fields.as_slice()
+                    && key == Case::POSITIONAL
+                {
+                    Ok(Type::Tuple(vec![ty.clone()]))
+                } else if fields.is_empty() {
                     Ok(Type::Tuple(Vec::new()))
                 } else {
                     NamedTypes::new(fields)
@@ -2572,7 +2594,7 @@ impl TypesEntries {
                 .join(" ")
         };
         format!(
-            "{{format: @types.v2 moduleValues: [{}] callables: [{}] implementations: [{}] obligations: [{}]}}\n",
+            "{{format = @types.v2 moduleValues = [{}] callables = [{}] implementations = [{}] obligations = [{}]}}\n",
             join(&self.values),
             join(&self.callables),
             join(&self.implementations),
@@ -2612,7 +2634,7 @@ fn types_entries(program: &Program<'_>) -> Option<TypesEntries> {
             source_id,
             span,
             text: format!(
-                "{{declaration: \"{}\" typeInfo: {}}}",
+                "{{declaration = \"{}\" typeInfo = {}}}",
                 data.identity,
                 encode_type(ty).ok()?
             ),
@@ -2631,7 +2653,7 @@ fn types_entries(program: &Program<'_>) -> Option<TypesEntries> {
             source_id,
             span,
             text: format!(
-                "{{declaration: \"{}\" signature: {}}}",
+                "{{declaration = \"{}\" signature = {}}}",
                 data.identity,
                 record.encode().ok()?
             ),
@@ -2674,7 +2696,7 @@ fn types_entries(program: &Program<'_>) -> Option<TypesEntries> {
             let (source_id, span) = at(data.module, member.span)?;
             callables.push(TypesEntry {
                 text: format!(
-                    "{{declaration: \"{identity}\" signature: {}}}",
+                    "{{declaration = \"{identity}\" signature = {}}}",
                     record.encode().ok()?
                 ),
                 key: identity,

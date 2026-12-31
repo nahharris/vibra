@@ -1,10 +1,10 @@
 // A helper that names a library target of the project's own package.
 
-use @gateLib.util enduse
+use @gateLib.util
 
 fn label
-  returns text: Str
+  {} text: Str
   visibility @public
   do
-    return util.label()
+    return (util.label)
 endfn

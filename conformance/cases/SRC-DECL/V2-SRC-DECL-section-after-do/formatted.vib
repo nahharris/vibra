@@ -1,0 +1,4 @@
+fn f {visibility: I32} r: I32
+  do
+    return visibility
+endfn

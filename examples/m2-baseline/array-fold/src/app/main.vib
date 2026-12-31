@@ -1,11 +1,11 @@
-use @std.process.ExitCode enduse
+use @std.process.ExitCode
 
 proc main
-  returns code: ExitCode
+  {} code: ExitCode
   visibility @public
   do
-    if Equatable.equal(
-      Iter.fold(
+    if (Equatable.equal
+      (Iter.fold
         [
           1i32
           1i32
@@ -1009,17 +1009,16 @@ proc main
           1i32
         ]
         0i32
-        fn
-          takes {a: I32 b: I32}
-          returns r: I32
+        lambda
+          {a: I32 b: I32} r: I32
           do
-            return I32.add(a b)
-        endfn
+            return (I32.add a b)
+        endlambda
       )
       1000i32
-    ) then
-      return ExitCode(0u8)
+    ) do
+      return (ExitCode 0u8)
     else
-      return ExitCode(1u8)
+      return (ExitCode 1u8)
     endif
 endproc

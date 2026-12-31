@@ -1,1 +1,1 @@
-type Positive of I32 where Ordered.greater(1i32 0i32) endtype
+type Positive = I32 invariant (Ordered.greater 1i32 0i32) endtype

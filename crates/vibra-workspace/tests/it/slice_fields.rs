@@ -55,7 +55,7 @@ const EXHAUSTION_LIMIT: u64 = 64 * 1024;
 /// 03 "The wire form": the canonical bytes of the normalized
 /// `@scopePolicy.v1` document of the directory leaf's recipe, on one line,
 /// its fields in schema order, with no trailing newline.
-const DIRECTORY_POLICY: &str = "{format: @scopePolicy.v1 family: @filesystem expression: {kind: @fileRule root: @notes prefix: [] depth: @tree actions: [@read] names: {kind: @suffix value: \".txt\"}}}";
+const DIRECTORY_POLICY: &str = "{format = @scopePolicy.v1 family = @filesystem expression = {kind = @fileRule root = @notes prefix = [] depth = @tree actions = [@read] names = {kind = @suffix value = \".txt\"}}}";
 
 fn repository() -> PathBuf {
     fs::canonicalize(Path::new(env!("CARGO_MANIFEST_DIR")).join("../.."))
@@ -606,8 +606,8 @@ fn atk_slice_computed_fields() {
     // (event 2's `@notes` grant) must be reported at that field, even when
     // other occurrences remain intact.
     let blank_policy = text.replacen(
-        &format!("policy: \"{}\"", computed.policy),
-        "policy: \"\"",
+        &format!("policy = \"{}\"", computed.policy),
+        "policy = \"\"",
         1,
     );
     assert_ne!(blank_policy, text, "event 2 carries the policy hash");
@@ -623,7 +623,7 @@ fn atk_slice_computed_fields() {
 
     // A-08: omitting a repeated seed on an entity reference or declared type
     // must be reported at that field, even when other occurrences remain.
-    let target_seed = format!(" seed: \"{seed}\"");
+    let target_seed = format!(" seed = \"{seed}\"");
     let first_seed_pos = text.find(&target_seed).expect("first DirReadText seed");
     let second_seed_pos = text[first_seed_pos + target_seed.len()..]
         .find(&target_seed)
@@ -645,7 +645,7 @@ fn atk_slice_computed_fields() {
     );
 
     let str_seed = computed.library.seed("@std.str", "@type", "Str");
-    let target_type_seed = format!(" seed: \"{str_seed}\"");
+    let target_type_seed = format!(" seed = \"{str_seed}\"");
     let first_str_pos = text.find(&target_type_seed).expect("first Str seed");
     let second_str_pos = text[first_str_pos + target_type_seed.len()..]
         .find(&target_type_seed)
@@ -696,10 +696,10 @@ fn an_expectation_that_numbers_the_entry_one_is_not_the_run() {
             .expect("UTF-8");
     let mut lowered = text.clone();
     for (written, lower) in [
-        ("invocation: 4u64", "invocation: 3u64"),
-        ("parent: 3u64", "parent: 2u64"),
-        ("invocation: 6u64", "invocation: 5u64"),
-        ("parent: 5u64", "parent: 4u64"),
+        ("invocation = 4u64", "invocation = 3u64"),
+        ("parent = 3u64", "parent = 2u64"),
+        ("invocation = 6u64", "invocation = 5u64"),
+        ("parent = 5u64", "parent = 4u64"),
     ] {
         assert_eq!(lowered.matches(written).count(), 1, "{written}");
         lowered = lowered.replace(written, lower);

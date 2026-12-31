@@ -15,5 +15,5 @@ verdict = "refuted"
 code = "@effect.outsideCeiling"
 level = "@error"
 source = "tests/main.vib"
-span = { start = 67, end = 106 }
-related = [{ source = "tests/main.vib", span = { start = 73, end = 106 } }, { source = "src/app/main.vib", span = { start = 695, end = 712 } }]
+span = { start = 55, end = 97 }
+related = [{ source = "tests/main.vib", span = { start = 61, end = 97 } }, { source = "src/app/main.vib", span = { start = 601, end = 619 } }]

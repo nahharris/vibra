@@ -1,7 +1,7 @@
-use @std.assert enduse
+use @std.assert
 
-use @app.main enduse
+use @app.main
 
-test "spins" do let _ be await main.spin() endlet endtest
+test "spins" {} do let _ = await (main.spin) endtest
 
-test "passes" do assert.true(true) endtest
+test "passes" {} do (assert.true true) endtest

@@ -1,7 +1,6 @@
 interface Sized
-  fn size
-    takes {value: Self Option.some(value: raw): Option(I32)}
-    returns r: I32
-    requires Ordered.greater(raw 1i32) else 0i32
+  do fn size
+    {value: Self (Option.some value = raw): (Option I32)} r: I32
+    requires (Ordered.greater raw 1i32) else 0i32 endrequires
   endfn
 endinterface

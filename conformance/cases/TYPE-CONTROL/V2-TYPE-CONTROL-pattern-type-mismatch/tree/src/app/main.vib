@@ -1,1 +1,1 @@
-fn f takes {n: I32} returns r: I32 do match n case "x" return 1i32 case _ return 0i32 endmatch endfn
+fn f {n: I32} r: I32 do match n case "x" do return 1i32 endcase case _ do return 0i32 endcase endmatch endfn

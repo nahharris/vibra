@@ -1,5 +1,5 @@
-use @std.assert enduse
+use @std.assert
 
-test "second" do assert.true(true) endtest
+test "second" {} do (assert.true true) endtest
 
-test "first" do assert.true(true) endtest
+test "first" {} do (assert.true true) endtest

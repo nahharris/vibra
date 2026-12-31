@@ -1,7 +1,6 @@
-fn first(T)
-  takes {items: List(T)}
-  returns head: Option(T)
+fn first {items: (List T)} head: (Option T)
+  generic {T}
   visibility @public
   do
-    return items(0u64)
+    return (items 0u64)
 endfn

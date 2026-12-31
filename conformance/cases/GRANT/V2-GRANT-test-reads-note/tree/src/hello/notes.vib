@@ -1,30 +1,28 @@
-use @std.fs.DirReadText enduse
+use @std.fs.DirReadText
 
-use @std.fs.FsError enduse
+use @std.fs.FsError
 
-use @std.fs.RelativePath enduse
+use @std.fs.RelativePath
 
 fn newlines
-  takes {text: Str}
-  returns count: U64
+  {text: Str} count: U64
   do
-    let Option.some(value: {first rest}) be Iter.next(text) else
+    let (Option.some value = {first rest}) = (Iter.next text) otherwise
       return 0u64
     endlet
     match first
-      case '\n'
-        return U64.add(1u64 newlines(rest))
-      case _
-        return newlines(rest)
+      case '\n' do
+        return (U64.add 1u64 (newlines rest)) endcase
+      case _ do
+        return (newlines rest) endcase
     endmatch
 endfn
 
 proc countLines
-  takes {reader: DirReadText path: RelativePath}
-  returns count: Result(U64 FsError)
+  {reader: DirReadText path: RelativePath} count: (Result U64 FsError)
   performs {DirReadText}
   visibility @public
   do
-    let text be try await DirReadText.read(reader path) endlet
-    return Result.ok(value: U64.add(1u64 newlines(text)))
+    let text = try await (DirReadText.read reader path)
+    return (Result.ok value = (U64.add 1u64 (newlines text)))
 endproc

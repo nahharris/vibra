@@ -206,91 +206,95 @@ fn floats_at_their_exceptional_values_through_every_row() {
         ("F32", "3.4028235e38f32", f32(f32::MAX)),
         ("F64", "5e-324f64", Value::F64(1)),
         // Arithmetic at the width of the type: a tie in `F32`, exact in `F64`.
-        ("F32", "F32.add(16777216.0f32 1.0f32)", f32(16_777_216.0)),
-        ("F64", "F64.add(16777216.0f64 1.0f64)", f64(16_777_217.0)),
-        ("F32", "F32.div(1.0f32 3.0f32)", Value::F32(0x3EAA_AAAB)),
+        ("F32", "(F32.add 16777216.0f32 1.0f32)", f32(16_777_216.0)),
+        ("F64", "(F64.add 16777216.0f64 1.0f64)", f64(16_777_217.0)),
+        ("F32", "(F32.div 1.0f32 3.0f32)", Value::F32(0x3EAA_AAAB)),
         (
             "F64",
-            "F64.div(1.0f64 3.0f64)",
+            "(F64.div 1.0f64 3.0f64)",
             Value::F64(0x3FD5_5555_5555_5555),
         ),
-        ("F64", "F64.sub(1.0f64 0.25f64)", f64(0.75)),
-        ("F32", "F32.mul(1.5f32 -2.0f32)", f32(-3.0)),
+        ("F64", "(F64.sub 1.0f64 0.25f64)", f64(0.75)),
+        ("F32", "(F32.mul 1.5f32 -2.0f32)", f32(-3.0)),
         (
             "F64",
-            "F64.add(0.1f64 0.2f64)",
+            "(F64.add 0.1f64 0.2f64)",
             f64(0.300_000_000_000_000_04),
         ),
         // Overflow is an infinity, and division by zero a value.
-        ("F32", "F32.mul(3.4028235e38f32 2.0f32)", f32(f32::INFINITY)),
-        ("F64", "F64.div(1.0f64 0.0f64)", f64(f64::INFINITY)),
-        ("F64", "F64.div(-1.0f64 0.0f64)", f64(f64::NEG_INFINITY)),
-        ("F64", "F64.div(1.0f64 -0.0f64)", f64(f64::NEG_INFINITY)),
-        ("F64", "F64.div(0.0f64 0.0f64)", f64(f64::NAN)),
-        ("F32", "F32.div(0.0f32 0.0f32)", f32(f32::NAN)),
         (
             "F32",
-            "F32.sub(F32.div(1.0f32 0.0f32) F32.div(1.0f32 0.0f32))",
+            "(F32.mul 3.4028235e38f32 2.0f32)",
+            f32(f32::INFINITY),
+        ),
+        ("F64", "(F64.div 1.0f64 0.0f64)", f64(f64::INFINITY)),
+        ("F64", "(F64.div -1.0f64 0.0f64)", f64(f64::NEG_INFINITY)),
+        ("F64", "(F64.div 1.0f64 -0.0f64)", f64(f64::NEG_INFINITY)),
+        ("F64", "(F64.div 0.0f64 0.0f64)", f64(f64::NAN)),
+        ("F32", "(F32.div 0.0f32 0.0f32)", f32(f32::NAN)),
+        (
+            "F32",
+            "(F32.sub (F32.div 1.0f32 0.0f32) (F32.div 1.0f32 0.0f32))",
             f32(f32::NAN),
         ),
         // Negation flips the sign of a zero, and a negated NaN is the NaN.
-        ("F32", "F32.neg(0.0f32)", Value::F32(1 << 31)),
-        ("F64", "F64.neg(-0.0f64)", Value::F64(0)),
-        ("F64", "F64.neg(F64.div(0.0f64 0.0f64))", f64(f64::NAN)),
+        ("F32", "(F32.neg 0.0f32)", Value::F32(1 << 31)),
+        ("F64", "(F64.neg -0.0f64)", Value::F64(0)),
+        ("F64", "(F64.neg (F64.div 0.0f64 0.0f64))", f64(f64::NAN)),
         // IEEE equality.
-        ("Bool", "F64.equal(0.0f64 -0.0f64)", Value::bool(true)),
-        ("Bool", "F32.equal(1.5f32 1.5f32)", Value::bool(true)),
-        ("Bool", "F32.equal(0.1f32 0.2f32)", Value::bool(false)),
+        ("Bool", "(F64.equal 0.0f64 -0.0f64)", Value::bool(true)),
+        ("Bool", "(F32.equal 1.5f32 1.5f32)", Value::bool(true)),
+        ("Bool", "(F32.equal 0.1f32 0.2f32)", Value::bool(false)),
         (
             "Bool",
-            "F64.equal(F64.div(0.0f64 0.0f64) F64.div(0.0f64 0.0f64))",
+            "(F64.equal (F64.div 0.0f64 0.0f64) (F64.div 0.0f64 0.0f64))",
             Value::bool(false),
         ),
         (
             "Bool",
-            "F32.equal(F32.div(0.0f32 0.0f32) 0.0f32)",
+            "(F32.equal (F32.div 0.0f32 0.0f32) 0.0f32)",
             Value::bool(false),
         ),
         // The total order.
         (
             "Ordering",
-            "F64.compareTotal(-0.0f64 0.0f64)",
+            "(F64.compareTotal -0.0f64 0.0f64)",
             ordering("less"),
         ),
         (
             "Ordering",
-            "F32.compareTotal(0.0f32 -0.0f32)",
+            "(F32.compareTotal 0.0f32 -0.0f32)",
             ordering("greater"),
         ),
         (
             "Ordering",
-            "F32.compareTotal(1.5f32 1.5f32)",
+            "(F32.compareTotal 1.5f32 1.5f32)",
             ordering("equal"),
         ),
         (
             "Ordering",
-            "F64.compareTotal(-1.0f64 1.0f64)",
+            "(F64.compareTotal -1.0f64 1.0f64)",
             ordering("less"),
         ),
         (
             "Ordering",
-            "F64.compareTotal(F64.div(0.0f64 0.0f64) F64.neg(F64.div(0.0f64 0.0f64)))",
+            "(F64.compareTotal (F64.div 0.0f64 0.0f64) (F64.neg (F64.div 0.0f64 0.0f64)))",
             ordering("equal"),
         ),
         (
             "Ordering",
-            "F64.compareTotal(F64.div(1.0f64 0.0f64) F64.neg(F64.div(0.0f64 0.0f64)))",
+            "(F64.compareTotal (F64.div 1.0f64 0.0f64) (F64.neg (F64.div 0.0f64 0.0f64)))",
             ordering("less"),
         ),
         (
             "Ordering",
-            "F32.compareTotal(F32.neg(F32.div(0.0f32 0.0f32)) F32.div(-1.0f32 0.0f32))",
+            "(F32.compareTotal (F32.neg (F32.div 0.0f32 0.0f32)) (F32.div -1.0f32 0.0f32))",
             ordering("greater"),
         ),
         // Through an aggregate.
         (
-            "List(F64)",
-            "[F64.neg(0.0f64) F64.div(1.0f64 0.0f64) F64.div(0.0f64 0.0f64) 2.5f64]",
+            "(List F64)",
+            "[(F64.neg 0.0f64) (F64.div 1.0f64 0.0f64) (F64.div 0.0f64 0.0f64) 2.5f64]",
             Value::List(vec![
                 Value::F64(1 << 63),
                 f64(f64::INFINITY),
@@ -301,7 +305,7 @@ fn floats_at_their_exceptional_values_through_every_row() {
     ];
     for (ty, expr, expected) in cases {
         agrees(
-            &format!("fn sample returns r: {ty} do return {expr} endfn"),
+            &format!("fn sample {{}} r: {ty} do return {expr} endfn"),
             expected,
         );
     }
@@ -313,19 +317,16 @@ fn floats_at_their_exceptional_values_through_every_row() {
 #[test]
 fn the_text_and_character_rows_lower_and_run() {
     agrees(
-        "fn sample returns r: Str do let text: Str be From.convert(1.5f64) endlet return text endfn",
+        "fn sample {} r: Str do let text: Str = (From.convert 1.5f64) return text endfn",
         Value::Str("1.5".to_owned()),
     );
     agrees(
-        "fn sample returns r: Str do let text: Str be From.convert(-128i8) endlet return text endfn",
+        "fn sample {} r: Str do let text: Str = (From.convert -128i8) return text endfn",
         Value::Str("-128".to_owned()),
     );
+    agrees("fn sample {} r: Char do return 'a' endfn", Value::Char('a'));
     agrees(
-        "fn sample returns r: Char do return 'a' endfn",
-        Value::Char('a'),
-    );
-    agrees(
-        "fn sample returns r: U32 do return Char.toU32('\\u{10FFFF}') endfn",
+        "fn sample {} r: U32 do return (Char.toU32 '\\u{10FFFF}') endfn",
         Value::U32(0x10_FFFF),
     );
 }
@@ -399,45 +400,48 @@ fn integers_at_their_limits_through_every_row() {
         let mut push = |expr: String, expected: Value| {
             cases.push((ty.to_owned(), expr, expected));
         };
-        push(format!("{ty}.add({} {})", lit(high), lit(1)), value(high));
-        push(format!("{ty}.sub({} {})", lit(low), lit(1)), value(low));
+        push(format!("({ty}.add {} {})", lit(high), lit(1)), value(high));
+        push(format!("({ty}.sub {} {})", lit(low), lit(1)), value(low));
         push(
-            format!("{ty}.mul({} {})", lit(high), lit(high)),
+            format!("({ty}.mul {} {})", lit(high), lit(high)),
             value(high),
         );
-        push(format!("{ty}.add({} {})", lit(2), lit(3)), value(5));
+        push(format!("({ty}.add {} {})", lit(2), lit(3)), value(5));
         for amount in [width, 4_294_967_295] {
-            push(format!("{ty}.shiftLeft({} {amount}u32)", lit(0)), value(0));
-            push(format!("{ty}.shiftRight({} {amount}u32)", lit(0)), value(0));
+            push(format!("({ty}.shiftLeft {} {amount}u32)", lit(0)), value(0));
             push(
-                format!("{ty}.shiftLeft({} {amount}u32)", lit(1)),
+                format!("({ty}.shiftRight {} {amount}u32)", lit(0)),
+                value(0),
+            );
+            push(
+                format!("({ty}.shiftLeft {} {amount}u32)", lit(1)),
                 value(high),
             );
             push(
-                format!("{ty}.shiftRight({} {amount}u32)", lit(high)),
+                format!("({ty}.shiftRight {} {amount}u32)", lit(high)),
                 value(0),
             );
         }
-        push(format!("{ty}.shiftLeft({} 1u32)", lit(3)), value(6));
-        push(format!("{ty}.shiftRight({} 1u32)", lit(7)), value(3));
+        push(format!("({ty}.shiftLeft {} 1u32)", lit(3)), value(6));
+        push(format!("({ty}.shiftRight {} 1u32)", lit(7)), value(3));
         if low < 0 {
-            push(format!("{ty}.neg({})", lit(low)), value(high));
-            push(format!("{ty}.neg({})", lit(high)), value(-high));
+            push(format!("({ty}.neg {})", lit(low)), value(high));
+            push(format!("({ty}.neg {})", lit(high)), value(-high));
             push(
-                format!("{ty}.shiftRight({} {width}u32)", lit(low)),
+                format!("({ty}.shiftRight {} {width}u32)", lit(low)),
                 value(-1),
             );
             push(
-                format!("{ty}.shiftLeft({} {width}u32)", lit(-1)),
+                format!("({ty}.shiftLeft {} {width}u32)", lit(-1)),
                 value(low),
             );
         }
         push(
-            format!("Equatable.equal({} {})", lit(high), lit(high)),
+            format!("(Equatable.equal {} {})", lit(high), lit(high)),
             Value::bool(true),
         );
         push(
-            format!("Equatable.equal({} {})", lit(low), lit(high)),
+            format!("(Equatable.equal {} {})", lit(low), lit(high)),
             Value::bool(false),
         );
         for (left, right, case) in [
@@ -446,7 +450,7 @@ fn integers_at_their_limits_through_every_row() {
             (high, low, "greater"),
         ] {
             push(
-                format!("Ordered.compare({} {})", lit(left), lit(right)),
+                format!("(Ordered.compare {} {})", lit(left), lit(right)),
                 ordering(case),
             );
         }
@@ -470,21 +474,20 @@ fn integers_at_their_limits_through_every_row() {
 
         let (expr, expected) = rows.remove(0);
         agrees(
-            &format!("fn sample returns r: {ty} do return {expr} endfn"),
+            &format!("fn sample {{}} r: {ty} do return {expr} endfn"),
             expected,
         );
         let mut source = String::new();
         let mut calls = Vec::new();
         let mut values = Vec::new();
         for (i, (expr, expected)) in rows.into_iter().enumerate() {
-            writeln!(source, "fn row{i} returns r: {ty} do return {expr} endfn")
-                .unwrap();
-            calls.push(format!("row{i}()"));
+            writeln!(source, "fn row{i} {{}} r: {ty} do return {expr} endfn").unwrap();
+            calls.push(format!("(row{i})"));
             values.push(expected);
         }
         write!(
             source,
-            "fn sample returns r: List({ty}) do return [{}] endfn",
+            "fn sample {{}} r: (List {ty}) do return [{}] endfn",
             calls.join(" ")
         )
         .unwrap();
@@ -495,9 +498,9 @@ fn integers_at_their_limits_through_every_row() {
 #[test]
 fn divergence_only_continuing_arms_supply_a_value() {
     let program = agrees(
-        "fn spin returns r: Never do return spin() endfn
-         fn sample returns r: U8 ensures false else 9u8 do
-           let x be if false then spin() else 3u8 endif endlet
+        "fn spin {} r: Never do return (spin) endfn
+         fn sample {} r: U8 ensures false else 9u8 endensures do
+           let x = if false do (spin) else 3u8 endif
            return x
          endfn",
         Value::U8(9),
@@ -526,9 +529,9 @@ fn divergence_only_continuing_arms_supply_a_value() {
 #[test]
 fn divergence_omits_the_guard_when_no_arm_returns_a_candidate() {
     let (_, checked) = checked(
-        "fn spin returns r: Never do return spin() endfn
-         fn sample returns r: U8 ensures false else 9u8 do
-           if true then spin() else spin() endif
+        "fn spin {} r: Never do return (spin) endfn
+         fn sample {} r: U8 ensures false else 9u8 endensures do
+           if true do (spin) else (spin) endif
          endfn",
     );
     let program = lower(&checked).unwrap();
@@ -551,10 +554,10 @@ fn divergence_omits_the_guard_when_no_arm_returns_a_candidate() {
 #[test]
 fn divergence_skips_the_never_arm_when_projecting_a_pattern() {
     agrees(
-        "fn spin returns r: Never do return spin() endfn
-         fn sample returns r: U8 do
-           let Option.some(value: x) be if false then spin() else Option.some(value: 8u8) endif
-           else return 0u8 endlet
+        "fn spin {} r: Never do return (spin) endfn
+         fn sample {} r: U8 do
+           let (Option.some value = x) = if false do (spin) else (Option.some value = 8u8) endif
+           otherwise return 0u8 endlet
            return x
          endfn",
         Value::U8(8),
@@ -563,11 +566,11 @@ fn divergence_skips_the_never_arm_when_projecting_a_pattern() {
 
 #[test]
 fn divergence_preflight_visits_a_cold_callee() {
-    let source = "fn spin returns r: Never do
+    let source = "fn spin {} r: Never do
            $REFUSED
-           return spin()
+           return (spin)
          endfn
-         fn sample returns r: U8 do if true then return 2u8 else spin() endif endfn";
+         fn sample {} r: U8 do if true do return 2u8 else (spin) endif endfn";
     assert_eq!(super::refusal_in(source), form::OTHER_LITERAL);
 }
 
@@ -576,13 +579,13 @@ fn propagation_rejects_unknown_tags_and_missing_payloads() {
     use vibra_exec::{Inst, ObjectKind};
     use vibra_nexus::entry::{Root, Rooted};
     for (ty, constructor, malformed) in [
-        ("Option(U8)", "Option.none()", 2),
-        ("Option(U8)", "Option.none()", 1),
-        ("Result(U8 U8)", "Result.err(error: 7u8)", 1),
+        ("(Option U8)", "(Option.none)", 2),
+        ("(Option U8)", "(Option.none)", 1),
+        ("(Result U8 U8)", "(Result.err error = 7u8)", 1),
     ] {
         let source = format!(
-            "fn sample returns r: {ty} do let x: {ty} be {constructor} endlet
-             let _ be try x endlet return x endfn"
+            "fn sample {{}} r: {ty} do let x: {ty} = {constructor}
+             let _ = try x return x endfn"
         );
         let (_, checked) = checked(&source);
         let mut program = lower(&checked).unwrap();
@@ -643,12 +646,12 @@ fn propagation_rejects_unknown_tags_and_missing_payloads() {
 #[test]
 fn propagation_inspects_a_final_call_and_unwraps_pattern_subjects() {
     let source = "
-        fn nested returns r: Option(Option(U8)) do
-          return Option.some(value: Option.some(value: 8u8))
+        fn nested {} r: (Option (Option U8)) do
+          return (Option.some value = (Option.some value = 8u8))
         endfn
-        fn sample returns r: Option(U8) do
-          let Option.some(value: _) be try nested() else return Option.none() endlet
-          return try nested()
+        fn sample {} r: (Option U8) do
+          let (Option.some value = _) = try (nested) otherwise return (Option.none) endlet
+          return try (nested)
         endfn";
     agrees(
         source,
@@ -666,9 +669,8 @@ fn atom_constants_keep_the_checked_value_part() {
         (r#"@a."A""#, r#"a."A""#),
         (r#"@a."B""#, r#"a."B""#),
     ] {
-        let source = format!(
-            "fn sample returns r: Atom do let x be {literal} endlet return x endfn"
-        );
+        let source =
+            format!("fn sample {{}} r: Atom do let x = {literal} return x endfn");
         let code = agrees(&source, Value::Atom(expected.into()));
         assert_eq!(
             code.constants,
@@ -680,52 +682,53 @@ fn atom_constants_keep_the_checked_value_part() {
 #[test]
 fn values_alone_and_nested() {
     for (ty, expr, expected) in [
-        ("Bool", "Bool.true()", Value::bool(true)),
-        ("Bool", "Bool.false()", Value::bool(false)),
+        ("Bool", "(Bool.true)", Value::bool(true)),
+        ("Bool", "(Bool.false)", Value::bool(false)),
         ("U8", "255u8", Value::U8(255)),
         ("Void", "void", Value::Void),
         ("Str", "\"héllo\"", Value::Str("héllo".into())),
         (
             "ExitCode",
-            "ExitCode(37u8)",
+            "(ExitCode 37u8)",
             Value::Wrapper(Box::new(Value::U8(37))),
         ),
         (
-            "Option(U8)",
-            "Option.some(value: 7u8)",
+            "(Option U8)",
+            "(Option.some value = 7u8)",
             Value::Variant {
                 case: "some".into(),
                 fields: vec![("value".into(), Value::U8(7))],
             },
         ),
         (
-            "Option(U8)",
-            "Option.none()",
+            "(Option U8)",
+            "(Option.none)",
             Value::Variant {
                 case: "none".into(),
                 fields: vec![],
             },
         ),
         (
-            "List(Str)",
+            "(List Str)",
             "[\"a\" \"b\"]",
             Value::List(vec![Value::Str("a".into()), Value::Str("b".into())]),
         ),
     ] {
         let imports = if ty == "ExitCode" {
-            "use @std.process.ExitCode enduse"
+            "use @std.process.ExitCode"
         } else {
             ""
         };
         let source =
-            format!("{imports}\nfn sample returns r: {ty} do return {expr} endfn");
+            format!("{imports}\nfn sample {{}} r: {ty} do return {expr} endfn");
         agrees(&source, expected.clone());
-        let source = format!("{imports}\nfn hold takes {{x: {ty}}} returns r: List({ty}) do return [x x] endfn
-            fn sample returns r: List({ty}) do let x: {ty} be {expr} endlet return hold(x) endfn");
+        let source = format!("{imports}
+fn hold {{x: {ty}}} r: (List {ty}) do return [x x] endfn
+            fn sample {{}} r: (List {ty}) do let x: {ty} = {expr} return (hold x) endfn");
         agrees(&source, Value::List(vec![expected.clone(), expected]));
         let negative = source.replace(
             "do return [x x]",
-            "do if Bool.false() then $REFUSED endif return [x x]",
+            "do if (Bool.false) do $REFUSED endif return [x x]",
         );
         assert_eq!(super::refusal_in(&negative), form::OTHER_LITERAL);
     }
@@ -734,26 +737,26 @@ fn values_alone_and_nested() {
 #[test]
 fn an_if_checks_both_edges_but_runs_only_one() {
     agrees(
-        "fn sample returns r: Str do
-        if false then return \"wrong\" endif
-        return if true then do let x be \"yes\" endlet x enddo else \"no\" endif endfn",
+        "fn sample {} r: Str do
+        if false do return \"wrong\" endif
+        return if true do block let x = \"yes\" x endblock else \"no\" endif endfn",
         Value::Str("yes".into()),
     );
     agrees(
-        "fn sample returns r: U8 do
-        if false then return 1u8 else return 2u8 endif endfn",
+        "fn sample {} r: U8 do
+        if false do return 1u8 else return 2u8 endif endfn",
         Value::U8(2),
     );
-    let source = "fn sample returns r: U8 do return if true then 1u8 else
-        do $REFUSED 3u8 enddo endif endfn";
+    let source = "fn sample {} r: U8 do return if true do 1u8 else
+        block $REFUSED 3u8 endblock endif endfn";
     assert_eq!(super::refusal_in(source), form::OTHER_LITERAL);
 }
 
 #[test]
 fn tail_transfer_has_constant_space() {
     let (_, checked) = checked(
-        "fn spin takes {x: U8} returns r: U8 do return spin(x) endfn
-        fn sample returns r: U8 do return spin(1u8) endfn",
+        "fn spin {x: U8} r: U8 do return (spin x) endfn
+        fn sample {} r: U8 do return (spin 1u8) endfn",
     );
     let program = lower(&checked).unwrap();
     for function in &program.functions {
@@ -785,36 +788,36 @@ fn tail_transfer_has_constant_space() {
 #[test]
 fn a_packed_wrapper_pattern_in_a_callee_unpacks_the_text() {
     agrees(
-        "fn select takes {x: Str} returns r: U8 do return match x case Str([]) 0u8 case Str(['a' _]) 1u8 case _ 2u8 endmatch endfn
-        fn sample returns r: U8 do return U8.add(select(\"ab\") U8.add(select(\"\") select(\"b\"))) endfn",
+        "fn select {x: Str} r: U8 do return match x case (Str []) do 0u8 endcase case (Str ['a' _]) do 1u8 endcase case _ do 2u8 endcase endmatch endfn
+        fn sample {} r: U8 do return (U8.add (select \"ab\") (U8.add (select \"\") (select \"b\"))) endfn",
         Value::U8(3),
     );
 }
 
 const CORE: &str = "
 interface Read
-  fn get takes {x: Self} returns result: U8 endfn
+  do fn get {x: Self} result: U8
 endinterface
-type Box of U8
-  impl Read
-    fn get takes {x: Self} returns result: U8 do
-      let Box(n) be x endlet
+type Box = U8
+  do impl Read
+    do fn get {x: Self} result: U8 do
+      let (Box n) = x
       return n
     endfn
   endimpl
 endtype
-type Tag case one {item: U8} endtype
-fn id takes {n: U8} returns r: U8 do return n endfn
-fn maybe takes {n: U8} returns r: Option(U8) do return Option.some(value: n) endfn
-fn absent returns r: Option(U8) do return Option.none() endfn
-fn leaf returns r: U8 do return 19u8 endfn";
+type Tag = enum {one: {item: U8}}
+fn id {n: U8} r: U8 do return n endfn
+fn maybe {n: U8} r: (Option U8) do return (Option.some value = n) endfn
+fn absent {} r: (Option U8) do return (Option.none) endfn
+fn leaf {} r: U8 do return 19u8 endfn";
 
 fn both(source: &str, expected: Value) -> Program {
     let positive = format!("{CORE}\n{source}");
     let program = agrees(&positive, expected);
     let negative = positive.replacen(
         "return 19u8",
-        "return if true then 19u8 else do $REFUSED 21u8 enddo endif",
+        "return if true do 19u8 else block $REFUSED 21u8 endblock endif",
         1,
     );
     assert_eq!(
@@ -830,31 +833,31 @@ fn both(source: &str, expected: Value) -> Program {
 fn forms_in_each_position() {
     let positions = [
         "$",
-        "do void $ enddo",
-        "do let localN be $ endlet localN enddo",
-        "do let _ be $ endlet 19u8 enddo",
-        "do let Box(wrappedN) be Box($) endlet wrappedN enddo",
-        "do let Tag.one(item: taggedN) be Tag.one(item: $) endlet taggedN enddo",
-        "do let Option.some(value: foundN) be maybe($) else return [] endlet foundN enddo",
-        "do let _ be [$] endlet 19u8 enddo",
-        "id($)",
-        "Read.get(Box($))",
-        "match Box($) case Box(boundN) boundN endmatch",
+        "block void $ endblock",
+        "block let localN = $ localN endblock",
+        "block let _ = $ 19u8 endblock",
+        "block let (Box wrappedN) = (Box $) wrappedN endblock",
+        "block let (Tag.one item = taggedN) = (Tag.one item = $) taggedN endblock",
+        "block let (Option.some value = foundN) = (maybe $) otherwise return [] endlet foundN endblock",
+        "block let _ = [$] 19u8 endblock",
+        "(id $)",
+        "(Read.get (Box $))",
+        "match (Box $) case (Box boundN) do boundN endcase endmatch",
     ];
     for outer in positions {
         let argument = outer.replace('N', "Outer").replace('$', "answer");
         both(
             &format!(
-                "let answer: U8 be leaf() endlet
-                fn sample returns r: List(U8) do return [{argument}] endfn"
+                "let answer: U8 = (leaf)
+                fn sample {{}} r: (List U8) do return [{argument}] endfn"
             ),
             Value::List(vec![Value::U8(19)]),
         );
         for inner in positions {
-            let expr = inner.replace('N', "Inner").replace('$', "leaf()");
+            let expr = inner.replace('N', "Inner").replace('$', "(leaf)");
             let argument = outer.replace('N', "Outer").replace('$', &expr);
             both(
-                &format!("fn sample returns r: List(U8) do return [{argument}] endfn"),
+                &format!("fn sample {{}} r: (List U8) do return [{argument}] endfn"),
                 Value::List(vec![Value::U8(19)]),
             );
         }
@@ -864,32 +867,32 @@ fn forms_in_each_position() {
 #[test]
 fn call_positions_and_fallback() {
     for (body, forms, expected) in [
-        ("return id(leaf())", "CT", 19),
-        ("let n be id(leaf()) endlet return n", "CC", 19),
+        ("return (id (leaf))", "CT", 19),
+        ("let n = (id (leaf)) return n", "CC", 19),
         (
-            "let Option.some(value: n) be maybe(leaf()) else return 3u8 endlet return n",
+            "let (Option.some value = n) = (maybe (leaf)) otherwise return 3u8 endlet return n",
             "CC",
             19,
         ),
         (
-            "let Option.some(value: n) be absent() else return id(leaf()) endlet return n",
+            "let (Option.some value = n) = (absent) otherwise return (id (leaf)) endlet return n",
             "CCT",
             19,
         ),
-        ("return Read.get(Box(leaf()))", "CT", 19),
+        ("return (Read.get (Box (leaf)))", "CT", 19),
         (
-            "return match Box(leaf()) case Box(n) id(n) endmatch",
+            "return match (Box (leaf)) case (Box n) do (id n) endcase endmatch",
             "CT",
             19,
         ),
         (
-            "let Option.some(value: _) be absent() else return leaf() endlet return 0u8",
+            "let (Option.some value = _) = (absent) otherwise return (leaf) endlet return 0u8",
             "CT",
             19,
         ),
     ] {
         let program = both(
-            &format!("fn sample returns r: U8 do {body} endfn"),
+            &format!("fn sample {{}} r: U8 do {body} endfn"),
             Value::U8(expected),
         );
         let transfers = program.functions[0]
@@ -958,12 +961,12 @@ fn checked_boolean_literals_and_prelude_values() {
             compare(&mut ctx, &Value::bool(b));
         }
         agrees(
-            &format!("fn sample returns r: Bool do return {b} endfn"),
+            &format!("fn sample {{}} r: Bool do return {b} endfn"),
             Value::bool(b),
         );
     }
     agrees(
-        "fn sample returns r: List(Bool) do return [true false] endfn",
+        "fn sample {} r: (List Bool) do return [true false] endfn",
         Value::List(vec![Value::bool(true), Value::bool(false)]),
     );
 }
@@ -986,9 +989,9 @@ fn two_reads_enter_one_initializer() {
         }
     }
     let program = both(
-        "let unused: U8 be 0u8 endlet
-        let answer: U8 be leaf() endlet
-        fn sample returns r: List(U8) do return [answer answer] endfn",
+        "let unused: U8 = 0u8
+        let answer: U8 = (leaf)
+        fn sample {} r: (List U8) do return [answer answer] endfn",
         Value::List(vec![Value::U8(19), Value::U8(19)]),
     );
     let [initializer] = program.globals.as_slice() else {
@@ -1023,11 +1026,11 @@ fn two_reads_enter_one_initializer() {
 fn case_and_label_order_and_checked_origins() {
     use vibra_exec::{Inst, ObjectKind};
     let source = "
-type Choice case zero case pair {z: U8 a: U8} endtype
-fn pick labelled {z: U8 be 0u8 a: U8 be 0u8} returns r: U8 do return z endfn
-fn sample returns r: U8 do
-    let Choice.pair(a: first z: last) be Choice.pair(a: 7u8 z: leaf()) else return 0u8 endlet
-    return pick(z: last a: first)
+type Choice = enum {zero: {} pair: {z: U8 a: U8}}
+fn pick {z: U8 = 0u8 a: U8 = 0u8} r: U8 do return z endfn
+fn sample {} r: U8 do
+    let (Choice.pair a = first z = last) = (Choice.pair a = 7u8 z = (leaf)) otherwise return 0u8 endlet
+    return (pick z = last a = first)
 endfn";
     let program = both(source, Value::U8(19));
     let entry = &program.functions[0];
@@ -1080,13 +1083,13 @@ endfn";
 #[test]
 fn nested_case_tests_share_a_fallback() {
     for (expr, expected) in [
-        ("Option.none()", 3),
-        ("Option.some(value: Option.none())", 3),
-        ("Option.some(value: Option.some(value: 29u8))", 29),
+        ("(Option.none)", 3),
+        ("(Option.some value = (Option.none))", 3),
+        ("(Option.some value = (Option.some value = 29u8))", 29),
     ] {
-        agrees(&format!("fn get returns r: Option(Option(U8)) do return {expr} endfn
-            fn sample returns r: U8 do
-                let Option.some(value: Option.some(value: n)) be get() else return 3u8 endlet
+        agrees(&format!("fn get {{}} r: (Option (Option U8)) do return {expr} endfn
+            fn sample {{}} r: U8 do
+                let (Option.some value = (Option.some value = n)) = (get) otherwise return 3u8 endlet
                 return n endfn"), Value::U8(expected));
     }
 }
@@ -1095,7 +1098,7 @@ fn nested_case_tests_share_a_fallback() {
 fn static_contract_reaches_only_u8_equality() {
     use vibra_ir::Body;
     let (_, program) =
-        checked("fn sample returns r: Bool do return Equatable.equal(0u8 0u8) endfn");
+        checked("fn sample {} r: Bool do return (Equatable.equal 0u8 0u8) endfn");
     let functions = program.module_set().functions();
     let index = |name| functions.iter().position(|f| f.name == name).unwrap();
     let reached = program.reachable();
@@ -1110,7 +1113,7 @@ fn static_contract_reaches_only_u8_equality() {
     for (right, expected) in [(0, true), (1, false)] {
         let lowered = agrees(
             &format!(
-                "fn sample returns r: Bool do return Equatable.equal(0u8 {right}u8) endfn"
+                "fn sample {{}} r: Bool do return (Equatable.equal 0u8 {right}u8) endfn"
             ),
             Value::bool(expected),
         );
@@ -1142,23 +1145,23 @@ fn dynamic_contract_reaches_implementations_and_default() {
     use vibra_ir::Body;
     let declarations = "
         interface Read
-          fn get takes {x: Self} returns r: U8 endfn
-          fn extra takes {x: Self} returns r: U8 do return 0u8 endfn
+          do fn get {x: Self} r: U8
+          fn extra {x: Self} r: U8 do return 0u8 endfn
         endinterface
-        type Box of U8 impl Read
-          fn get takes {x: Self} returns r: U8 do return 1u8 endfn
+        type Box = U8 do impl Read
+          do fn get {x: Self} r: U8 do return 1u8 endfn
         endimpl endtype
-        type Other of U8 impl Read
-          fn get takes {x: Self} returns r: U8 do return 2u8 endfn
+        type Other = U8 do impl Read
+          do fn get {x: Self} r: U8 do return 2u8 endfn
         endimpl endtype";
     for header in [
-        "fn readValue(T) takes {x: T} returns r: U8 given {T: Read}",
-        "fn readValue takes {x: Read} returns r: U8",
+        "fn readValue {x: T} r: U8 generic {T} where T: Read",
+        "fn readValue {x: Read} r: U8",
     ] {
         let (_, program) = checked(&format!(
             "{declarations}
-            {header} do let _ be Read.extra(x) endlet return Read.get(x) endfn
-            fn sample returns r: U8 do return readValue(Box(1u8)) endfn"
+            {header} do let _ = (Read.extra x) return (Read.get x) endfn
+            fn sample {{}} r: U8 do return (readValue (Box 1u8)) endfn"
         ));
         let reached = program.reachable();
         let set = program.module_set();
@@ -1181,7 +1184,7 @@ fn dynamic_contract_reaches_implementations_and_default() {
     }
     let source = format!(
         "{declarations}
-        fn sample returns r: U8 do return Read.extra(Box(1u8)) endfn"
+        fn sample {{}} r: U8 do return (Read.extra (Box 1u8)) endfn"
     );
     let program = agrees(&source, Value::U8(0));
     assert_eq!(program.functions.len(), 2);
@@ -1193,31 +1196,28 @@ fn reductions_follow_only_the_selected_checked_nodes() {
     for (source, count) in [
         // Return, If, condition, selected literal.
         (
-            "fn sample returns r: U8 do return if Bool.true() then 1u8 else 2u8 endif endfn",
+            "fn sample {} r: U8 do return if (Bool.true) do 1u8 else 2u8 endif endfn",
             4,
         ),
         // Two reads of the same global enter its initializer only once.
         (
-            "fn sample returns r: U8 do return if true then if true then 1u8 else 2u8 endif else 3u8 endif endfn",
+            "fn sample {} r: U8 do return if true do if true do 1u8 else 2u8 endif else 3u8 endif endfn",
             7,
         ),
         // Return, call, callee Return and Variable. The literal default is installed.
         (
-            "fn pick labelled {n: U8 be 7u8} returns r: U8 do return n endfn
-          fn sample returns r: U8 do return pick() endfn",
+            "fn pick {n: U8 = 7u8} r: U8 do return n endfn
+          fn sample {} r: U8 do return (pick) endfn",
             4,
         ),
         // The explicit operand costs one more.
         (
-            "fn pick labelled {n: U8 be 7u8} returns r: U8 do return n endfn
-          fn sample returns r: U8 do return pick(n: 3u8) endfn",
+            "fn pick {n: U8 = 7u8} r: U8 do return n endfn
+          fn sample {} r: U8 do return (pick n = 3u8) endfn",
             5,
         ),
         // Let, literal, Return, WidenAtom and the variable it widens.
-        (
-            "fn sample returns r: Atom do let x be @a endlet return x endfn",
-            5,
-        ),
+        ("fn sample {} r: Atom do let x = @a return x endfn", 5),
     ] {
         let program = lower(&checked(source).1).unwrap();
         let code = Evaluator::from_verified(verified(&program).unwrap()).unwrap();
@@ -1242,18 +1242,18 @@ fn reductions_follow_only_the_selected_checked_nodes() {
 #[test]
 fn omitted_and_supplied_labelled_defaults() {
     agrees(
-        "fn pick labelled {n: U8 be 7u8} returns r: U8 do return n endfn
-         fn sample returns r: U8 do return pick() endfn",
+        "fn pick {n: U8 = 7u8} r: U8 do return n endfn
+         fn sample {} r: U8 do return (pick) endfn",
         Value::U8(7),
     );
     agrees(
-        "fn pick labelled {n: U8 be 7u8} returns r: U8 do return n endfn
-         fn sample returns r: U8 do return pick(n: 3u8) endfn",
+        "fn pick {n: U8 = 7u8} r: U8 do return n endfn
+         fn sample {} r: U8 do return (pick n = 3u8) endfn",
         Value::U8(3),
     );
     agrees(
-        "fn pad takes {s: U8} labelled {width: U8 be 4u8} returns r: U8 do return width endfn
-         fn sample returns r: U8 do return pad(width: 2u8 1u8) endfn",
+        "fn pad {s: U8 width: U8 = 4u8} r: U8 do return width endfn
+         fn sample {} r: U8 do return (pad 1u8 width = 2u8) endfn",
         Value::U8(2),
     );
 }
@@ -1262,8 +1262,8 @@ fn omitted_and_supplied_labelled_defaults() {
 fn omitted_defaults_fill_in_canonical_label_order() {
     use vibra_exec::Inst;
     let source = "
-fn pick labelled {z: U8 be 1u8 a: U8 be 2u8} returns r: U8 do return a endfn
-fn sample returns r: U8 do return pick() endfn";
+fn pick {z: U8 = 1u8 a: U8 = 2u8} r: U8 do return a endfn
+fn sample {} r: U8 do return (pick) endfn";
     let program = agrees(source, Value::U8(2));
     let scalars: Vec<u64> = program.functions[0]
         .blocks
@@ -1281,8 +1281,8 @@ fn sample returns r: U8 do return pick() endfn";
 fn a_supplied_label_does_not_emit_its_default() {
     use vibra_exec::Inst;
     let source = "
-fn pick labelled {n: U8 be 7u8} returns r: U8 do return n endfn
-fn sample returns r: U8 do return pick(n: 3u8) endfn";
+fn pick {n: U8 = 7u8} r: U8 do return n endfn
+fn sample {} r: U8 do return (pick n = 3u8) endfn";
     let program = agrees(source, Value::U8(3));
     let scalars: Vec<u64> = program.functions[0]
         .blocks
@@ -1299,15 +1299,15 @@ fn sample returns r: U8 do return pick(n: 3u8) endfn";
 #[test]
 fn a_supplied_label_skips_a_default_that_reads_a_module_value() {
     agrees(
-        "let held: U8 be 9u8 endlet
-         fn pick labelled {n: U8 be held} returns r: U8 do return n endfn
-         fn sample returns r: U8 do return pick(n: 3u8) endfn",
+        "let held: U8 = 9u8
+         fn pick {n: U8 = held} r: U8 do return n endfn
+         fn sample {} r: U8 do return (pick n = 3u8) endfn",
         Value::U8(3),
     );
     agrees(
-        "let held: U8 be 9u8 endlet
-         fn pick labelled {n: U8 be held} returns r: U8 do return n endfn
-         fn sample returns r: U8 do return pick() endfn",
+        "let held: U8 = 9u8
+         fn pick {n: U8 = held} r: U8 do return n endfn
+         fn sample {} r: U8 do return (pick) endfn",
         Value::U8(9),
     );
 }
@@ -1315,8 +1315,8 @@ fn a_supplied_label_skips_a_default_that_reads_a_module_value() {
 #[test]
 fn exhausting_memory_while_materializing_a_default_releases_staged_values() {
     let (_, checked) = checked(
-        "fn pick labelled {s: Str be \"hello\"} returns r: Str do return s endfn
-         fn sample returns r: Str do return pick() endfn",
+        "fn pick {s: Str = \"hello\"} r: Str do return s endfn
+         fn sample {} r: Str do return (pick) endfn",
     );
     let program = lower(&checked).unwrap();
     let code = Evaluator::new(&program).unwrap();
@@ -1345,8 +1345,8 @@ fn exhausting_memory_while_materializing_a_default_releases_staged_values() {
 #[test]
 fn an_omitted_list_default_is_the_checked_constant() {
     agrees(
-        "fn pick labelled {xs: List(U8) be []} returns r: List(U8) do return xs endfn
-         fn sample returns r: List(U8) do return pick() endfn",
+        "fn pick {xs: (List U8) = []} r: (List U8) do return xs endfn
+         fn sample {} r: (List U8) do return (pick) endfn",
         Value::List(Vec::new()),
     );
 }
@@ -1354,29 +1354,30 @@ fn an_omitted_list_default_is_the_checked_constant() {
 #[test]
 fn empty_dictionary_default_is_an_empty_collection() {
     agrees(
-        "fn pick labelled {xs: Dict(U8 U8) be [:]} returns r: U8 do return 1u8 endfn
-         fn sample returns r: U8 do return pick() endfn",
+        "fn pick {xs: (Dict U8 U8) = [=]} r: U8 do return 1u8 endfn
+         fn sample {} r: U8 do return (pick) endfn",
         Value::U8(1),
     );
 }
 
 #[test]
 fn an_omitted_default_of_a_refused_shape_is_refused() {
-    let source = "fn pick labelled {xs: Refused be Refused(1u8 2u8)} returns r: U8 do return 1u8 endfn
-         fn sample returns r: U8 do return pick() endfn";
+    let source = "fn pick {xs: Refused = (Refused 1u8 2u8)} r: U8 do return 1u8 endfn
+         fn sample {} r: U8 do return (pick) endfn";
     assert_eq!(super::refusal_in(source), form::OTHER_LITERAL);
 }
 
 #[test]
 fn refuses_unsupported_subforms() {
-    let source = "fn sample returns r: U8 do $REFUSED return 4u8 endfn";
+    let source = "fn sample {} r: U8 do $REFUSED return 4u8 endfn";
     let refused = super::refusal_in(&format!("{CORE}\n{source}"));
     assert_eq!(refused, form::OTHER_LITERAL, "{source}");
     // An `Ordered` call an atom can reach selects the atom's structural row.
     agrees(
         &format!(
-            "{CORE}\nfn generic(T) takes {{x: T}} returns r: Ordering given {{T: Ordered}} do return Ordered.compare(x x) endfn
-            fn sample returns r: Ordering do return generic(@a) endfn"
+            "{CORE}
+fn generic {{x: T}} r: Ordering generic {{T}} where T: Ordered do return (Ordered.compare x x) endfn
+            fn sample {{}} r: Ordering do return (generic @a) endfn"
         ),
         Value::Variant {
             case: "equal".into(),
@@ -1386,8 +1387,9 @@ fn refuses_unsupported_subforms() {
     // A `Char` consequence of an invariant is a constant of the slice now.
     agrees(
         &format!(
-            "{CORE}\ntype Good of U8 where fn takes {{n: U8}} returns b: Bool do return Bool.true() endfn else 'a' endtype
-          fn sample returns r: Result(Good Char) do return Good(1u8) endfn"
+            "{CORE}
+type Good = U8 invariant lambda {{n: U8}} b: Bool do return (Bool.true) endlambda else 'a' endinvariant endtype
+          fn sample {{}} r: (Result Good Char) do return (Good 1u8) endfn"
         ),
         Value::Variant {
             case: "ok".to_owned(),
@@ -1404,7 +1406,7 @@ fn refuses_unsupported_subforms() {
 fn a_widening_of_a_closed_type_is_the_operand_its_descriptor_and_the_build() {
     use vibra_exec::{Inst, ObjectKind};
     let program = agrees(
-        "fn sample returns r: Any do return 200u8 endfn",
+        "fn sample {} r: Any do return 200u8 endfn",
         Value::Interface {
             held_type: Type::U8,
             held: Box::new(Value::U8(200)),
@@ -1447,8 +1449,8 @@ fn a_widening_of_an_open_held_type_holds_the_instantiated_type() {
         held: Box::new(held),
     };
     let program = agrees(
-        "fn wrap(T) takes {x: T} returns r: Any do return x endfn
-         fn sample returns r: List(Any) do return [wrap(1u8) wrap(void)] endfn",
+        "fn wrap {x: T} r: Any generic {T} do return x endfn
+         fn sample {} r: (List Any) do return [(wrap 1u8) (wrap void)] endfn",
         Value::List(vec![
             held(Type::U8, Value::U8(1)),
             held(Type::Void, Value::Void),
@@ -1478,8 +1480,8 @@ fn a_widening_of_an_open_held_type_holds_the_instantiated_type() {
     // A type built around the argument is interned when the program does
     // not hold it, and the value names it.
     agrees(
-        "fn pack(T) takes {x: T} returns r: Any do return [x] endfn
-         fn sample returns r: List(Any) do return [pack(1u8) pack(2u8)] endfn",
+        "fn pack {x: T} r: Any generic {T} do return [x] endfn
+         fn sample {} r: (List Any) do return [(pack 1u8) (pack 2u8)] endfn",
         Value::List(vec![
             held(
                 Type::List(Box::new(Type::U8)),

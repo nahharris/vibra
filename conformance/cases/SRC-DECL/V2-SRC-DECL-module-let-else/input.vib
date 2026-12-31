@@ -1,1 +1,1 @@
-let a: U8 be 1u8 else return 0u8 endlet
+let a: U8 = 1u8 otherwise return 0u8 endlet

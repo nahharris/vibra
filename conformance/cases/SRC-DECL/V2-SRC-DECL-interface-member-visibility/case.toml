@@ -13,4 +13,4 @@ verdict = "refuted"
 [[expect.diagnostics]]
 code = "@syntax.invalidSection"
 level = "@error"
-span = { start = 75, end = 93 }
+span = { start = 60, end = 78 }

@@ -1,8 +1,8 @@
 //! The `@tree.v2` observation of a document.
 //!
 //! `docs/spec/07-diagnostics-and-conformance.md`, "Persistent observations":
-//! the document is `{format: @tree.v2 root: N}`, an interior node is
-//! `{kind: K children: C}` and a leaf is `{kind: K text: Str}`. The texts of
+//! the document is `{format = @tree.v2 root: N}`, an interior node is
+//! `{kind = K children = C}` and a leaf is `{kind = K text = Str}`. The texts of
 //! the leaves, concatenated in order, equal the input. The root is the
 //! document node, `@data` or `@source`; a choice production is never a node,
 //! and neither is a generic bracket group, whose children take its place.
@@ -33,7 +33,7 @@ pub fn tree_text(root: &CstNode, text: &str) -> String {
         Node(&'a CstNode),
         Close,
     }
-    let mut out = format!("{{format: {TREE_FORMAT} root: ");
+    let mut out = format!("{{format = {TREE_FORMAT} root = ");
     // Whether the list being written already has an element.
     let mut started = vec![false];
     let mut work = vec![Work::Node(root)];
@@ -51,15 +51,15 @@ pub fn tree_text(root: &CstNode, text: &str) -> String {
                     *started = true;
                 }
                 if node.kind().is_leaf() {
-                    out.push_str("{kind: ");
+                    out.push_str("{kind = ");
                     out.push_str(kind);
-                    out.push_str(" text: ");
+                    out.push_str(" text = ");
                     out.push_str(&canonical_string(node.text(text)));
                     out.push('}');
                 } else {
-                    out.push_str("{kind: ");
+                    out.push_str("{kind = ");
                     out.push_str(kind);
-                    out.push_str(" children: [");
+                    out.push_str(" children = [");
                     started.push(false);
                     work.push(Work::Close);
                     work.extend(node.children().iter().rev().map(Work::Node));

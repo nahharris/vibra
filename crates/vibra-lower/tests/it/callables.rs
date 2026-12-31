@@ -19,7 +19,7 @@ use vibra_nexus::types::interned_bytes;
 use crate::generics::{descriptors, interned, named, resolved};
 use crate::source::agrees;
 
-const WRAP: &str = "fn wrap(T) takes {x: T} returns r: List(T) do return [x] endfn";
+const WRAP: &str = "fn wrap {x: T} r: (List T) generic {T} do return [x] endfn";
 
 fn list(items: Vec<Value>) -> Value {
     Value::List(items)
@@ -85,12 +85,12 @@ fn written(program: &Program, function: &Function) -> Vec<String> {
 fn each_use_of_a_generic_anonymous_callable_is_a_closure_at_its_type_arguments() {
     let source = format!(
         "{WRAP}
-        fn sample returns r: List(List(U8)) do
-          let one be fn(T) takes {{x: T}} returns r: List(T) do
-            return wrap(x)
-          endfn endlet
-          let _ be one(\"a\") endlet
-          return one(one(7u8))
+        fn sample {{}} r: (List (List U8)) do
+          let one = lambda {{x: T}} r: (List T) generic {{T}} do
+            return (wrap x)
+          endlambda
+          let _ = (one \"a\")
+          return (one (one 7u8))
         endfn"
     );
     let program = agrees(&source, list(vec![bytes(&[7])]));
@@ -109,7 +109,7 @@ fn each_use_of_a_generic_anonymous_callable_is_a_closure_at_its_type_arguments()
         at.extend(written(&program, closure));
     }
     at.sort_unstable();
-    assert_eq!(at, ["List(U8)", "Str", "U8"], "{program}");
+    assert_eq!(at, ["(List U8)", "Str", "U8"], "{program}");
     let mut bodies = uses.iter().map(|(id, _)| *id).collect::<Vec<_>>();
     bodies.sort_unstable();
     bodies.dedup();
@@ -127,16 +127,16 @@ fn each_use_of_a_generic_anonymous_callable_is_a_closure_at_its_type_arguments()
 fn a_use_at_the_creators_parameter_reads_the_creators_descriptor() {
     let source = format!(
         "{WRAP}
-        fn make(T) takes {{x: T}} returns r: List(List(T)) do
-          let one be fn(U) takes {{y: U}} returns r: List(U) do
-            return wrap(y)
-          endfn endlet
-          let _ be one(1u8) endlet
-          return one(one(x))
+        fn make {{x: T}} r: (List (List T)) generic {{T}} do
+          let one = lambda {{y: U}} r: (List U) generic {{U}} do
+            return (wrap y)
+          endlambda
+          let _ = (one 1u8)
+          return (one (one x))
         endfn
-        fn sample returns r: List(List(U8)) do
-          let _ be make(\"a\") endlet
-          return make(7u8)
+        fn sample {{}} r: (List (List U8)) do
+          let _ = (make \"a\")
+          return (make 7u8)
         endfn"
     );
     let program = agrees(&source, list(vec![bytes(&[7])]));
@@ -188,19 +188,19 @@ fn a_use_at_the_creators_parameter_reads_the_creators_descriptor() {
 fn a_type_parameter_named_as_another_callables_is_its_own() {
     let source = format!(
         "{WRAP}
-        fn make(V) takes {{v: V}} returns r: List(List(List(V))) do
-          let inner be fn(T) takes {{x: T}} returns r: List(T) do
-            return wrap(x)
-          endfn endlet
-          let outer be fn(T) takes {{x: T}} returns r: List(List(T)) do
-            return inner(inner(x))
-          endfn endlet
-          let _ be outer(1u8) endlet
-          return outer([v])
+        fn make {{v: V}} r: (List (List (List V))) generic {{V}} do
+          let inner = lambda {{x: T}} r: (List T) generic {{T}} do
+            return (wrap x)
+          endlambda
+          let outer = lambda {{x: T}} r: (List (List T)) generic {{T}} do
+            return (inner (inner x))
+          endlambda
+          let _ = (outer 1u8)
+          return (outer [v])
         endfn
-        fn sample returns r: List(List(List(U8))) do
-          let _ be make(\"a\") endlet
-          return make(7u8)
+        fn sample {{}} r: (List (List (List U8))) do
+          let _ = (make \"a\")
+          return (make 7u8)
         endfn"
     );
     let program = agrees(&source, list(vec![list(vec![bytes(&[7])])]));
@@ -234,7 +234,7 @@ fn a_type_parameter_named_as_another_callables_is_its_own() {
             // `List(List(V))`.
             vec![open(1), open(2)],
             // In `outer` at `U8`: `inner` at `U8` and at `List(U8)`.
-            vec!["List(U8)".to_owned(), "U8".to_owned()],
+            vec!["(List U8)".to_owned(), "U8".to_owned()],
         ],
         "{program}"
     );
@@ -246,11 +246,11 @@ fn a_type_parameter_named_as_another_callables_is_its_own() {
 fn a_type_argument_no_operand_fixes_comes_from_the_expected_type() {
     let source = format!(
         "{WRAP}
-        fn sample returns r: List(List(U8)) do
-          let empty be fn(T) returns r: List(T) do return [] endfn endlet
-          let none: List(Str) be empty() endlet
-          let some: List(U8) be empty() endlet
-          return wrap(some)
+        fn sample {{}} r: (List (List U8)) do
+          let empty = lambda {{}} r: (List T) generic {{T}} do return [] endlambda
+          let none: (List Str) = (empty)
+          let some: (List U8) = (empty)
+          return (wrap some)
         endfn"
     );
     let program = agrees(&source, list(vec![bytes(&[])]));

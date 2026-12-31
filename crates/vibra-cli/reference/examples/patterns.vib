@@ -1,42 +1,37 @@
-type Celsius of I32 endtype
+type Celsius = I32
 
 type Shape
-  case dot
-  case box {width: I32 height: I32}
-endtype
+  = enum {dot: {}
+  box: {width: I32 height: I32}}
 
 // A record pattern names its fields; a tuple pattern lists its components.
 fn sum
-  takes {pair: {first: I32 second: I32}}
-  returns total: I32
+  {pair: {first: I32 second: I32}} total: I32
   do
-    let {first: f second: s} be pair endlet
-    return I32.add(f s)
+    let {first = f second = s} = pair
+    return (I32.add f s)
 endfn
 
 fn area
-  takes {shape: Shape}
-  returns size: I32
+  {shape: Shape} size: I32
   do
     return match shape
-      case Shape.dot()
-        0i32
-      case Shape.box(width: w height: h)
-        I32.mul(w h)
+      case (Shape.dot) do
+        0i32 endcase
+      case (Shape.box width = w height = h) do
+        (I32.mul w h) endcase
     endmatch
 endfn
 
 fn warmth
-  takes {reading: Celsius}
-  returns degrees: I32
+  {reading: Celsius} degrees: I32
   do
-    let Celsius(degrees) be reading endlet
+    let (Celsius degrees) = reading
     return degrees
 endfn
 
 fn firstTwo
-  takes {items: List(I32)}
-  returns total: I32
+  {items: (List I32)} total: I32
   do
-    return match items case [a b] I32.add(a b) case _ 0i32 endmatch
+    return match items case [a b] do (I32.add a b) endcase case _ do 0i32 endcase endmatch
 endfn

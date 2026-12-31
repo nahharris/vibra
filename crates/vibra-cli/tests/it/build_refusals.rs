@@ -6,13 +6,12 @@ use serde_json::{Value, json};
 use crate::support::{BINARY, LIBRARY, TempDir, codes, envelope_in, run_in};
 
 const MAIN: &str = "src/app/main.vib";
-const ENTRY: &str = "use @std.process.ExitCode enduse\n\n\
-    proc main returns code: ExitCode performs {} do return ExitCode(0u8) endproc\n";
-const OTHER: &str = "{name: @other kind: @bin root: \"src/other\" \
-    entry: @other.main.main effects: [] grants: [:]}";
-const LIB: &str = "{name: @other kind: @lib root: \"src/other\"}";
-const FUNCTION: &str =
-    "fn value returns n: U8 visibility @public do return 0u8 endfn\n";
+const ENTRY: &str = "use @std.process.ExitCode\n\n\
+    proc main {} code: ExitCode performs {} do return (ExitCode 0u8) endproc\n";
+const OTHER: &str = "{name = @other kind = @bin root = \"src/other\" \
+    entry = @other.main.main effects = [] grants = [=]}";
+const LIB: &str = "{name = @other kind = @lib root = \"src/other\"}";
+const FUNCTION: &str = "fn value {} n: U8 visibility @public do return 0u8 endfn\n";
 const UNSUPPORTED: &str = "unlisted-vibra-platform";
 
 fn build(tree: &TempDir, arguments: &[&str]) -> (i32, Value) {
@@ -52,7 +51,7 @@ fn failed_payload(triple: &str) -> Value {
 }
 
 fn additional(target: &str) -> String {
-    BINARY.replace("] dependencies:", &format!(" {target}] dependencies:"))
+    BINARY.replace("] dependencies =", &format!(" {target}] dependencies ="))
 }
 
 #[test]
@@ -94,7 +93,7 @@ fn arguments_then_capture_then_selection_then_check_then_driver() {
     assert!(!codes(&capture).is_empty());
 
     tree.write("project.vibon", &format!("{BINARY}\n"));
-    tree.write(MAIN, &ENTRY.replace("ExitCode(0u8)", "missing"));
+    tree.write(MAIN, &ENTRY.replace("(ExitCode 0u8)", "missing"));
     invalid(&tree, &["@absent", "--target", UNSUPPORTED]);
 
     let line = ["@app", "--target", UNSUPPORTED];
@@ -106,8 +105,8 @@ fn arguments_then_capture_then_selection_then_check_then_driver() {
     assert_eq!(codes(&checked), ["@name.unknownSymbol"]);
     let span = &checked["diagnostics"][0]["primarySpan"];
     assert_eq!(span["sourceId"], MAIN);
-    assert_eq!(span["start"], 89);
-    assert_eq!(span["end"], 96);
+    assert_eq!(span["start"], 77);
+    assert_eq!(span["end"], 84);
 
     let (_, reference) = envelope_in(tree.path(), &["--format", "json", "check"]);
     assert!(checked["workspaceRevision"].is_string());
@@ -126,7 +125,7 @@ fn arguments_then_capture_then_selection_then_check_then_driver() {
     assert_eq!(span["start"], 0);
     assert_eq!(span["end"], 0);
     let revision =
-        "sha256:f7cad10c9fad51cf7417c9fbafaaa15579a1271ca5fdb42a11794918af5b885c";
+        "sha256:24877a5e6714ac8650da1e44345d6680463cf12126854abd8cd3fd245e7d8615";
     assert_eq!(refused["workspaceRevision"], revision);
     let human = run_in(tree.path(), &["build", "--target", UNSUPPORTED]);
     assert_eq!(human.code, 3);

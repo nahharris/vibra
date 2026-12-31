@@ -176,71 +176,72 @@ const THROUGH_OUTPUT: [&str; 2] = ["@command.diagnostics", "@command.trap"];
 // --- Trees -------------------------------------------------------------
 
 /// `@app.math`.
-const MATH: &str = "fn add\n  takes {left: I32 right: I32}\n  returns sum: I32\n  \
-                    visibility @public\n  do\n    return I32.add(left right)\nendfn\n";
+const MATH: &str = "fn add {left: I32 right: I32} sum: I32\n  \
+                    visibility @public\n  do\n    return (I32.add left right)\nendfn\n";
 
 /// `@app.math` unformatted.
-const MATH_UNFORMATTED: &str = "fn  add\n  takes {left: I32 right: I32}\n  returns sum: I32\n  \
-                                visibility @public\n  do\n    return I32.add(left right)\nendfn\n";
+const MATH_UNFORMATTED: &str = "fn  add\n  {left: I32 right: I32} sum: I32\n  \
+                                visibility @public\n  do\n    return (I32.add left right)\nendfn\n";
 
 /// `@app.deep`: one argument, a refutable `requires`, and a recursion that
 /// exhausts memory.
-const DEEP: &str = "fn double takes {n: I32} returns r: I32 do return I32.add(n n) endfn\n\
-fn half takes {n: I32} returns r: I32 requires Ordered.greater(n 0i32) do return n endfn\n\
-fn grow takes {n: I32} returns r: List(I32) do return List.append(grow(n) n) endfn\n";
+const DEEP: &str = "fn double {n: I32} r: I32 do return (I32.add n n) endfn\n\
+fn half {n: I32} r: I32 requires (Ordered.greater n 0i32) do return n endfn\n\
+fn grow {n: I32} r: (List I32) do return (List.append (grow n) n) endfn\n";
 
 /// A module that does not check.
-const BAD: &str = "fn bad returns r: I32 do return true endfn\n";
+const BAD: &str = "fn bad {} r: I32 do return true endfn\n";
 
 /// The imports of a test module that calls `math.add`.
-const PREAMBLE: &str = "use @std.assert enduse\n\nuse @app.math enduse\n\n";
+const PREAMBLE: &str = "use @std.assert\n\nuse @app.math\n\n";
 
-const ADDS: &str = "test \"adds\" do assert.equal(3i32 math.add(1i32 2i32)) endtest\n";
+const ADDS: &str =
+    "test \"adds\" {} do (assert.equal 3i32 (math.add 1i32 2i32)) endtest\n";
 
 /// A test that does not check: an argument of the wrong type.
 const ADDS_ILL_TYPED: &str =
-    "test \"adds\" do assert.equal(true math.add(1i32 2i32)) endtest\n";
+    "test \"adds\" {} do (assert.equal true (math.add 1i32 2i32)) endtest\n";
 
 const ADDS_WRONG: &str =
-    "test \"adds\" do assert.equal(4i32 math.add(1i32 2i32)) endtest\n";
+    "test \"adds\" {} do (assert.equal 4i32 (math.add 1i32 2i32)) endtest\n";
 
 /// A test whose closure reaches a form the checker does not support
 /// (`test_command`'s `UNAVAILABLE`).
-const OPEN_TEST: &str = "interface Holder(T)\n  given {T: Iter}\n  fn pick\n    \
-                         takes {holder: Self source: T}\n    returns found: I32\n    \
-                         do\n      let _ be Iter.next(source) endlet\n      \
+const OPEN_TEST: &str = "interface Holder generic {T} where T: Iter do\n  fn pick\n    \
+                         {holder: Self source: T} found: I32\n    \
+                         do\n      let _ = (Iter.next source)\n      \
                          return 1i32\n  endfn\nendinterface\n\n\
-                         type Box of I32\n  impl Holder(List(I32))\n  endimpl\nendtype\n\n\
-                         test \"open\" do assert.equal(1i32 Holder.pick(Box(1i32) [1i32])) \
+                         type Box = I32 do\n  impl (Holder (List I32)) do\n  endimpl\nendtype\n\n\
+                         test \"open\" {} do (assert.equal 1i32 (Holder.pick (Box 1i32) [1i32])) \
                          endtest\n";
 
 /// The same form in a function.
-const OPEN: &str = "interface Holder(T)\n  given {T: Iter}\n  fn pick\n    \
-                    takes {holder: Self source: T}\n    returns found: I32\n    \
-                    do\n      let _ be Iter.next(source) endlet\n      \
+const OPEN: &str = "interface Holder generic {T} where T: Iter do\n  fn pick\n    \
+                    {holder: Self source: T} found: I32\n    \
+                    do\n      let _ = (Iter.next source)\n      \
                     return 1i32\n  endfn\nendinterface\n\n\
-                    type Box of I32\n  impl Holder(List(I32))\n  endimpl\nendtype\n\n\
-                    fn open returns r: I32 do return Holder.pick(Box(1i32) [1i32]) endfn\n";
+                    type Box = I32 do\n  impl (Holder (List I32)) do\n  endimpl\nendtype\n\n\
+                    fn open {} r: I32 do return (Holder.pick (Box 1i32) [1i32]) endfn\n";
 
 /// A test module that needs the import `lint` adds.
 fn needs_import(name: &str) -> String {
     format!(
-        "use @app.math enduse\n\ntest \"{name}\" do assert.equal(3i32 math.add(1i32 2i32)) endtest\n"
+        "use @app.math\n\ntest \"{name}\" {{}} do (assert.equal 3i32 (math.add 1i32 2i32)) endtest\n"
     )
 }
 
 /// A binary target with a Git dependency.
-const GIT_BINARY: &str = "{format: @project.v2 package: {name: \"hello\" version: \"0.1.0\"} \
-                          targets: [{name: @app kind: @bin root: \"src/app\" entry: @app.main.main \
-                          effects: [] grants: [:]}] dependencies: [\"money\": {kind: @git git: \
-                          \"https://example.com/money.git\" rev: \
+const GIT_BINARY: &str = "{format = @project.v2 package = {name = \"hello\" version = \"0.1.0\"} \
+                          targets = [{name = @app kind = @bin root = \"src/app\" entry = @app.main.main \
+                          effects = [] grants = [=]}] dependencies = [\"money\" = {kind = @git git = \
+                          \"https://example.com/money.git\" rev = \
                           \"0123456789abcdef0123456789abcdef01234567\"}]}";
 
 /// A library target with a Git dependency.
-const GIT_LIBRARY: &str = "{format: @project.v2 package: {name: \"hello\" version: \"0.1.0\"} \
-                           targets: [{name: @app kind: @lib root: \"src/app\"}] \
-                           dependencies: [\"money\": {kind: @git git: \
-                           \"https://example.com/money.git\" rev: \
+const GIT_LIBRARY: &str = "{format = @project.v2 package = {name = \"hello\" version = \"0.1.0\"} \
+                           targets = [{name = @app kind = @lib root = \"src/app\"}] \
+                           dependencies = [\"money\" = {kind = @git git = \
+                           \"https://example.com/money.git\" rev = \
                            \"0123456789abcdef0123456789abcdef01234567\"}]}";
 
 /// The case trees of the edit commands.
@@ -347,7 +348,7 @@ impl Tree {
                 BINARY,
                 &[(
                     "src/app/main.vib",
-                    &ENTRY.replace("ExitCode(0u8)", "ExitCode(1u8)"),
+                    &ENTRY.replace("(ExitCode 0u8)", "(ExitCode 1u8)"),
                 )],
             ),
             Self::BinBroken => TempDir::project(
@@ -375,7 +376,7 @@ impl Tree {
             }
             Self::BadProject => TempDir::project(
                 &label,
-                "{format: @project.v2 package: 1u8}",
+                "{format = @project.v2 package = 1u8}",
                 &[("src/app/math.vib", MATH)],
             ),
             Self::Gate => case(GATE),
@@ -467,7 +468,7 @@ fn zero() -> String {
 
 /// `D(@i32, n)`.
 fn int(n: i32) -> String {
-    format!("{{format: @value.v2 typeInfo: @i32 value: {n}i32}}")
+    format!("{{format = @value.v2 typeInfo = @i32 value = {n}i32}}")
 }
 
 // --- Every command to every result -------------------------------------
@@ -526,7 +527,7 @@ fn ok_lines() -> Vec<(&'static str, Tree, Vec<String>)> {
                 "edit",
                 "replace",
                 "@app.math.add.do",
-                "\"return I32.add(right left)\"",
+                "\"return (I32.add right left)\"",
             ],
         ),
         (
@@ -536,7 +537,7 @@ fn ok_lines() -> Vec<(&'static str, Tree, Vec<String>)> {
                 "edit",
                 "insert",
                 "@app.math",
-                "\"fn one returns r: I32 do return 1i32 endfn\"",
+                "\"fn one {} r: I32 do return 1i32 endfn\"",
             ],
         ),
         (
@@ -550,7 +551,7 @@ fn ok_lines() -> Vec<(&'static str, Tree, Vec<String>)> {
             vec![
                 "edit",
                 "plan",
-                "[{kind: @replace subject: @app.math.add.do text: \"return I32.add(right left)\"}]",
+                "[{kind = @replace subject = @app.math.add.do text = \"return (I32.add right left)\"}]",
             ],
         ),
         (
@@ -764,7 +765,7 @@ fn atk_schema_every_ending_edit_over_unavailable_check() {
             "edit",
             "replace",
             "@app.math.add.do",
-            "\"return I32.add(right left)\"",
+            "\"return (I32.add right left)\"",
         ],
     );
     assert_result(
@@ -1257,8 +1258,8 @@ fn write_line(writer: Writer) -> (Tree, Vec<&'static str>) {
             vec![
                 "edit",
                 "plan",
-                "[{kind: @replace subject: @app.math.add.do text: \"return I32.add(right left)\"} \
-                 {kind: @replace subject: @app.deep.double.do text: \"return I32.mul(n 2i32)\"}]",
+                "[{kind = @replace subject = @app.math.add.do text = \"return (I32.add right left)\"} \
+                 {kind = @replace subject = @app.deep.double.do text = \"return (I32.mul n 2i32)\"}]",
                 "--write",
             ],
         ),
@@ -1317,7 +1318,7 @@ fn denied_line(writer: Writer, tree: &TempDir) -> Vec<String> {
         Writer::Lint => {
             // A test that needs the import `lint` adds.
             let changed = format!(
-                "{}\ntest \"assert\" do assert.equal(1i32 1i32) endtest\n",
+                "{}\ntest \"assert\" {{}} do (assert.equal 1i32 1i32) endtest\n",
                 tree.read("tests/helpers.vib")
             );
             renewed("tests/helpers.vib", &changed);
@@ -1405,8 +1406,8 @@ fn q50(writer: Writer, outcome: Outcome) {
                 ),
             ];
             if writer == Writer::Edit {
-                let twice = "[{kind: @replace subject: @app.math.add.do text: \"return left\"} \
-                             {kind: @replace subject: @app.math.add.do text: \"return right\"}]";
+                let twice = "[{kind = @replace subject = @app.math.add.do text = \"return left\"} \
+                             {kind = @replace subject = @app.math.add.do text = \"return right\"}]";
                 refusals.push((
                     Tree::Lib,
                     ["edit", "plan", twice, "--write"]
@@ -1420,7 +1421,7 @@ fn q50(writer: Writer, outcome: Outcome) {
                         "edit",
                         "replace",
                         "@app.math.add.do",
-                        "\"return 1i32 endfn fn x returns r: I32 do return 2i32\"",
+                        "\"return 1i32 endfn fn x {} r: I32 do return 2i32\"",
                         "--write",
                     ]
                     .map(str::to_owned)
@@ -1703,13 +1704,13 @@ const PREVIEWS: &[&[&str]] = &[
         "edit",
         "insert",
         "@gate.tally",
-        "\"fn one returns r: I32 do return 1i32 endfn\"",
+        "\"fn one {} r: I32 do return 1i32 endfn\"",
     ],
     &["edit", "remove", "@gate.tally.describe"],
     &[
         "edit",
         "plan",
-        "[{kind: @replace subject: @gate.tally.title.do text: \"return name\"}]",
+        "[{kind = @replace subject = @gate.tally.title.do text = \"return name\"}]",
     ],
     &["edit", "rename", "@gate.tally.title", "heading"],
     &["edit", "imports", "src/gate/tally.vib"],

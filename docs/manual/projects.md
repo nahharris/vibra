@@ -6,14 +6,14 @@ to local dependency records. Start from [hello's manifest](../../examples/hello/
 for a library or [gate's manifest](../../examples/gate/project.vibon) for a program.
 
 This is a complete library manifest. The target root contains the library
-modules, and `[:]` is the empty dependency dictionary.
+modules, and `[=]` is the empty dependency dictionary.
 
 ```vibon
 {
-  format: @project.v2
-  package: {name: "hello" version: "0.1.0"}
-  targets: [{name: @hello kind: @lib root: "src/hello"}]
-  dependencies: [:]
+  format = @project.v2
+  package = {name = "hello" version = "0.1.0"}
+  targets = [{name = @hello kind = @lib root = "src/hello"}]
+  dependencies = [=]
 }
 ```
 
@@ -176,19 +176,23 @@ Here is the selected test from `tests/greeting.vib`. It constructs a
 named greeting and compares the rendered text with the expectation.
 
 ```vibra
-use @std.assert enduse
+use @std.assert
 
-use @hello.greeting enduse
+use @hello.greeting
 
-test "greets by name"
+test "greets by name" {}
   do
-    assert.equal("Hello, Ada!" greeting.message(greeting.Greeting.named(name: "Ada")))
+    (
+      assert.equal
+      "Hello, Ada!"
+      (greeting.message (greeting.Greeting.named name = "Ada"))
+    )
 endtest
 ```
 
 You can store an assertion in a local or pass it to a helper. For example,
-after `let check: Fn({Bool} Void) be assert.true endlet`, a failing
-`check(false)` points to that call and names `assert.true`.
+after `let check: (Fn {Bool} Void) = assert.true`, a failing
+`(check false)` points to that call and names `assert.true`.
 
 Tests run on the interpreter. Selected tests are checked before execution
 and each test runs in a fresh fake world. When testing operations, receive

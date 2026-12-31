@@ -1,5 +1,5 @@
 {
-  format: @hostWorld.v2
-  directories: ["/notes"]
-  args: ["/notes"]
+  format = @hostWorld.v2
+  directories = ["/notes"]
+  args = ["/notes"]
 }

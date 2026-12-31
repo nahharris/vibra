@@ -15,5 +15,5 @@ verdict = "refuted"
 code = "@pattern.nonExhaustive"
 level = "@error"
 source = "src/app/main.vib"
-span = { start = 152, end = 215 }
-notes = ["Shape.circle(r: _)"]
+span = { start = 128, end = 213 }
+notes = ["(Shape.circle r = _)"]

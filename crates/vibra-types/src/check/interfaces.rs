@@ -455,7 +455,10 @@ impl<'a> Program<'a> {
                     );
                     continue;
                 }
-                if receiver.is_none() && !mentions_self(&signature.result) {
+                if !member.is_constant()
+                    && receiver.is_none()
+                    && !mentions_self(&signature.result)
+                {
                     self.fault(
                         module,
                         Diagnostic::new(
@@ -482,6 +485,7 @@ impl<'a> Program<'a> {
                     )
                 });
                 members.push(InterfaceMemberData {
+                    constant: member.is_constant(),
                     name: name.text().to_owned(),
                     span: name.span(),
                     signature,
@@ -597,7 +601,7 @@ impl<'a> Program<'a> {
         };
         let binders = data.params.clone();
         let binder_spans = data
-            .view
+            .view?
             .params()
             .iter()
             .map(|param| param.span())
@@ -1196,11 +1200,12 @@ impl<'a> Program<'a> {
                     self_type: Some(&receiver),
                     associated: Some(&named_choices),
                 });
-            let differing = if own == declared_own {
-                differing_type(&member, &signature, &expected)
-            } else {
-                Some(name.span())
-            };
+            let differing =
+                if own == declared_own && member.is_constant() == declared.constant {
+                    differing_type(&member, &signature, &expected)
+                } else {
+                    Some(name.span())
+                };
             // With a choice missing or faulty the substitution is not known,
             // and that fault is already reported.
             if let Some(span) = differing.filter(|_| choices_complete) {
@@ -1576,7 +1581,7 @@ fn associated_reference(
                 pending.extend(labelled.into_iter().map(|(_, ty)| ty));
             }
             Some(TypeForm::Tuple(components)) => pending.extend(components),
-            Some(TypeForm::Record(fields)) => {
+            Some(TypeForm::Record(fields) | TypeForm::Enum(fields)) => {
                 pending.extend(fields.into_iter().map(|(_, ty)| ty))
             }
             Some(

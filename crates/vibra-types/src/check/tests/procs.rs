@@ -10,8 +10,7 @@ use super::{SOURCE, accepted, at, faults, faults_of, workspace};
 use crate::check::check_source;
 
 /// The procedure every case builds on.
-const P: &str =
-    "proc double takes {n: I32} returns twice: I32 do return I32.add(n n) endproc\n";
+const P: &str = "proc double {n: I32} twice: I32 do return (I32.add n n) endproc\n";
 
 /// `P` and then `rest`.
 fn with_p(rest: &str) -> String {
@@ -50,9 +49,7 @@ fn body(function: &vibra_ir::CheckedFunction) -> Result<&Node, String> {
 
 #[test]
 fn a_proc_has_a_proc_type_and_runs_in_a_procedure_context() -> Result<(), String> {
-    let source = with_p(
-        "proc run takes {n: I32} returns r: I32 do return await double(n) endproc",
-    );
+    let source = with_p("proc run {n: I32} r: I32 do return await (double n) endproc");
     let set = accepted(&source)?;
     let double = function(&set, &source, "app.main.double")?;
     let Type::Proc(signature) = double.signature.type_info() else {
@@ -78,31 +75,27 @@ fn a_proc_has_a_proc_type_and_runs_in_a_procedure_context() -> Result<(), String
 
 #[test]
 fn the_types_document_lists_a_proc_with_its_proc_type() -> Result<(), String> {
-    let source = with_p(
-        "proc run takes {n: I32} returns r: I32 do return await double(n) endproc",
-    );
+    let source = with_p("proc run {n: I32} r: I32 do return await (double n) endproc");
     let result = check_source(SOURCE, &source);
     let document = result.types_document().unwrap_or_default();
     assert!(
         document.contains(
-            "typeInfo: {kind: @proc parameters: [@i32] labels: [:] result: @i32 \
-             effects: {roots: []}}"
+            "typeInfo = {kind = @proc parameters = [@i32] labels = [=] result = @i32 \
+             effects = {roots = []}}"
         ),
         "{document}"
     );
-    assert!(!document.contains("kind: @fn"), "{document}");
+    assert!(!document.contains("kind = @fn"), "{document}");
     Ok(())
 }
 
 #[test]
 fn a_plan_is_stored_and_awaited_any_number_of_times() -> Result<(), String> {
     accepted(&with_p(
-        "proc run takes {n: I32} returns r: I32 do let plan be double(n) endlet \
-         return await plan endproc",
+        "proc run {n: I32} r: I32 do let plan = (double n) return await plan endproc",
     ))?;
     let source = with_p(
-        "proc run takes {n: I32} returns r: I32 do let plan be double(n) endlet \
-         let a be await plan endlet return I32.add(a await plan) endproc",
+        "proc run {n: I32} r: I32 do let plan = (double n) let a = await plan return (I32.add a await plan) endproc",
     );
     let set = accepted(&source)?;
     assert_eq!(awaits(body(function(&set, &source, "app.main.run")?)?), 2);
@@ -112,25 +105,20 @@ fn a_plan_is_stored_and_awaited_any_number_of_times() -> Result<(), String> {
 #[test]
 fn procs_as_members_generic_labelled_and_recursive() -> Result<(), String> {
     let source = with_p(
-        "type Box of {n: I32} proc twice takes {self: Self} returns r: I32 do \
-         return await double(self.n) endproc endtype",
+        "type Box = {n: I32} do proc twice {self: Self} r: I32 do return await (double self.n) endproc endtype",
     );
     let set = accepted(&source)?;
     let twice = function(&set, &source, "app.main.Box.twice")?;
     assert!(matches!(twice.signature.type_info(), Type::Proc(_)));
     accepted(&with_p(
-        "proc same(T) takes {value: T} returns r: T do return value endproc\n\
-         proc run returns r: I32 do return await same(1i32) endproc",
+        "proc same {value: T} r: T generic {T} do return value endproc\nproc run {} r: I32 do return await (same 1i32) endproc",
     ))?;
     accepted(&with_p(
-        "proc scale takes {n: I32} labelled {by: I32 be 2i32} returns r: I32 do \
-         return I32.add(n by) endproc\n\
-         proc run returns r: I32 do let a be await scale(1i32) endlet \
-         return await scale(a by: 3i32) endproc",
+        "proc scale {n: I32 by: I32 = 2i32} r: I32 do return (I32.add n by) endproc\nproc run {} r: I32 do let a = await (scale 1i32) return await (scale a by = 3i32) endproc",
     ))?;
     accepted(&with_p(
-        "proc down takes {n: I32} returns r: I32 do if Ordered.greater(n 0i32) then \
-         return await down(I32.sub(n 1i32)) endif return 0i32 endproc",
+        "proc down {n: I32} r: I32 do if (Ordered.greater n 0i32) do \
+         return await (down (I32.sub n 1i32)) endif return 0i32 endproc",
     ))?;
     Ok(())
 }
@@ -138,8 +126,7 @@ fn procs_as_members_generic_labelled_and_recursive() -> Result<(), String> {
 #[test]
 fn a_proc_member_has_a_proc_identity() -> Result<(), String> {
     let source = with_p(
-        "type Box of {n: I32} proc twice takes {self: Self} returns r: I32 do \
-         return await double(self.n) endproc endtype",
+        "type Box = {n: I32} do proc twice {self: Self} r: I32 do return await (double self.n) endproc endtype",
     );
     let result = check_source(SOURCE, &source);
     let document = result.types_document().unwrap_or_default();
@@ -153,7 +140,7 @@ fn a_proc_member_has_a_proc_identity() -> Result<(), String> {
             name,
         );
         assert!(
-            document.contains(&format!("{{declaration: \"{identity}\"")),
+            document.contains(&format!("{{declaration = \"{identity}\"")),
             "{name}: {document}"
         );
     }
@@ -162,7 +149,7 @@ fn a_proc_member_has_a_proc_identity() -> Result<(), String> {
 
 #[test]
 fn the_operand_of_await_is_a_plan() -> Result<(), String> {
-    let source = with_p("proc run returns r: I32 do return await 1i32 endproc");
+    let source = with_p("proc run {} r: I32 do return await 1i32 endproc");
     assert_eq!(
         faults(&source),
         [(
@@ -171,8 +158,8 @@ fn the_operand_of_await_is_a_plan() -> Result<(), String> {
         )]
     );
     let source = with_p(
-        "fn one returns r: I32 do return 1i32 endfn\n\
-         proc run returns r: I32 do return await one endproc",
+        "fn one {} r: I32 do return 1i32 endfn\n\
+         proc run {} r: I32 do return await one endproc",
     );
     assert_eq!(
         faults(&source),
@@ -183,15 +170,13 @@ fn the_operand_of_await_is_a_plan() -> Result<(), String> {
     );
     // A `Result` holding a plan is no plan.
     let source = with_p(
-        "fn wrap(T) takes {value: T} returns r: Result(T I32) do \
-         return Result.ok(value: value) endfn\n\
-         proc run returns r: I32 do return await wrap(double(1i32)) endproc",
+        "fn wrap {value: T} r: (Result T I32) generic {T} do return (Result.ok value = value) endfn\nproc run {} r: I32 do return await (wrap (double 1i32)) endproc",
     );
     assert_eq!(
         faults(&source),
         [(
             DiagnosticCode::EffectInvalidAwait,
-            at(&source, "await wrap(double(1i32))", 0)
+            at(&source, "await (wrap (double 1i32))", 0)
         )]
     );
     Ok(())
@@ -200,17 +185,17 @@ fn the_operand_of_await_is_a_plan() -> Result<(), String> {
 #[test]
 fn a_statement_of_another_type_is_a_mismatch() -> Result<(), String> {
     // The general rule a forgotten `await` falls under.
-    let source = "fn f returns r: I32 do I32.add(1i32 1i32) return 0i32 endfn\n";
+    let source = "fn f {} r: I32 do (I32.add 1i32 1i32) return 0i32 endfn\n";
     assert_eq!(
         faults(source),
         [(
             DiagnosticCode::TypeMismatch,
-            at(source, "I32.add(1i32 1i32)", 0)
+            at(source, "(I32.add 1i32 1i32)", 0)
         )]
     );
     // A `Void` statement is accepted.
-    let source = "fn g returns r: Void do return void endfn\n\
-                  fn f returns r: I32 do g() return 0i32 endfn\n";
+    let source = "fn g {} r: Void do return void endfn\n\
+                  fn f {} r: I32 do (g) return 0i32 endfn\n";
     assert_eq!(faults(source), []);
     Ok(())
 }
@@ -218,24 +203,26 @@ fn a_statement_of_another_type_is_a_mismatch() -> Result<(), String> {
 #[test]
 fn applying_a_proc_builds_a_plan() -> Result<(), String> {
     // A statement that builds a plan and drops it.
-    let source = with_p("proc run returns r: I32 do double(1i32) return 0i32 endproc");
+    let source = with_p("proc run {} r: I32 do (double 1i32) return 0i32 endproc");
     assert_eq!(
         faults(&source),
-        [(DiagnosticCode::TypeMismatch, at(&source, "double(1i32)", 0))]
+        [(
+            DiagnosticCode::TypeMismatch,
+            at(&source, "(double 1i32)", 0)
+        )]
     );
     // `let _` discards it on purpose, in a `fn` too.
     accepted(&with_p(
-        "fn f returns r: I32 do let _ be double(1i32) endlet return 0i32 endfn",
+        "fn f {} r: I32 do let _ = (double 1i32) return 0i32 endfn",
     ))?;
     // The application is a plan, not its result.
-    let source = with_p("fn f takes {n: I32} returns r: I32 do return double(n) endfn");
+    let source = with_p("fn f {n: I32} r: I32 do return (double n) endfn");
     assert_eq!(
         faults(&source),
-        [(DiagnosticCode::TypeMismatch, at(&source, "double(n)", 0))]
+        [(DiagnosticCode::TypeMismatch, at(&source, "(double n)", 0))]
     );
     // The arguments are checked as for a function.
-    let source =
-        with_p("proc run returns r: I32 do return await double(\"x\") endproc");
+    let source = with_p("proc run {} r: I32 do return await (double \"x\") endproc");
     assert_eq!(
         faults(&source),
         [(
@@ -244,22 +231,21 @@ fn applying_a_proc_builds_a_plan() -> Result<(), String> {
         )]
     );
     let source =
-        with_p("proc run returns r: I32 do return await double(1i32 2i32) endproc");
+        with_p("proc run {} r: I32 do return await (double 1i32 2i32) endproc");
     assert_eq!(
         faults(&source),
         [(
             DiagnosticCode::TypeArgumentMismatch,
-            at(&source, "double(1i32 2i32)", 0)
+            at(&source, "(double 1i32 2i32)", 0)
         )]
     );
     // A body that runs off its end.
-    let source =
-        with_p("proc run returns r: I32 do let _ be double(1i32) endlet endproc");
+    let source = with_p("proc run {} r: I32 do let _ = (double 1i32) endproc");
     assert_eq!(
         faults(&source),
         [(
             DiagnosticCode::TypeMissingReturn,
-            at(&source, "let _ be double(1i32) endlet", 0)
+            at(&source, "let _ = (double 1i32)", 0)
         )]
     );
     Ok(())
@@ -269,32 +255,27 @@ fn applying_a_proc_builds_a_plan() -> Result<(), String> {
 fn plans_and_worlds_are_checked() -> Result<(), String> {
     // An `await` of a plan whose row is not empty is checked against the
     // ceiling.
-    let log = "interface Log proc append takes {log: Self entry: Str} returns d: Void \
-               endproc endinterface\n\
-               type Memory of I32 impl Log proc append takes {log: Self entry: Str} \
-               returns d: Void do return void endproc endimpl endtype\n";
+    let log = "interface Log do proc append {log: Self entry: Str} d: Void endinterface\ntype Memory = I32 do impl Log do proc append {log: Self entry: Str} d: Void do return void endproc endimpl endtype\n";
     let source = format!(
-        "{log}proc p takes {{m: Memory}} returns d: Void performs {{Log}} do \
-         return await Log.append(m \"x\") endproc\n"
+        "{log}proc p {{m: Memory}} d: Void performs {{Log}} do \
+         return await (Log.append m \"x\") endproc\n"
     );
     assert_eq!(faults(&source), []);
     // A `proc` named as a value has its `Proc` type, and a contract `proc`
     // member named as a value has its own.
     let source = with_p(
-        "proc run returns r: I32 do let f: Proc({I32} I32) be double endlet \
-         return await f(1i32) endproc",
+        "proc run {} r: I32 do let f: (Proc {I32} I32) = double return await (f 1i32) endproc",
     );
     assert_eq!(faults(&source), []);
     let source = format!(
-        "{log}fn f returns r: I32 do let _: Proc({{Memory Str}} Void {{Log}}) be \
-         Log.append endlet return 1i32 endfn\n"
+        "{log}fn f {{}} r: I32 do let _: (Proc {{Memory Str}} Void {{Log}}) = Log.append return 1i32 endfn\n"
     );
     assert_eq!(faults(&source), []);
     // A test that takes a world is checked and lowered beside the others.
-    let test = "use @std.assert enduse\n\
-                use @std.test.TestWorld enduse\n\
-                test \"world\" takes {world: TestWorld} do assert.true(true) endtest\n\
-                test \"plain\" do assert.true(true) endtest\n";
+    let test = "use @std.assert\n\
+                use @std.test.TestWorld\n\
+                test \"world\" {world: TestWorld} do (assert.true true) endtest\n\
+                test \"plain\" {} do (assert.true true) endtest\n";
     let result = in_tests("", test)?;
     assert_eq!(faults_of(&result), []);
     let lowered = result
@@ -307,8 +288,8 @@ fn plans_and_worlds_are_checked() -> Result<(), String> {
 }
 
 /// The library module every test case imports as `math`.
-const MATH: &str = "proc double takes {n: I32} returns twice: I32 visibility @public do \
-                    return I32.add(n n) endproc\n";
+const MATH: &str = "proc double {n: I32} twice: I32 visibility @public do \
+                    return (I32.add n n) endproc\n";
 
 /// The lowered function of the test `name` of `result`.
 fn test_function<'r>(
@@ -329,9 +310,9 @@ fn test_function<'r>(
 
 #[test]
 fn a_test_body_runs_in_a_procedure_context_with_the_empty_row() -> Result<(), String> {
-    let test = "use @std.assert enduse\nuse @app.math enduse\n\
-                test \"awaits\" do assert.equal(4i32 await math.double(2i32)) endtest\n\
-                test \"empty row\" performs {} do assert.true(true) endtest\n";
+    let test = "use @std.assert\nuse @app.math\n\
+                test \"awaits\" {} do (assert.equal 4i32 await (math.double 2i32)) endtest\n\
+                test \"empty row\" {} performs {} do (assert.true true) endtest\n";
     let result = in_tests(MATH, test)?;
     assert_eq!(faults_of(&result), []);
     for name in ["awaits", "empty row"] {
@@ -355,15 +336,7 @@ fn a_test_body_runs_in_a_procedure_context_with_the_empty_row() -> Result<(), St
 
 #[test]
 fn await_at_any_depth_of_a_test_body() -> Result<(), String> {
-    let test = "use @std.assert enduse\nuse @app.math enduse\n\
-                test \"deep\" do \
-                let plan be math.double(1i32) endlet \
-                let a be do let x be await plan endlet I32.add(x 1i32) enddo endlet \
-                if Ordered.greater(a 0i32) then assert.equal(2i32 await plan) \
-                else assert.true(false) endif \
-                match true case true assert.equal(6i32 I32.add(a await plan)) \
-                case false assert.true(false) endmatch \
-                endtest\n";
+    let test = "use @std.assert\nuse @app.math\ntest \"deep\" {} do let plan = (math.double 1i32) let a = block let x = await plan (I32.add x 1i32) endblock if (Ordered.greater a 0i32) do (assert.equal 2i32 await plan) else (assert.true false) endif match true case true do (assert.equal 6i32 (I32.add a await plan)) endcase case false do (assert.true false) endcase endmatch endtest\n";
     let result = in_tests(MATH, test)?;
     assert_eq!(faults_of(&result), []);
     assert_eq!(awaits(body(test_function(&result, "deep")?)?), 3);
@@ -372,16 +345,13 @@ fn await_at_any_depth_of_a_test_body() -> Result<(), String> {
 
 #[test]
 fn await_in_an_anonymous_fn_of_a_test_body() -> Result<(), String> {
-    let test = "use @std.assert enduse\nuse @app.math enduse\n\
-                test \"anon\" do \
-                let f be fn returns r: I32 do return await math.double(1i32) endfn endlet \
-                assert.equal(2i32 f()) endtest\n";
+    let test = "use @std.assert\nuse @app.math\ntest \"anon\" {} do let f = lambda {} r: I32 do return await (math.double 1i32) endlambda (assert.equal 2i32 (f)) endtest\n";
     let result = in_tests(MATH, test)?;
     assert_eq!(
         faults_of(&result),
         [(
             DiagnosticCode::EffectInvalidAwait,
-            at(test, "await math.double(1i32)", 0)
+            at(test, "await (math.double 1i32)", 0)
         )]
     );
     Ok(())
@@ -390,8 +360,8 @@ fn await_in_an_anonymous_fn_of_a_test_body() -> Result<(), String> {
 /// `need`, whose bare `requires` asks for a positive operand, and `rest`.
 fn with_need(rest: &str) -> String {
     format!(
-        "fn need takes {{n: I32}} returns r: I32 \
-         requires Ordered.greater(n 0i32) do return n endfn\n{rest}\n"
+        "fn need {{n: I32}} r: I32 \
+         requires (Ordered.greater n 0i32) do return n endfn\n{rest}\n"
     )
 }
 
@@ -415,18 +385,18 @@ fn single(
 
 /// `one`, a `proc` whose bare `ensures` states a positive result.
 const ONE: &str =
-    "proc one returns r: I32 ensures Ordered.greater(r 0i32) do return 1i32 endproc";
+    "proc one {} r: I32 ensures (Ordered.greater r 0i32) do return 1i32 endproc";
 
 #[test]
 fn a_proc_awaited_directly_gives_its_result_fact() -> Result<(), String> {
     // The control: the same `ensures` on a `fn` is a certified result.
     accepted(&with_need(
-        "fn one returns r: I32 ensures Ordered.greater(r 0i32) do return 1i32 endfn\n\
-         fn run returns r: I32 do return need(one()) endfn",
+        "fn one {} r: I32 ensures (Ordered.greater r 0i32) do return 1i32 endfn\n\
+         fn run {} r: I32 do return (need (one)) endfn",
     ))?;
     // The awaited result of a named `proc` applied directly has the fact.
     accepted(&with_need(&format!(
-        "{ONE}\nproc run returns r: I32 do return need(await one()) endproc"
+        "{ONE}\nproc run {{}} r: I32 do return (need await (one)) endproc"
     )))?;
     // The `proc`'s own `ensures` is still proved of its body.
     accepted(&format!("{ONE}\n"))?;
@@ -436,14 +406,13 @@ fn a_proc_awaited_directly_gives_its_result_fact() -> Result<(), String> {
 #[test]
 fn a_plan_awaited_through_a_binding_gives_no_result_fact() -> Result<(), String> {
     let source = with_need(&format!(
-        "{ONE}\nproc run returns r: I32 do let p be one() endlet \
-         return need(await p) endproc"
+        "{ONE}\nproc run {{}} r: I32 do let p = (one) return (need await p) endproc"
     ));
     assert_eq!(
         single(&source)?,
         (
             DiagnosticCode::ContractUnproved,
-            at(&source, "need(await p)", 0)
+            at(&source, "(need await p)", 0)
         )
     );
     Ok(())
@@ -454,7 +423,7 @@ fn a_plan_applied_and_never_awaited_states_nothing() -> Result<(), String> {
     // Building the plan of a `proc` with a bare `ensures` is no call of it:
     // there is no obligation and no fact.
     accepted(&format!(
-        "{ONE}\nfn build returns r: I32 do let _ be one() endlet return 0i32 endfn\n"
+        "{ONE}\nfn build {{}} r: I32 do let _ = (one) return 0i32 endfn\n"
     ))?;
     Ok(())
 }
@@ -464,18 +433,16 @@ fn a_plan_applied_twice_and_awaited_once() -> Result<(), String> {
     // The application that is awaited directly gives the fact; the one only
     // built gives none, and does not stand for the other.
     accepted(&with_need(&format!(
-        "{ONE}\nproc run returns r: I32 do let _ be one() endlet \
-         return need(await one()) endproc"
+        "{ONE}\nproc run {{}} r: I32 do let _ = (one) return (need await (one)) endproc"
     )))?;
     let source = with_need(&format!(
-        "{ONE}\nproc run returns r: I32 do let p be one() endlet let _ be one() endlet \
-         return need(await p) endproc"
+        "{ONE}\nproc run {{}} r: I32 do let p = (one) let _ = (one) return (need await p) endproc"
     ));
     assert_eq!(
         single(&source)?,
         (
             DiagnosticCode::ContractUnproved,
-            at(&source, "need(await p)", 0)
+            at(&source, "(need await p)", 0)
         )
     );
     Ok(())
@@ -485,32 +452,29 @@ fn a_plan_applied_twice_and_awaited_once() -> Result<(), String> {
 fn each_run_of_a_plan_is_its_own() -> Result<(), String> {
     // Two `await` nodes of the same application are two runs: what a branch
     // learns of one result is no fact of the other, written inline or bound.
-    let plain = "proc one returns r: I32 do return 1i32 endproc";
+    let plain = "proc one {} r: I32 do return 1i32 endproc";
     let source = with_need(&format!(
-        "{plain}\nproc run returns r: I32 do \
-         if Ordered.greater(await one() 0i32) then return need(await one()) endif \
+        "{plain}\nproc run {{}} r: I32 do \
+         if (Ordered.greater await (one) 0i32) do return (need await (one)) endif \
          return 0i32 endproc"
     ));
     assert_eq!(
         single(&source)?,
         (
             DiagnosticCode::ContractUnproved,
-            at(&source, "need(await one())", 0)
+            at(&source, "(need await (one))", 0)
         )
     );
     let source = with_need(&format!(
-        "{plain}\nproc run returns r: I32 do let a be await one() endlet \
-         let b be await one() endlet \
-         if Ordered.greater(a 0i32) then return need(b) endif return 0i32 endproc"
+        "{plain}\nproc run {{}} r: I32 do let a = await (one) let b = await (one) if (Ordered.greater a 0i32) do return (need b) endif return 0i32 endproc"
     ));
     assert_eq!(
         single(&source)?,
-        (DiagnosticCode::ContractUnproved, at(&source, "need(b)", 0))
+        (DiagnosticCode::ContractUnproved, at(&source, "(need b)", 0))
     );
     // A result bound by `let` keeps its fact (`GUARD-4`).
     accepted(&with_need(&format!(
-        "{ONE}\nproc run returns r: I32 do let x be await one() endlet \
-         return need(x) endproc"
+        "{ONE}\nproc run {{}} r: I32 do let x = await (one) return (need x) endproc"
     )))?;
     Ok(())
 }
@@ -520,16 +484,13 @@ fn a_proc_with_requires_else_gives_no_result_fact() -> Result<(), String> {
     // false ("Guards with `else`"), so its `ensures` is no fact of the
     // result, and the caller has no obligation.
     let source = with_need(
-        "proc half takes {n: I32} returns r: I32 \
-         requires Ordered.greater(n 0i32) else 0i32 \
-         ensures Ordered.greater(r 0i32) do return n endproc\n\
-         proc run returns r: I32 do return need(await half(5i32)) endproc",
+        "proc half {n: I32} r: I32 requires (Ordered.greater n 0i32) else 0i32 endrequires ensures (Ordered.greater r 0i32) do return n endproc\nproc run {} r: I32 do return (need await (half 5i32)) endproc",
     );
     assert_eq!(
         single(&source)?,
         (
             DiagnosticCode::ContractUnproved,
-            at(&source, "need(await half(5i32))", 0)
+            at(&source, "(need await (half 5i32))", 0)
         )
     );
     Ok(())
@@ -540,16 +501,13 @@ fn an_anonymous_proc_gives_no_result_fact() -> Result<(), String> {
     // An anonymous `proc` is no named `proc`: its proven `ensures` is never
     // a result fact, however its plan is awaited.
     let source = with_need(
-        "proc run returns r: I32 do \
-         let f be proc returns r: I32 ensures Ordered.greater(r 0i32) do \
-         return 1i32 endproc endlet \
-         return need(await f()) endproc",
+        "proc run {} r: I32 do let f = procLambda {} r: I32 ensures (Ordered.greater r 0i32) do return 1i32 endprocLambda return (need await (f)) endproc",
     );
     assert_eq!(
         single(&source)?,
         (
             DiagnosticCode::ContractUnproved,
-            at(&source, "need(await f())", 0)
+            at(&source, "(need await (f))", 0)
         )
     );
     Ok(())
@@ -558,24 +516,20 @@ fn an_anonymous_proc_gives_no_result_fact() -> Result<(), String> {
 fn a_predicate_that_applies_a_proc_is_outside_the_fragment() -> Result<(), String> {
     // "A certified function is a `fn`" ("Predicates"): applying a `proc` in
     // a predicate is a call of a function that is not certified.
-    let yes = "fn yes(T) takes {value: T} returns b: Bool do return true endfn\n";
+    let yes = "fn yes {value: T} b: Bool generic {T} do return true endfn\n";
     // The control: a `fn` there is certified.
     accepted(&format!(
-        "{yes}fn same takes {{n: I32}} returns r: I32 do return n endfn\n\
-         fn guarded takes {{n: I32}} returns r: I32 requires yes(same(n)) else 0i32 \
-         do return n endfn\n"
+        "{yes}fn same {{n: I32}} r: I32 do return n endfn\nfn guarded {{n: I32}} r: I32 requires (yes (same n)) else 0i32 endrequires do return n endfn\n"
     ))?;
     // The same body on a `proc` is not certified.
     let source = format!(
-        "{yes}proc same takes {{n: I32}} returns r: I32 do return n endproc\n\
-         fn guarded takes {{n: I32}} returns r: I32 requires yes(same(n)) else 0i32 \
-         do return n endfn\n"
+        "{yes}proc same {{n: I32}} r: I32 do return n endproc\nfn guarded {{n: I32}} r: I32 requires (yes (same n)) else 0i32 endrequires do return n endfn\n"
     );
     assert_eq!(
         single(&source)?,
         (
             DiagnosticCode::ContractUnsupportedPredicate,
-            at(&source, "same(n)", 0)
+            at(&source, "(same n)", 0)
         )
     );
     Ok(())

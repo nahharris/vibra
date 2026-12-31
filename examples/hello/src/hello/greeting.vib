@@ -1,18 +1,16 @@
-type Greeting
-  case world
-  case named {name: Str}
+type Greeting = enum {world: {} named: {name: Str}}
   visibility @public
 endtype
 
-fn message
-  takes {greeting: Greeting}
-  returns text: Str
+fn message {greeting: Greeting} text: Str
   visibility @public
   do
     return match greeting
-      case Greeting.world()
+      case (Greeting.world) do
         "Hello, world!"
-      case Greeting.named(name: name)
-        Str.concat("Hello, " Str.concat(name "!"))
+      endcase
+      case (Greeting.named name = name) do
+        (Str.concat "Hello, " (Str.concat name "!"))
+      endcase
     endmatch
 endfn

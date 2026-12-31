@@ -1,9 +1,8 @@
-use @money.amount enduse
+use @money.amount
 
 fn total
-  takes {value: I32}
-  returns result: I32
+  {value: I32} result: I32
   visibility @public
   do
-    return amount.cents(value)
+    return (amount.cents value)
 endfn

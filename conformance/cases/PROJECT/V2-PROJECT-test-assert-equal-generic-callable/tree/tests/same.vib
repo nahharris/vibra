@@ -1,15 +1,14 @@
-use @std.assert enduse
+use @std.assert
 
 // Asserts through `assert.equal`, generic over any `Encodable` type.
-fn same(T)
-  takes {expected: T actual: T}
-  returns done: Void
-  given {T: Encodable}
+fn same
+  {expected: T actual: T} done: Void generic {T}
+  where T: Encodable
   do
-    assert.equal(expected actual)
+    (assert.equal expected actual)
     return void
 endfn
 
-fn one takes {} returns r: I32 do return 1i32 endfn
+fn one {} r: I32 do return 1i32 endfn
 
-test "functions" do same(one one) endtest
+test "functions" {} do (same one one) endtest

@@ -1,6 +1,6 @@
-let a: I32 be
-  f(
+let a: I32 =
+  (
+    f
     x // why
     y
   )
-endlet

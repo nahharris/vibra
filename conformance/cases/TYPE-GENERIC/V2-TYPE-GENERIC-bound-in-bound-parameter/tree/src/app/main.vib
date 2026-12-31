@@ -1,10 +1,8 @@
-interface Feed(S)
-  given {S: Ordered}
-  fn feed
-    takes {x: Self item: S}
-    returns r: U8
-  endfn
+interface Feed generic {S}
+  where S: Ordered
+  do fn feed
+    {x: Self item: S} r: U8
 endinterface
 
-type Plain of U8 endtype
-fn f(T U) takes {x: T u: U} returns r: U8 given {T: Feed(U)} do return 1u8 endfn
+type Plain = U8
+fn f {x: T u: U} r: U8 generic {T U} where T: (Feed U) do return 1u8 endfn

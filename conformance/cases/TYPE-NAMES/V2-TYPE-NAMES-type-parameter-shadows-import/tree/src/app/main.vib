@@ -1,8 +1,7 @@
-use @std.fs.FsError enduse
+use @std.fs.FsError
 
-fn keep(FsError)
-  takes {value: FsError}
-  returns same: FsError
+fn keep
+  {value: FsError} same: FsError generic {FsError}
   do
     return value
 endfn

@@ -25,12 +25,12 @@ use vibra_ir::{
     Expr as IrExpr, FnType, Library, MatchArm, Node, Pattern as IrPattern,
     SourceOrigin, Type, Value,
 };
+use vibra_syntax::CstNode;
 use vibra_syntax::source::{
     Argument, Body, Callable, CallableKind, Expr, ExprForm, Ident, If, Let as LetView,
     Match, MatchArm as ArmView, Pattern, PatternForm, Postfix, Primary, Statement,
     Suffix, TypeExpr,
 };
-use vibra_syntax::{CstNode, SyntaxKind};
 
 use super::callables::{NotConstant, callable_form, fold, mark_tail, substitute};
 use super::contract::{CheckedGuard, ClosureContract, Guards, Site, constant_operands};
@@ -309,6 +309,8 @@ impl CallState<'_> {
 /// An `if` being checked: its condition, then its branches.
 pub(crate) struct IfState<'a> {
     view: If<'a>,
+    branches: std::vec::IntoIter<(Expr<'a>, Body<'a>)>,
+    fallback: Option<Body<'a>>,
     ctx: Ctx,
     stage: u8,
     condition: Option<Node>,
@@ -326,6 +328,7 @@ pub(crate) struct MatchState<'a> {
     subject_node: Option<Node>,
     stage: u8,
     lowered: Vec<Option<MatchArm>>,
+    conditions: Vec<Option<Node>>,
     pending_pattern: Option<IrPattern>,
     mark: usize,
     /// Each arm's shape for coverage and the span of its pattern.
@@ -685,6 +688,7 @@ pub(crate) struct BodyChecker<'p, 'a> {
     pub(crate) sites: Vec<Site>,
     /// The guards of each anonymous callable checked since the body began.
     closures: Vec<ClosureContract>,
+    arm_guards: Vec<Node>,
     /// Each `await` checked since the body began, at its span, with the
     /// type of the plan it awaits and the call it runs, by the body or the
     /// anonymous `proc` it is in: what [`effects::analysis::check_bodies`]
@@ -724,6 +728,7 @@ pub(crate) struct Checked {
     pub(crate) guards: Guards,
     /// The guards of each anonymous callable in it that has one.
     pub(crate) closures: Vec<ClosureContract>,
+    pub(crate) arm_guards: Vec<Node>,
     /// Each `await` in it, at its span, with the type of the plan it awaits
     /// and the call it runs, by the body or the anonymous `proc` it is in.
     pub(crate) awaits: effects::values::Awaits,
@@ -771,6 +776,7 @@ impl<'p, 'a> BodyChecker<'p, 'a> {
             gaps: Vec::new(),
             sites: Vec::new(),
             closures: Vec::new(),
+            arm_guards: Vec::new(),
             awaits: effects::values::Awaits::default(),
             context: BodyContext::Pure,
             test: false,
@@ -889,6 +895,7 @@ impl<'p, 'a> BodyChecker<'p, 'a> {
             defaults,
             guards,
             closures: std::mem::take(&mut self.closures),
+            arm_guards: std::mem::take(&mut self.arm_guards),
             awaits: std::mem::take(&mut self.awaits),
         }
     }
@@ -1040,7 +1047,7 @@ impl<'p, 'a> BodyChecker<'p, 'a> {
         labelled: &[Ident<'a>],
         views: &GuardViews<'a>,
     ) -> Option<Guards> {
-        if views.requires.is_none() && views.ensures.is_none() {
+        if views.requires.is_empty() && views.ensures.is_none() {
             return Some(Guards::default());
         }
         let mark = self.diagnostics.len();
@@ -1337,6 +1344,7 @@ impl<'p, 'a> BodyChecker<'p, 'a> {
             defaults: Vec::new(),
             guards: Guards::default(),
             closures: std::mem::take(&mut self.closures),
+            arm_guards: std::mem::take(&mut self.arm_guards),
             awaits: std::mem::take(&mut self.awaits),
         }
     }
@@ -1347,6 +1355,7 @@ impl<'p, 'a> BodyChecker<'p, 'a> {
         ty: &Type,
         value: Expr<'a>,
         written: Option<ByteSpan>,
+        constant_scope: Option<CallableScope>,
     ) -> Checked {
         self.locals.clear();
         self.slots.clear();
@@ -1355,24 +1364,40 @@ impl<'p, 'a> BodyChecker<'p, 'a> {
         self.self_type = None;
         self.reset_scope();
         self.result = None;
+        let constant = constant_scope.is_some();
+        if let Some(scope) = constant_scope {
+            self.binders = scope.binders;
+            self.self_type = scope.self_type;
+            self.bounds = scope.bounds;
+            self.associated = scope.associated;
+            self.self_interface = scope.self_interface;
+        }
         let span = expr_span(&value);
         if let Some(written) = written {
             self.destinations.insert(span, written);
         }
         let out = self.run(Task::Expr(value, Ctx::Value(Some(ty.clone()))));
-        let node = match out.ty {
-            Some(Type::Never) => {
-                self.report(
-                    DiagnosticCode::TypeUnreachableCode,
+        let node = if constant {
+            self.default_value(out, ty, span)
+        } else {
+            match out.ty {
+                Some(Type::Never) => {
+                    self.report(
+                        DiagnosticCode::TypeUnreachableCode,
+                        span,
+                        "this initializer never completes, so it has no value",
+                    );
+                    None
+                }
+                Some(actual) => self.widen(
+                    ty,
+                    &actual,
+                    out.node,
                     span,
-                    "this initializer never completes, so it has no value",
-                );
-                None
+                    DiagnosticCode::TypeMismatch,
+                ),
+                None => None,
             }
-            Some(actual) => {
-                self.widen(ty, &actual, out.node, span, DiagnosticCode::TypeMismatch)
-            }
-            None => None,
         };
         Checked {
             node,
@@ -1380,6 +1405,7 @@ impl<'p, 'a> BodyChecker<'p, 'a> {
             defaults: Vec::new(),
             guards: Guards::default(),
             closures: std::mem::take(&mut self.closures),
+            arm_guards: std::mem::take(&mut self.arm_guards),
             awaits: std::mem::take(&mut self.awaits),
         }
     }
@@ -1867,13 +1893,13 @@ impl<'p, 'a> BodyChecker<'p, 'a> {
     }
 
     fn start_postfix(&mut self, postfix: Postfix<'a>, ctx: Ctx) -> Step<'a> {
-        let suffixes = suffix_spans(postfix, self.text);
-        let start = postfix.node().span().start();
+        let suffixes = postfix.spanned_suffixes();
         let Some(primary) = postfix.primary() else {
             return Step::Done(Out::error());
         };
-        let primary_span =
-            primary_node(postfix).map_or(postfix.node().span(), CstNode::span);
+        let primary_span = postfix
+            .primary_span()
+            .unwrap_or_else(|| postfix.node().span());
         let inner_ctx = if suffixes.is_empty() {
             ctx.clone()
         } else {
@@ -1884,7 +1910,7 @@ impl<'p, 'a> BodyChecker<'p, 'a> {
             suffixes,
             next: 0,
             head: Head::Pending,
-            start,
+            start: primary_span.start(),
             end: primary_span.end(),
         });
         match primary {
@@ -1893,9 +1919,99 @@ impl<'p, 'a> BodyChecker<'p, 'a> {
                     Head::Value(Box::new(self.literal(node, inner_ctx.expected())));
                 self.step_postfix(state, None)
             }
+            Primary::Constant(receiver, interface, member) => {
+                let Some(vibra_syntax::source::TypeForm::Path {
+                    path,
+                    positional,
+                    labelled,
+                }) = interface.form()
+                else {
+                    return Step::Done(Out::error());
+                };
+                let parts = path.segments();
+                let names = parts.iter().map(|n| n.text()).collect::<Vec<_>>();
+                let Some(Entity::Interface(index)) = self.static_path(&names) else {
+                    self.report(
+                        DiagnosticCode::TypeMismatch,
+                        interface.span(),
+                        "a constant selector names an interface",
+                    );
+                    return Step::Done(Out::error());
+                };
+                let Some(data) = self.program.interfaces.get(index) else {
+                    return Step::Done(Out::error());
+                };
+                if !data.member(member.text()).is_some_and(|m| m.constant) {
+                    self.report(
+                        DiagnosticCode::TypeMismatch,
+                        member.span(),
+                        "the interface does not declare this constant",
+                    );
+                    return Step::Done(Out::error());
+                }
+                if !labelled.is_empty() || positional.len() != data.params.len() {
+                    self.report(
+                        DiagnosticCode::TypeTypeArgumentMismatch,
+                        interface.span(),
+                        "supply exactly the interface's positional type arguments",
+                    );
+                    return Step::Done(Out::error());
+                }
+                let Some(ty) = self.written(receiver) else {
+                    return Step::Done(Out::error());
+                };
+                let Some(args) = positional
+                    .iter()
+                    .map(|arg| self.written(*arg))
+                    .collect::<Option<Vec<_>>>()
+                else {
+                    return Step::Done(Out::error());
+                };
+                self.note_path(
+                    receiver.span(),
+                    member.span().end(),
+                    facts::Bound::Member(index, member.text().to_owned()),
+                );
+                let mut call = self.call_state(
+                    Callee::Contract(index, member.text().to_owned()),
+                    Vec::new(),
+                    primary_span,
+                    primary_span,
+                    None,
+                );
+                for (slot, arg) in call.assignment.iter_mut().zip(args) {
+                    *slot = Some(arg);
+                }
+                self.receiver_arrived(&mut call, &ty, receiver.span());
+                Step::Child(Task::Postfix(state), Task::Call(call))
+            }
+            Primary::Anonymous(name) => {
+                let Some(index) =
+                    self.anonymous_case(state.ctx.expected(), name.text())
+                else {
+                    let code = if state.ctx.expected().is_none() {
+                        DiagnosticCode::TypeAmbiguousInference
+                    } else {
+                        DiagnosticCode::TypeMismatch
+                    };
+                    self.report(code, primary_span, "a leading dot needs an expected anonymous enum containing this case");
+                    return Step::Done(Out::error());
+                };
+                state.head = Head::Case(index, name.text().to_owned());
+                self.step_postfix(state, None)
+            }
             Primary::Name(name) => {
                 let (head, consumed) =
                     self.name_head(name.text(), name.span(), &state.suffixes);
+                // Prefix calls start before their callee. Index the path by
+                // the enclosing expression and retain the name's own span.
+                let start = postfix.node().span().start();
+                if self.recording
+                    && start != name.span().start()
+                    && let Some(path) = self.paths.remove(&name.span().start())
+                {
+                    self.paths.insert(start, path);
+                }
                 if let Some((_, span)) = consumed
                     .checked_sub(1)
                     .and_then(|at| state.suffixes.get(at))
@@ -1908,6 +2024,8 @@ impl<'p, 'a> BodyChecker<'p, 'a> {
             }
             Primary::If(view) => {
                 let child = Task::If(Box::new(IfState {
+                    branches: view.branches().into_iter(),
+                    fallback: view.else_body(),
                     view,
                     ctx: inner_ctx,
                     stage: 0,
@@ -1927,6 +2045,7 @@ impl<'p, 'a> BodyChecker<'p, 'a> {
                     subject_node: None,
                     stage: 0,
                     lowered: Vec::new(),
+                    conditions: Vec::new(),
                     pending_pattern: None,
                     mark: 0,
                     covers: Vec::new(),
@@ -1936,6 +2055,9 @@ impl<'p, 'a> BodyChecker<'p, 'a> {
                     failed: false,
                 }));
                 Step::Child(Task::Postfix(state), child)
+            }
+            Primary::Operand(expr) => {
+                Step::Child(Task::Postfix(state), Task::Expr(expr, inner_ctx))
             }
             Primary::Do(block) => {
                 let Some(body) = block.body() else {
@@ -2076,6 +2198,19 @@ impl<'p, 'a> BodyChecker<'p, 'a> {
                     return (Head::Error, consumed + 1);
                 }
                 Entity::Interface(index) => {
+                    if program
+                        .interfaces
+                        .get(index)
+                        .and_then(|i| i.member(field.text()))
+                        .is_some_and(|m| m.constant)
+                    {
+                        self.report(
+                            DiagnosticCode::TypeMismatch,
+                            *suffix_span,
+                            "qualify this constant with the implementing type",
+                        );
+                        return (Head::Error, consumed + 1);
+                    }
                     let member = program
                         .interfaces
                         .get(index)
@@ -2183,6 +2318,9 @@ impl<'p, 'a> BodyChecker<'p, 'a> {
             state.next += 1;
             let last = state.next == state.suffixes.len();
             let callee_span = ByteSpan::new(state.start, state.end);
+            if matches!(suffix, Suffix::Call(_)) {
+                state.start = suffix_span.start();
+            }
             let whole = ByteSpan::new(state.start, suffix_span.end());
             state.end = suffix_span.end();
             let head = std::mem::replace(&mut state.head, Head::Error);
@@ -2635,7 +2773,11 @@ impl<'p, 'a> BodyChecker<'p, 'a> {
                 consequence: guard.consequence.clone()?,
             })
         };
-        let entry_guard = state.checked.entry.as_ref().and_then(with_else);
+        let entry_guard = state
+            .checked
+            .preconditions()
+            .filter_map(with_else)
+            .collect();
         let exit_guard = state.checked.exit.as_ref().and_then(|(slot, guard)| {
             Some(ExitGuard {
                 candidate: *slot,
@@ -2648,6 +2790,7 @@ impl<'p, 'a> BodyChecker<'p, 'a> {
                 let nodes = guards
                     .entry
                     .iter_mut()
+                    .chain(guards.following.iter_mut())
                     .chain(guards.exit.iter_mut().map(|(_, guard)| guard));
                 for guard in nodes {
                     substitute(&mut guard.predicate, instance);
@@ -2952,8 +3095,8 @@ impl<'p, 'a> BodyChecker<'p, 'a> {
         if let Some(module) = program.modules.get(data.module) {
             let declared = data
                 .view
-                .name()
-                .map_or(data.view.construct().span(), |name| name.span());
+                .and_then(|v| v.name())
+                .map_or(data.origin, |name| name.span());
             diagnostic = diagnostic.with_related_source(
                 module.source_id.as_ref(),
                 declared,
@@ -3235,6 +3378,9 @@ impl<'p, 'a> BodyChecker<'p, 'a> {
                         bounds.clone_from(&data.bounds);
                         bound_module = data.module;
                         let params = match &case.fields {
+                            Some(fields) if matches!(fields.as_slice(),[(key,_)] if key==vibra_ir::Case::POSITIONAL) => {
+                                fields.iter().map(|(_, ty)| ty.clone()).collect()
+                            }
                             Some(fields) => {
                                 labels = Some(
                                     fields
@@ -3963,7 +4109,16 @@ impl<'p, 'a> BodyChecker<'p, 'a> {
                     value_type,
                     construction: Construction::Case {
                         case,
-                        fields: named(written),
+                        fields: if labels.is_none() {
+                            written
+                                .into_iter()
+                                .map(|node| {
+                                    (vibra_ir::Case::POSITIONAL.to_owned(), node)
+                                })
+                                .collect()
+                        } else {
+                            named(written)
+                        },
                     },
                 })
             }
@@ -4440,10 +4595,12 @@ impl<'p, 'a> BodyChecker<'p, 'a> {
         match state.stage {
             0 => {
                 state.stage = 1;
-                let Some(condition) = state.view.condition() else {
+                let Some((condition, _)) = state.branches.as_slice().first().cloned()
+                else {
                     return Step::Done(Out::error());
                 };
-                if state.view.else_body().is_none()
+                if state.fallback.is_none()
+                    && state.branches.len() == 1
                     && matches!(state.ctx, Ctx::Value(_))
                 {
                     self.report(
@@ -4463,9 +4620,10 @@ impl<'p, 'a> BodyChecker<'p, 'a> {
                 state.stage = 2;
                 let out = input.unwrap_or_else(Out::error);
                 let condition_span = state
-                    .view
-                    .condition()
-                    .map_or(span, |condition| expr_span(&condition));
+                    .branches
+                    .as_slice()
+                    .first()
+                    .map_or(span, |(condition, _)| expr_span(condition));
                 state.condition = match (out.ty, self.program.bool_type.clone()) {
                     (Some(Type::Never), _) => {
                         self.report(
@@ -4487,7 +4645,7 @@ impl<'p, 'a> BodyChecker<'p, 'a> {
                 if state.condition.is_none() {
                     state.failed = true;
                 }
-                let Some(then_body) = state.view.then_body() else {
+                let Some((_, then_body)) = state.branches.next() else {
                     return Step::Done(Out::error());
                 };
                 let mode = BodyMode::Branch(state.ctx.clone());
@@ -4497,7 +4655,7 @@ impl<'p, 'a> BodyChecker<'p, 'a> {
             2 => {
                 state.stage = 3;
                 let then = input.unwrap_or_else(Out::error);
-                let Some(else_body) = state.view.else_body() else {
+                if state.branches.len() == 0 && state.fallback.is_none() {
                     let node = match (state.failed, state.condition.take(), then.node) {
                         (false, Some(condition), Some(then_node)) => Some(self.node(
                             IrExpr::If {
@@ -4523,9 +4681,24 @@ impl<'p, 'a> BodyChecker<'p, 'a> {
                     }
                 };
                 state.then = Some(then);
-                let child = Task::Body(Box::new(
-                    self.body_state(else_body, BodyMode::Branch(expected)),
-                ));
+                let child = if state.branches.len() > 0 {
+                    Task::If(Box::new(IfState {
+                        view: state.view,
+                        branches: std::mem::take(&mut state.branches),
+                        fallback: state.fallback.take(),
+                        ctx: expected,
+                        stage: 0,
+                        condition: None,
+                        then: None,
+                        failed: false,
+                    }))
+                } else if let Some(body) = state.fallback.take() {
+                    Task::Body(Box::new(
+                        self.body_state(body, BodyMode::Branch(expected)),
+                    ))
+                } else {
+                    return Step::Done(Out::error());
+                };
                 Step::Child(Task::If(state), child)
             }
             _ => {
@@ -4599,6 +4772,38 @@ impl<'p, 'a> BodyChecker<'p, 'a> {
             if state.subject_node.is_none() {
                 state.failed = true;
             }
+        } else if state.stage == 3 {
+            state.stage = 2;
+            let Some(arm) = state.arms.get(state.next.saturating_sub(1)).cloned()
+            else {
+                return Step::Done(Out::error());
+            };
+            let at = arm.guard().map_or(span, |g| expr_span(&g));
+            let predicate = match (out.ty, self.program.bool_type.clone()) {
+                (Some(Type::Never), _) => {
+                    self.report(
+                        DiagnosticCode::TypeUnreachableCode,
+                        at,
+                        "this arm predicate never completes",
+                    );
+                    None
+                }
+                (Some(actual), Some(expected)) => self.conform(
+                    &expected,
+                    &actual,
+                    out.node,
+                    at,
+                    DiagnosticCode::TypeMismatch,
+                ),
+                _ => None,
+            };
+            if let Some(node) = &predicate {
+                self.arm_guards.push(node.clone());
+            } else {
+                state.failed = true;
+            }
+            state.conditions.push(predicate);
+            return self.match_body(state, arm);
         } else {
             // An arm's body arrived.
             self.locals.truncate(state.mark);
@@ -4644,22 +4849,19 @@ impl<'p, 'a> BodyChecker<'p, 'a> {
                 state.patterns_failed = true;
             }
             state.pending_pattern = pattern;
-            let Some(body) = arm.body() else {
-                state.failed = true;
-                return self.step_match(state, Some(Out::error()));
-            };
-            let ctx = match &state.ctx {
-                Ctx::Stmt => Ctx::Stmt,
-                Ctx::Value(Some(expected)) => Ctx::Value(Some(expected.clone())),
-                Ctx::Value(None) => Ctx::Value(state.join.clone()),
-            };
-            let child =
-                Task::Body(Box::new(self.body_state(body, BodyMode::Branch(ctx))));
-            return Step::Child(Task::Match(state), child);
+            if let Some(guard) = arm.guard() {
+                state.stage = 3;
+                return Step::Child(
+                    Task::Match(state),
+                    Task::Expr(guard, Ctx::Value(self.program.bool_type.clone())),
+                );
+            }
+            state.conditions.push(None);
+            return self.match_body(state, arm);
         }
         if let Some(subject) = state.subject.clone()
             && !state.patterns_failed
-            && !self.match_coverage(&state.covers, &subject, span)
+            && !self.match_coverage(&state.covers, &state.conditions, &subject, span)
         {
             state.failed = true;
         }
@@ -4669,13 +4871,14 @@ impl<'p, 'a> BodyChecker<'p, 'a> {
                 let arms = std::mem::take(&mut state.lowered)
                     .into_iter()
                     .collect::<Option<Vec<_>>>();
-                arms.map(|arms| {
-                    self.node(
-                        IrExpr::Match {
-                            subject: Box::new(subject),
-                            arms,
-                            value_type,
-                        },
+                arms.and_then(|arms| {
+                    let subject_ty = state.subject.as_ref()?;
+                    self.lower_match(
+                        subject,
+                        subject_ty,
+                        arms,
+                        state.conditions,
+                        value_type,
                         span,
                     )
                 })
@@ -4689,9 +4892,130 @@ impl<'p, 'a> BodyChecker<'p, 'a> {
     /// have the shapes `covers`, reporting each unreachable arm, the first
     /// uncovered shape, or a question too large to decide. Whether nothing
     /// was reported.
+    fn match_body(
+        &mut self,
+        mut state: Box<MatchState<'a>>,
+        arm: ArmView<'a>,
+    ) -> Step<'a> {
+        let Some(body) = arm.body() else {
+            state.failed = true;
+            return self.step_match(state, Some(Out::error()));
+        };
+        let ctx = match &state.ctx {
+            Ctx::Stmt => Ctx::Stmt,
+            Ctx::Value(Some(expected)) => Ctx::Value(Some(expected.clone())),
+            Ctx::Value(None) => Ctx::Value(state.join.clone()),
+        };
+        let child = Task::Body(Box::new(self.body_state(body, BodyMode::Branch(ctx))));
+        Step::Child(Task::Match(state), child)
+    }
+
+    // Save the subject once. Each guarded arm probes the pattern before
+    // evaluating the predicate. On success, rebind the same immutable value
+    // for the body. The suffix appears exactly once, even with many guards.
+    fn lower_match(
+        &mut self,
+        subject: Node,
+        subject_ty: &Type,
+        arms: Vec<MatchArm>,
+        conditions: Vec<Option<Node>>,
+        value_type: Type,
+        span: ByteSpan,
+    ) -> Option<Node> {
+        if conditions.iter().all(Option::is_none) {
+            return Some(self.node(
+                IrExpr::Match {
+                    subject: Box::new(subject),
+                    arms,
+                    value_type,
+                },
+                span,
+            ));
+        }
+        let slot = self.new_slot(Some(subject_ty));
+        let boolean = self.program.bool_type.clone()?;
+        let read = || {
+            Box::new(self.node(
+                IrExpr::Variable {
+                    slot,
+                    value_type: subject_ty.clone(),
+                },
+                span,
+            ))
+        };
+        let choose = |arms| {
+            self.node(
+                IrExpr::Match {
+                    subject: read(),
+                    arms,
+                    value_type: value_type.clone(),
+                },
+                span,
+            )
+        };
+        let mut tail = Vec::new();
+        for (arm, guard) in arms.into_iter().zip(conditions).rev() {
+            let Some(predicate) = guard else {
+                tail.push(arm);
+                continue;
+            };
+            tail.reverse();
+            let fallback = choose(std::mem::take(&mut tail));
+            let miss = self.node(
+                IrExpr::Construct {
+                    value_type: boolean.clone(),
+                    construction: Construction::Case {
+                        case: "false".into(),
+                        fields: Vec::new(),
+                    },
+                },
+                span,
+            );
+            let condition = self.node(
+                IrExpr::Match {
+                    subject: read(),
+                    value_type: boolean.clone(),
+                    arms: vec![
+                        MatchArm {
+                            pattern: arm.pattern.clone(),
+                            body: predicate,
+                        },
+                        MatchArm {
+                            pattern: IrPattern::Discard,
+                            body: miss,
+                        },
+                    ],
+                },
+                span,
+            );
+            let branch = self.node(
+                IrExpr::If {
+                    condition: Box::new(condition),
+                    then_branch: Box::new(choose(vec![arm])),
+                    else_branch: Some(Box::new(fallback)),
+                },
+                span,
+            );
+            tail.push(MatchArm {
+                pattern: IrPattern::Discard,
+                body: branch,
+            });
+        }
+        tail.reverse();
+        Some(self.node(
+            IrExpr::Let {
+                slot: Some(slot),
+                value: Box::new(subject),
+                body: Box::new(choose(tail)),
+            },
+            span,
+        ))
+    }
+
     fn match_coverage(
         &mut self,
         covers: &[(Rc<Pat>, ByteSpan)],
+        conditions: &[Option<Node>],
         subject: &Type,
         span: ByteSpan,
     ) -> bool {
@@ -4699,8 +5023,11 @@ impl<'p, 'a> BodyChecker<'p, 'a> {
             .iter()
             .map(|(cover, _)| Rc::clone(cover))
             .collect::<Vec<_>>();
-        let coverage = match Coverage::new(self.program).match_coverage(&rows, subject)
-        {
+        let coverage = match Coverage::new(self.program).match_coverage(
+            &rows,
+            &conditions.iter().map(Option::is_some).collect::<Vec<_>>(),
+            subject,
+        ) {
             Ok(coverage) => coverage,
             Err(LimitReached) => {
                 self.too_large(span, "this `match`");
@@ -4767,6 +5094,15 @@ impl<'p, 'a> BodyChecker<'p, 'a> {
     }
 
     /// The type and case a dotted constructor path names.
+    fn anonymous_case(&self, ty: Option<&Type>, name: &str) -> Option<usize> {
+        let Type::Declared(id, _) = ty? else {
+            return None;
+        };
+        let index = self.program.type_index_of(id)?;
+        let data = self.program.types.get(index)?;
+        (data.view.is_none() && data.case(name).is_some()).then_some(index)
+    }
+
     fn case_of(&self, names: &[&str]) -> Option<(usize, String)> {
         let (case, owner) = names.split_last()?;
         let entity = self.static_path(owner)?;
@@ -4936,7 +5272,7 @@ impl<'p, 'a> BodyChecker<'p, 'a> {
         let ExprForm::Postfix(postfix) = value.form() else {
             return None;
         };
-        if !binds || !suffix_spans(postfix, self.text).is_empty() {
+        if !binds || !postfix.spanned_suffixes().is_empty() {
             return None;
         }
         let Primary::Callable(callable) = postfix.primary()? else {
@@ -4945,7 +5281,9 @@ impl<'p, 'a> BodyChecker<'p, 'a> {
         if callable.params().is_empty() {
             return None;
         }
-        let span = primary_node(postfix).map_or(postfix.node().span(), CstNode::span);
+        let span = postfix
+            .primary_span()
+            .unwrap_or_else(|| postfix.node().span());
         Some((name.text().to_owned(), name.span(), callable, span))
     }
 
@@ -5557,60 +5895,6 @@ fn trim_start(text: &str, span: ByteSpan) -> ByteSpan {
     ByteSpan::new(span.start().saturating_add(skipped), span.end())
 }
 
-fn significant(node: &CstNode) -> Vec<&CstNode> {
-    node.children()
-        .iter()
-        .filter(|child| {
-            !matches!(
-                child.kind(),
-                SyntaxKind::Whitespace
-                    | SyntaxKind::Comment
-                    | SyntaxKind::Error
-                    | SyntaxKind::Missing
-            )
-        })
-        .collect()
-}
-
-fn primary_node<'a>(postfix: Postfix<'a>) -> Option<&'a CstNode> {
-    significant(postfix.node()).first().copied()
-}
-
-/// The suffixes of a postfix form, each with its span: the parentheses of a
-/// call, or the `.` and name of a field read.
-fn suffix_spans<'a>(
-    postfix: Postfix<'a>,
-    text: &'a str,
-) -> Vec<(Suffix<'a>, ByteSpan)> {
-    let suffixes = postfix.suffixes();
-    let items = significant(postfix.node());
-    let mut spans = Vec::new();
-    let mut at = 1;
-    while let Some(item) = items.get(at) {
-        if item.kind() == SyntaxKind::Paren {
-            spans.push(item.span());
-            at += 1;
-        } else if let Some(name) = items.get(at + 1) {
-            spans.push(ByteSpan::new(item.span().start(), name.span().end()));
-            at += 2;
-        } else {
-            break;
-        }
-    }
-    let _ = text;
-    suffixes.into_iter().zip(spans).collect()
-}
-
-/// The span of an arm's pattern: from after `case` to the end of the last
-/// node before the arm's body.
 fn arm_pattern_span(arm: &ArmView<'_>) -> Option<ByteSpan> {
-    let items = significant(arm.node());
-    let pattern = items
-        .iter()
-        .skip(1)
-        .take_while(|item| item.kind() != SyntaxKind::Body)
-        .collect::<Vec<_>>();
-    let first = pattern.first()?;
-    let last = pattern.last()?;
-    Some(ByteSpan::new(first.span().start(), last.span().end()))
+    Some(arm.pattern()?.node().span())
 }

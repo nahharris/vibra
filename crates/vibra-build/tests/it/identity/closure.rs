@@ -47,7 +47,7 @@ pub(super) fn inputs(tree: &Path, record: &manifest::Manifest) {
         append(kind, path, &bytes);
         if kind == "source" && path != "deps/pair/src/unimported.vib" {
             let digest = super::digest(&bytes);
-            sources.push(format!(r#"{{sourceId: "{path}" digest: "{digest}"}}"#));
+            sources.push(format!(r#"{{sourceId = "{path}" digest = "{digest}"}}"#));
         }
     }
     append(
@@ -142,7 +142,7 @@ fn declarations(sample: &Sample) -> Vec<Row> {
         "@audit.v1",
         vec![FieldSchema::required("rows", Slot::list(row))],
     );
-    let text = format!("{{format: @audit.v1 rows: {list}}}");
+    let text = format!("{{format = @audit.v1 rows = {list}}}");
     let (read, faults) = decode(&schema, None, text.as_bytes()).into_parts();
     let read = read.unwrap_or_else(|| panic!("{faults:?}"));
     read.root()
@@ -203,27 +203,27 @@ fn changed(left: &Sample, right: &Sample) {
 
 // The recursive group is built and inspected only. Nothing executes it.
 const GROUP: &str = r#"
-interface Display
-  fn render takes {value: Self} returns text: Str endfn
-  impl I32
-    fn render takes {value: Self} returns text: Str do return "i32" endfn
+interface Display do
+  fn render {value: Self} text: Str
+  impl I32 do
+    fn render {value: Self} text: Str do return "i32" endfn
   endimpl
 endinterface
 
-fn show(T) takes {x: T} given {T: Display} returns text: Str
-  do return Display.render(x)
+fn show {x: T} text: Str generic {T} where T: Display
+  do return (Display.render x)
 endfn
 
-fn caller returns text: Str do return show(1i32) endfn
-fn ping takes {n: I32} returns r: I32 do return pong(n) endfn
-fn pong takes {n: I32} returns r: I32 do return ping(n) endfn
-fn unused returns value: U8 do return 1u8 endfn
+fn caller {} text: Str do return (show 1i32) endfn
+fn ping {n: I32} r: I32 do return (pong n) endfn
+fn pong {n: I32} r: I32 do return (ping n) endfn
+fn unused {} value: U8 do return 1u8 endfn
 "#;
 
 pub(super) fn group(profile: &Profile, root: &Path) {
     let call = MAIN.replace(
-        "return ExitCode",
-        "let _ be caller() endlet let _ be ping(0i32) endlet return ExitCode",
+        "return (ExitCode",
+        "let _ = (caller) let _ = (ping 0i32) return (ExitCode",
     );
     let source = format!("{call}{GROUP}");
     let fixture = |label: &str, text: &str| build(profile, root, label, PROJECT, text);
@@ -297,22 +297,21 @@ fn dependency_row(path: &Path) -> String {
         }
     }
     format!(
-        r#"[{{name: "pair" contentHash: "{}"}}]"#,
+        r#"[{{name = "pair" contentHash = "{}"}}]"#,
         super::digest(&data)
     )
 }
 
 pub(super) fn dependency(profile: &Profile, root: &Path) {
-    const LIB: &str = r#"{format: @project.v2 package: {name: "pair" version: "0.1.0"} targets: [{name: @pair kind: @lib root: "src"}] dependencies: [:]}"#;
-    const VALUE: &str =
-        "fn value returns n: U8 visibility @public do return 0u8 endfn\n";
+    const LIB: &str = r#"{format = @project.v2 package = {name = "pair" version = "0.1.0"} targets = [{name = @pair kind = @lib root = "src"}] dependencies = [=]}"#;
+    const VALUE: &str = "fn value {} n: U8 visibility @public do return 0u8 endfn\n";
     let project = PROJECT.replace(
-        "dependencies: [:]",
-        r#"dependencies: ["pair": {kind: @path path: "deps/pair"}]"#,
+        "dependencies = [=]",
+        r#"dependencies = ["pair" = {kind = @path path = "deps/pair"}]"#,
     );
     let source = format!(
-        "use @pair.imported enduse\n{}",
-        MAIN.replace("ExitCode(0u8)", "ExitCode(imported.value())")
+        "use @pair.imported\n{}",
+        MAIN.replace("(ExitCode 0u8)", "(ExitCode (imported.value))")
     );
     let sample = |name: &str, value: &str, unused: &str| {
         let lib = root.join(name).join("deps/pair");
@@ -320,7 +319,7 @@ pub(super) fn dependency(profile: &Profile, root: &Path) {
         fs::write(lib.join("project.vibon"), LIB).unwrap();
         fs::write(lib.join("src/unimported.vib"), unused).unwrap();
         fs::write(lib.join("src/imported.vib"),
-            "use @pair.reached enduse\nfn value returns n: U8 visibility @public do return reached.value() endfn\n").unwrap();
+            "use @pair.reached\nfn value {} n: U8 visibility @public do return (reached.value) endfn\n").unwrap();
         fs::write(lib.join("src/reached.vib"), value).unwrap();
         let built = build(profile, root, name, &project, &source);
         let record = manifest::read(&built.file).unwrap();

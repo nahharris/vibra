@@ -1,40 +1,40 @@
-use @std.assert enduse
+use @std.assert
 
-use @std.test.TestWorld enduse
+use @std.test.TestWorld
 
-use @std.fs.RelativePath enduse
+use @std.fs.RelativePath
 
 test "defaults"
-  takes {world: TestWorld}
+  {world: TestWorld}
   performs {TestWorld}
   do
-    let _ be await TestWorld.directory(world) endlet
-    let _ be await TestWorld.streams(world) endlet
-    let _ be await TestWorld.environment(world) endlet
-    let _ be await TestWorld.clocks(world) endlet
-    let _ be await TestWorld.random(world) endlet
-    let _ be await TestWorld.output(world) endlet
-    assert.true(true)
+    let _ = await (TestWorld.directory world)
+    let _ = await (TestWorld.streams world)
+    let _ = await (TestWorld.environment world)
+    let _ = await (TestWorld.clocks world)
+    let _ = await (TestWorld.random world)
+    let _ = await (TestWorld.output world)
+    (assert.true true)
 endtest
 
 test "conflict"
-  takes {world: TestWorld}
+  {world: TestWorld}
   performs {TestWorld}
   do
-    let Result.ok(value: root) be RelativePath([]) endlet
-    let _ be await TestWorld.directory(world files: [root: "x"]) endlet
+    let (Result.ok value = root) = (RelativePath [])
+    let _ = await (TestWorld.directory world files = [root = "x"])
 endtest
 
 test "after"
-  takes {world: TestWorld}
+  {world: TestWorld}
   performs {TestWorld}
   do
-    let Result.ok(value: path) be RelativePath(["a" "b"]) endlet
-    let _ be await TestWorld.directory(world files: [path: "ok"]) endlet
-    let _ be await TestWorld.streams(world stdin: "hello") endlet
-    let _ be await TestWorld.environment(world variables: ["x": "y"] arguments: ["arg"]) endlet
-    let _ be await TestWorld.clocks(world) endlet
-    let _ be await TestWorld.random(world) endlet
-    let _ be await TestWorld.output(world) endlet
-    assert.true(true)
+    let (Result.ok value = path) = (RelativePath ["a" "b"])
+    let _ = await (TestWorld.directory world files = [path = "ok"])
+    let _ = await (TestWorld.streams world stdin = "hello")
+    let _ = await (TestWorld.environment world variables = ["x" = "y"] arguments = ["arg"])
+    let _ = await (TestWorld.clocks world)
+    let _ = await (TestWorld.random world)
+    let _ = await (TestWorld.output world)
+    (assert.true true)
 endtest

@@ -15,5 +15,5 @@ verdict = "refuted"
 code = "@pattern.nonExhaustive"
 level = "@error"
 source = "src/app/main.vib"
-span = { start = 50, end = 119 }
-notes = ["Ordering.greater()"]
+span = { start = 36, end = 127 }
+notes = ["(Ordering.greater)"]

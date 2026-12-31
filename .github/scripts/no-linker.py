@@ -32,13 +32,13 @@ def stage(root):
     project = root / "project"
     shutil.copytree("conformance/cases/TOOL/V2-TOOL-build-default/tree", project)
     (project / "src/app/math.vib").write_text(
-        "fn answer returns n: I32 visibility @public do return 42i32 endfn\n",
+        "fn answer {} n: I32 visibility @public do return 42i32 endfn\n",
         encoding="utf-8",
     )
     (project / "tests").mkdir()
     (project / "tests/math.vib").write_text(
-        'use @std.assert enduse\n\nuse @app.math enduse\n\n'
-        'test "answer" do assert.equal(42i32 math.answer()) endtest\n',
+        'use @std.assert\n\nuse @app.math\n\n'
+        'test "answer" {} do (assert.equal 42i32 (math.answer)) endtest\n',
         encoding="utf-8",
     )
 
@@ -92,7 +92,7 @@ def exercise(root):
     tests = observe("test")["payload"]
     require(tests["selected"] == tests["passed"] == 1 and tests["failed"] == 0, tests)
     value = observe("eval", "@app.math.answer")["payload"]["value"]
-    require(value == "{format: @value.v2 typeInfo: @i32 value: 42i32}", value)
+    require(value == "{format = @value.v2 typeInfo = @i32 value = 42i32}", value)
     require(len(revisions) == 1 and None not in revisions, revisions)
     print("No linker: @tool.missingLinkTool, run exit 0, one test passed, eval 42i32",
           revisions.pop())

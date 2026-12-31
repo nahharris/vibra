@@ -1,7 +1,6 @@
-fn keep(U)
-  takes {value: U}
-  returns same: U
+fn keep
+  {value: U} same: U generic {U}
   do
-    let id be fn(U) takes {x: U} returns s: U do return x endfn endlet
+    let id = lambda {x: U} s: U generic {U} do return x endlambda
     return value
 endfn

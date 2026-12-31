@@ -18,7 +18,7 @@ fn format(text: &str) -> String {
 
 #[test]
 fn a_use_is_one_line_with_one_trailing_newline() {
-    assert_eq!(format("use @std.io enduse"), "use @std.io enduse\n");
+    assert_eq!(format("use @std.io"), "use @std.io\n");
     assert_eq!(
         format("use   @billing.cents\n  as   money\nenduse"),
         "use @billing.cents as money enduse\n"
@@ -28,48 +28,43 @@ fn a_use_is_one_line_with_one_trailing_newline() {
 #[test]
 fn top_level_forms_are_separated_by_one_blank_line() {
     assert_eq!(
-        format("use @a enduse use @b enduse\n\n\n\nuse @c enduse\n"),
-        "use @a enduse\n\nuse @b enduse\n\nuse @c enduse\n"
+        format("use @a use @b\n\n\n\nuse @c\n"),
+        "use @a\n\nuse @b\n\nuse @c\n"
     );
 }
 
 #[test]
 fn comments_stay_on_their_line_or_before_the_next_form() {
     assert_eq!(
-        format(
-            "// head\nuse @std.io enduse // trail\n\n\n// own line\nuse @std.fs enduse"
-        ),
-        "// head\nuse @std.io enduse // trail\n\n// own line\nuse @std.fs enduse\n"
+        format("// head\nuse @std.io // trail\n\n\n// own line\nuse @std.fs"),
+        "// head\nuse @std.io // trail\n\n// own line\nuse @std.fs\n"
     );
     assert_eq!(
-        format("// one\n\n\n// two\nuse @a enduse\n// last   "),
-        "// one\n\n// two\nuse @a enduse\n\n// last\n"
+        format("// one\n\n\n// two\nuse @a\n// last   "),
+        "// one\n\n// two\nuse @a\n\n// last\n"
     );
 }
 
 #[test]
 fn crlf_line_endings_become_lf() {
-    assert_eq!(format("use @std.io enduse\r\n"), "use @std.io enduse\n");
-    assert_eq!(
-        format("use @a enduse\r\n\r\n\r\nuse @b enduse\r\n"),
-        "use @a enduse\n\nuse @b enduse\n"
-    );
+    assert_eq!(format("use @std.io\r\n"), "use @std.io\n");
+    assert_eq!(format("use @a\r\n\r\n\r\nuse @b\r\n"), "use @a\n\nuse @b\n");
 }
 
 #[test]
 fn the_formatter_moves_no_top_level_form() {
-    let late = "type A of U8 endtype\n\nuse @std.io enduse";
+    let late = "type A of U8 endtype\n\nuse @std.io";
     assert_eq!(format(late), late);
 }
 
 #[test]
 fn a_recovered_document_is_returned_byte_for_byte() {
     for input in [
-        "use @a enduse\n???\nuse @b enduse",
+        "use @a\n???\nuse @b",
         "use @std.io endfn",
-        "use  @a  as  where  enduse",
-        "fn f returns r: I32 do match x endfn",
-        "fn f   returns r: I32 endfn",
+        "use  @a  as  await  enduse",
+        "fn f {} r: I32 do match x endfn",
+        "fn f   {} r: I32 endfn",
         "(defn main () void void)",
     ] {
         assert_eq!(format(input), input);
@@ -91,23 +86,19 @@ fn a_callable_is_laid_out_section_by_section() {
         );
         format(text)
     };
-    let canonical = "fn splitCents\n  takes {total: Cents parts: I32}\n  labelled {roundUp: Bool be false}\n  returns shares: Result(List(Cents) SplitError)\n  requires Ordered.greaterOrEqual(parts 1i32)\n    else Result.err(error: SplitError.noParts())\n  do\n    return Result.ok(value: divide(total parts roundUp: roundUp))\nendfn\n";
+    let canonical = "fn splitCents {total: Cents parts: I32 roundUp: Bool = false} shares: (Result (List Cents) SplitError)\n  requires (Ordered.greaterOrEqual parts 1i32)\n    else (Result.err error = (SplitError.noParts))\n  endrequires\n  do\n    return (Result.ok value = (divide total parts roundUp = roundUp))\nendfn\n";
     assert_eq!(valid(canonical), canonical);
     assert_eq!(
-        valid(
-            "fn next takes {value: I32} returns r: I32 do return I32.add(value 1i32) endfn"
-        ),
-        "fn next\n  takes {value: I32}\n  returns r: I32\n  do\n    return I32.add(value 1i32)\nendfn\n"
+        valid("fn next {value: I32} r: I32 do return (I32.add value 1i32) endfn"),
+        "fn next {value: I32} r: I32\n  do\n    return (I32.add value 1i32)\nendfn\n"
     );
     assert_eq!(
-        valid(
-            "let f: Fn({I32} I32) be fn takes {x: I32} returns r: I32 do return x endfn endlet"
-        ),
-        "let f: Fn({I32} I32) be\n  fn\n    takes {x: I32}\n    returns r: I32\n    do\n      return x\n  endfn\nendlet\n"
+        valid("let f: (Fn {I32} I32) = lambda {x: I32} r: I32 do return x endlambda"),
+        "let f: (Fn {I32} I32) =\n  lambda {x: I32} r: I32\n    do\n      return x\n  endlambda\n"
     );
     assert_eq!(
-        valid("test \"adds\" takes {world: World} do return void endtest"),
-        "test \"adds\"\n  takes {world: World}\n  do\n    return void\nendtest\n"
+        valid("test \"adds\" {world: World} do return void endtest"),
+        "test \"adds\" {world: World}\n  do\n    return void\nendtest\n"
     );
 }
 
@@ -121,21 +112,21 @@ fn a_block_in_a_guard_stays_in_the_guard() {
         format(text)
     };
     assert_eq!(
-        valid("fn f returns r: Void requires do true enddo do return void endfn"),
-        "fn f\n  returns r: Void\n  requires do true enddo\n  do\n    return void\nendfn\n"
+        valid("fn f {} r: Void requires block true endblock do return void endfn"),
+        "fn f {} r: Void\n  requires block true endblock\n  do\n    return void\nendfn\n"
     );
     assert_eq!(
         valid(
-            "fn f returns r: Void ensures ready else do false enddo do return void endfn"
+            "fn f {} r: Void ensures ready else block false endblock endensures do return void endfn"
         ),
-        "fn f\n  returns r: Void\n  ensures ready else do false enddo\n  do\n    return void\nendfn\n"
+        "fn f {} r: Void\n  ensures ready else block false endblock endensures\n  do\n    return void\nendfn\n"
     );
     // A block that holds a `let` is multi-line: its opener line, its body
     // one step in, and `enddo` at the opener line's indentation.
     assert_eq!(
         valid(
-            "fn f returns r: Void requires do let a be computeTheGuardValue(first second third) endlet a enddo do return void endfn"
+            "fn f {} r: Void requires block let a = (computeTheGuardValue first second third) a endblock do return void endfn"
         ),
-        "fn f\n  returns r: Void\n  requires do\n    let a be computeTheGuardValue(first second third) endlet\n    a\n  enddo\n  do\n    return void\nendfn\n"
+        "fn f {} r: Void\n  requires block\n    let a = (computeTheGuardValue first second third)\n    a\n  endblock\n  do\n    return void\nendfn\n"
     );
 }

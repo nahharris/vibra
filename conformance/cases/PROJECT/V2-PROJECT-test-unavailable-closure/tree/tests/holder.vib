@@ -1,7 +1,7 @@
-use @std.assert enduse
+use @std.assert
 
-use @app.holder enduse
+use @app.holder
 
-test "open" do assert.equal(1i32 holder.viaHolder()) endtest
+test "open" {} do (assert.equal 1i32 (holder.viaHolder)) endtest
 
-test "plain" do assert.true(true) endtest
+test "plain" {} do (assert.true true) endtest

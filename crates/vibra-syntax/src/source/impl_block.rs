@@ -44,17 +44,15 @@ impl<'a> Impl<'a> {
     /// an `interface`'s `impl` is for.
     #[must_use]
     pub fn target(&self) -> Option<TypeExpr<'a>> {
-        let children = self.node.children();
-        let contents = children
-            .get(1..children.len().saturating_sub(1))
-            .unwrap_or_default();
+        let contents = super::section::Construct::new(self.node, self.text)?.contents();
         let end = contents
             .iter()
             .position(|child| {
                 !is_trivia(child)
                     && matches!(
                         child.kind(),
-                        SyntaxKind::AssocChoice
+                        SyntaxKind::ReservedWord
+                            | SyntaxKind::AssocChoice
                             | SyntaxKind::FnDecl
                             | SyntaxKind::ProcDecl
                             | SyntaxKind::Construct

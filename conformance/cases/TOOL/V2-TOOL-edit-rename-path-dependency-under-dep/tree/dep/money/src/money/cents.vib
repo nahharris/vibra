@@ -1,12 +1,10 @@
-fn cents
-  returns r: I32
+fn cents {} r: I32
   visibility @public
   do
     return 100i32
 endfn
 
-fn twice
-  returns r: I32
+fn twice {} r: I32
   do
-    return I32.add(cents() cents())
+    return (I32.add (cents) (cents))
 endfn

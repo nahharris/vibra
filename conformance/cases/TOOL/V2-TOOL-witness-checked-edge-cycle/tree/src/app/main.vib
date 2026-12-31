@@ -1,21 +1,17 @@
 interface Display
-  fn render
-    takes {value: Self}
-    returns text: Str
-  endfn
+  do fn render
+    {value: Self} text: Str
   impl I32
-    fn render
-      takes {value: Self}
-      returns text: Str
+    do fn render
+      {value: Self} text: Str
       do
-        return a(value)
+        return (a value)
     endfn
   endimpl
 endinterface
 
 fn a
-  takes {n: I32}
-  returns text: Str
+  {n: I32} text: Str
   do
-    return Display.render(n)
+    return (Display.render n)
 endfn

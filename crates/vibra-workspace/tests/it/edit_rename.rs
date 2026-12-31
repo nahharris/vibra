@@ -191,11 +191,11 @@ fn every_bound_token_is_renamed_and_nothing_else() {
     assert_eq!(
         report,
         tree.read("src/app/report.vib")
-            .replace("math.double(4i32)", "math.twice(4i32)")
+            .replace("(math.double 4i32)", "(math.twice 4i32)")
     );
     for kept in [
         "// `double` in a comment",
-        "let double be \"double\"",
+        "let double = \"double\"",
         "return double",
         "@double",
     ] {
@@ -292,17 +292,13 @@ fn a_type_rename_changes_the_nominal_identity_of_its_members() {
     let model = staged(&proposal, "src/app/model.vib");
     assert!(!model.contains("User"), "{model}");
     assert!(
-        model.contains("type Person of {name: Str}")
-            && model.contains("Person.greet(value)")
+        model.contains("type Person = {name: Str}")
+            && model.contains("(Person.greet value)")
     );
     let greeting = staged(&proposal, "src/app/greeting.vib");
+    assert!(greeting.contains("use @app.model.Person"), "{greeting}");
     assert!(
-        greeting.contains("use @app.model.Person enduse"),
-        "{greeting}"
-    );
-    assert!(
-        greeting.contains("takes {user: Person}")
-            && greeting.contains("Person.greet(user)")
+        greeting.contains("{user: Person}") && greeting.contains("(Person.greet user)")
     );
     assert_eq!(proposal.plan.resulting_diagnostics, []);
 }
@@ -608,7 +604,7 @@ fn atk_edit_rename_apply_one_module() {
     assert_eq!(written.proposal.plan.resulting_diagnostics, []);
     assert!(
         tree.read("src/app/math.vib")
-            .contains("return twice(twice(n))")
+            .contains("return (twice (twice n))")
     );
 }
 
@@ -717,7 +713,7 @@ fn atk_edit_rename_binding_guard() {
 #[test]
 fn a_rename_record_is_an_operation() {
     let operations = decode_operations_operand(
-        "[{kind: @rename name: \"twice\" subject: @app.math.double}]",
+        "[{kind = @rename name = \"twice\" subject = @app.math.double}]",
     )
     .expect("operations");
     assert!(
@@ -863,8 +859,8 @@ fn the_binding_guard_reads_a_module_staging_lays_out_anew() {
     let tree = case_tree(INTERFACE);
     let written = tree.read("src/app/measure.vib");
     let reordered = written.replace(
-        "  returns n: I32\n  given {T: Shape}\n",
-        "  given {T: Shape}\n  returns n: I32\n",
+        "  where T: Shape\n  visibility @public\n",
+        "  visibility @public\n  where T: Shape\n",
     );
     assert_ne!(written, reordered);
     std::fs::write(tree.join("src/app/measure.vib"), reordered).expect("write");
@@ -988,7 +984,7 @@ fn a_choice_renamed_alone_no_longer_conforms() {
     assert_eq!(
         staged(&proposal, "src/app/square.vib"),
         tree.read("src/app/square.vib")
-            .replace("type Item of", "type Element of")
+            .replace("type Item =", "type Element =")
     );
     let found = codes(&proposal);
     assert!(
@@ -1004,13 +1000,15 @@ fn a_choice_renamed_alone_no_longer_conforms() {
 /// The module of the review's rename that rebinds a name (RB-02): renaming
 /// `Thing` to `T` makes the second parameter of `keep` name its type
 /// parameter.
-const GUARD_BOX: &str = "type Thing of I32\n  visibility @public\nendtype\n\nfn keep(T)\n  takes {value: T other: Thing}\n  returns same: T\n  visibility @public\n  do\n    return value\nendfn\n\nfn make\n  returns thing: Thing\n  visibility @public\n  do\n    return Thing(1i32)\nendfn\n";
+const GUARD_BOX: &str = "type Thing = I32\n  visibility @public\nendtype\n\nfn keep\n  {value: T other: Thing} same: T generic {T}\n  visibility @public\n  do\n    return value\nendfn\n\nfn make\n  {} thing: Thing\n  visibility @public\n  do\n    return (Thing 1i32)\nendfn\n";
 
 /// The other module of the guard's trees, with a body that holds nothing,
 /// a name error, a syntax error, or a type error.
 fn guard_tree(label: &str, body: Option<&str>) -> TempDir {
     let other = body.map(|body| {
-        format!("fn broken\n  returns n: I32\n  visibility @public\n  do\n    {body}\nendfn\n")
+        format!(
+            "fn broken\n  {{}} n: I32\n  visibility @public\n  do\n    {body}\nendfn\n"
+        )
     });
     let mut files = vec![("src/app/box.vib", GUARD_BOX)];
     if let Some(other) = &other {
@@ -1023,15 +1021,17 @@ fn guard_tree(label: &str, body: Option<&str>) -> TempDir {
 /// a type error.
 const GUARD_OTHERS: [Option<&str>; 4] = [
     None,
-    Some("return missing(1i32)"),
+    Some("return (missing 1i32)"),
     Some("return (1i32"),
     Some("return \"x\""),
 ];
 
 /// The rename of the guard's trees.
 fn guard_rename() -> Vec<Operation> {
-    decode_operations_operand("[{kind: @rename name: \"T\" subject: @app.box.Thing}]")
-        .expect("operations")
+    decode_operations_operand(
+        "[{kind = @rename name = \"T\" subject = @app.box.Thing}]",
+    )
+    .expect("operations")
 }
 
 /// `V2-TOOL-fix-rename-guard-beside-errors` (RB-02): the rename's answer
@@ -1076,7 +1076,7 @@ fn v2_tool_fix_rename_guard_beside_errors() {
             stated,
             [(
                 DiagnosticCode::NameRedeclaration,
-                vibra_diagnostics::ByteSpan::new(52, 53),
+                vibra_diagnostics::ByteSpan::new(90, 91),
                 vec![vibra_diagnostics::ByteSpan::new(5, 6)],
             )],
             "{other:?}"

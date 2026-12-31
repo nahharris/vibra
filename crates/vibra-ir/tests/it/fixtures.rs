@@ -51,14 +51,14 @@ pub(crate) fn path(library: Library) -> &'static str {
 /// arguments' encodings.
 pub(crate) fn declared(library: Library, arguments: &str) -> String {
     format!(
-        "{{kind: @declared path: @{} seed: \"{SEED}\" arguments: [{arguments}]}}",
+        "{{kind = @declared path = @{} seed = \"{SEED}\" arguments = [{arguments}]}}",
         path(library)
     )
 }
 
 /// `{kind: @declared …}` of the declaration at `path`, with no arguments.
 pub(crate) fn example(path: &str) -> String {
-    format!("{{kind: @declared path: @{path} seed: \"{SEED}\" arguments: []}}")
+    format!("{{kind = @declared path = @{path} seed = \"{SEED}\" arguments = []}}")
 }
 
 pub(crate) fn library_type(library: Library, arguments: Vec<Type>) -> Type {
@@ -235,7 +235,7 @@ pub(crate) fn function(
         signature,
         defaults: Vec::new(),
         body: FunctionBody::Expr(Box::new(body)),
-        entry_guard: None,
+        entry_guard: Vec::new(),
         exit_guard: None,
         slot_count,
         origin: origin(),

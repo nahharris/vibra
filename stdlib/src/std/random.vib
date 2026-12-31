@@ -4,29 +4,27 @@
 // both are the implementation of a sealed grant only, so an `impl` supplies
 // them.
 
-use @std.policy.GrantLimits enduse
+use @std.policy.GrantLimits
 
-type RandomError
-  case unavailable
-  case denied
-  case limitExceeded
-  case unsupported
-  case outcomeUnknown
+type RandomError = enum {
+  unavailable: {}
+  denied: {}
+  limitExceeded: {}
+  unsupported: {}
+  outcomeUnknown: {}
+}
   visibility @public
 endtype
 
 interface RandomBytes
   visibility @public
-  proc generate
-    takes {grant: Self count: U64}
-    returns outcome: Result(Bytes RandomError)
-    external @host
-    symbol "random.generateBytes"
-  endproc
-  fn limit
-    takes {grant: Self limits: GrantLimits}
-    returns narrowed: Self
-    external @compiler
-    symbol "grant.limit"
-  endfn
+  do
+    proc generate {grant: Self count: U64} outcome: (Result Bytes RandomError)
+      external @host
+      symbol "random.generateBytes"
+    endproc
+    fn limit {grant: Self limits: GrantLimits} narrowed: Self
+      external @compiler
+      symbol "grant.limit"
+    endfn
 endinterface

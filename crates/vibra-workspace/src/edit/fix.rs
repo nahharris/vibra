@@ -23,7 +23,7 @@
 //!   the later repeat of a row or of a target's `effects` list as the check
 //!   decides it by what the entries resolve to, whatever their spelling; the
 //!   set the row or list names is unchanged.
-//! - `@module.missingRequiredImport` inserts `use @std.assert enduse` into
+//! - `@module.missingRequiredImport` inserts `use @std.assert` into
 //!   the test module, in sorted position in its import block; the checker
 //!   withholds it where the module already binds `assert`, so no such
 //!   diagnostic offers it there.
@@ -42,7 +42,7 @@ use crate::semantic::check_snapshot;
 use crate::slot::{self, SlotKind, SlotRefusal, Subject, parse_subject};
 
 /// The import the fix of `@module.missingRequiredImport` inserts.
-pub const ASSERT_IMPORT: &str = "use @std.assert enduse";
+pub const ASSERT_IMPORT: &str = "use @std.assert";
 
 /// The deriver of `fix`: the change of the one safe fix applicable at the
 /// operation's subject, computed against `capture`.

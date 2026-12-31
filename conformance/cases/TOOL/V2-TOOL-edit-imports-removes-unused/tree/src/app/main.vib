@@ -1,10 +1,10 @@
-use @app.model enduse
+use @app.model
 
 // Strings.
-use @std.str enduse
+use @std.str
 
 fn origin
-  returns cents: model.Cents
+  {} cents: model.Cents
   do
-    return model.Cents(0i32)
+    return (model.Cents 0i32)
 endfn

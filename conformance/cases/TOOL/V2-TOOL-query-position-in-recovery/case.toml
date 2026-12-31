@@ -7,7 +7,7 @@ description = "05-tooling.md#structural-position-and-semantic-envelope: a closer
 [inputs]
 tree = "tree"
 project = "tree/project.vibon"
-subject = 'src/app/stray.vib:45'
+subject = 'src/app/stray.vib:40'
 include = ["syntax"]
 
 [expect]

@@ -410,10 +410,11 @@ fn call(
             Err(ArgumentRefusal::Limit(limit)) => return Ok(limited(limit, limits)),
         }
     }
-    if let Some(predicate) = result.bare_requires(index)
-        && let Some(stopped) = discharge(set, function, signature, predicate, &values)?
-    {
-        return Ok(stopped);
+    for predicate in result.bare_requires(index) {
+        if let Some(stopped) = discharge(set, function, signature, predicate, &values)?
+        {
+            return Ok(stopped);
+        }
     }
     let node = |expr| Node::new(expr, function.origin.clone());
     let expr = Expr::Call {
@@ -1106,7 +1107,12 @@ fn decode_declared<'d>(
             let declared = definition
                 .case(case)
                 .ok_or_else(|| format!("`@{case}` is no case of this type"))?;
-            let (names, children) = if declared.fields.is_empty() {
+            let (names, children) = if let Some(arg) = declared.positional() {
+                (
+                    vec![vibra_ir::Case::POSITIONAL.to_owned()],
+                    vec![(field(fields, "argument")?, arg.instantiate(arguments))],
+                )
+            } else if declared.fields.is_empty() {
                 (Vec::new(), Vec::new())
             } else {
                 let written = record(field(fields, "payload")?)?;

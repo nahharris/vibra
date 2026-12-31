@@ -1,9 +1,7 @@
-use @app.model.User enduse
+use @app.model.User
 
-fn hello
-  takes {user: User}
-  returns text: Str
+fn hello {user: User} text: Str
   visibility @public
   do
-    return User.greet(user)
+    return (User.greet user)
 endfn

@@ -1,2 +1,2 @@
-fn main returns r: {I32 I32} do return {first([]) first([7i32 8i32])} endfn
-fn first takes {items: List(I32)} returns r: I32 do let Option.some(value: head) be items(0u64) else return 0i32 endlet return head endfn
+fn main {} r: {I32 I32} do return {(first []) (first [7i32 8i32])} endfn
+fn first {items: (List I32)} r: I32 do let (Option.some value = head) = (items 0u64) otherwise return 0i32 endlet return head endfn

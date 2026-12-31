@@ -1,1 +1,1 @@
-type A of (U8) endtype
+type A = (U8)

@@ -1,20 +1,19 @@
-use @std.process.ExitCode enduse
+use @std.process.ExitCode
 
-use @std.random.RandomBytes enduse
+use @std.random.RandomBytes
 
-use @std.time.MonotonicClock enduse
+use @std.time.MonotonicClock
 
-use @std.time.WallClock enduse
+use @std.time.WallClock
 
 proc main
-  takes {mono: MonotonicClock random: RandomBytes wall: WallClock}
-  returns code: ExitCode
+  {mono: MonotonicClock random: RandomBytes wall: WallClock} code: ExitCode
   performs {MonotonicClock RandomBytes WallClock}
   do
-    let _ be await MonotonicClock.read(mono) endlet
-    let _ be await WallClock.read(wall) endlet
-    let _ be await RandomBytes.generate(random 0u64) endlet
-    let _ be await MonotonicClock.read(mono) endlet
-    let _ be await RandomBytes.generate(random 3u64) endlet
-    return ExitCode(0u8)
+    let _ = await (MonotonicClock.read mono)
+    let _ = await (WallClock.read wall)
+    let _ = await (RandomBytes.generate random 0u64)
+    let _ = await (MonotonicClock.read mono)
+    let _ = await (RandomBytes.generate random 3u64)
+    return (ExitCode 0u8)
 endproc

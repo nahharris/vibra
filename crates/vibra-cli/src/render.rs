@@ -696,7 +696,7 @@ mod tests {
                 "a".repeat(64),
                 "b".repeat(32)
             )),
-            manifest: Some(format!("{{format: @build.v3 text: \"{text}\"}}")),
+            manifest: Some(format!("{{format = @build.v3 text = \"{text}\"}}")),
             semantic_identity: Some(digest.clone()),
             artifact_identity: Some(digest),
         }));

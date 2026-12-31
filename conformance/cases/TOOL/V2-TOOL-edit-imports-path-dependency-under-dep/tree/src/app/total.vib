@@ -1,8 +1,7 @@
-use @money.cents enduse
+use @money.cents
 
-fn total
-  returns r: I32
+fn total {} r: I32
   visibility @public
   do
-    return cents.cents()
+    return (cents.cents)
 endfn

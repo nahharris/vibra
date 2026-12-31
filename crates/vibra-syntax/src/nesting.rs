@@ -29,7 +29,7 @@ use crate::source::keyword::closer_of;
 /// The construct openers whose constructs are forms: those of expressions
 /// and statements. `type`, `interface`, `impl`, `use`, and `test` only open
 /// declarations.
-const FORM_OPENERS: &[&str] = &["do", "if", "match", "let", "fn", "proc"];
+const FORM_OPENERS: &[&str] = &["block", "if", "match", "let", "lambda", "procLambda"];
 
 /// The prefix words of `expr` and `unary`.
 const PREFIXES: &[&str] = &["return", "try", "await"];

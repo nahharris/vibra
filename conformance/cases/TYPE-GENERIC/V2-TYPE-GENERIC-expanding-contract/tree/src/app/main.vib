@@ -1,19 +1,16 @@
-fn main returns r: I32 do return 1i32 endfn
+fn main {} r: I32 do return 1i32 endfn
 
 interface Grow
-  fn grow
-    takes {value: Self}
-    returns n: I32
-  endfn
+  do fn grow
+    {value: Self} n: I32
 endinterface
 
-type Box(T) of T
-  impl Grow
-    fn grow
-      takes {value: Self}
-      returns n: I32
+type Box = T generic {T}
+  do impl Grow
+    do fn grow
+      {value: Self} n: I32
       do
-        return Grow.grow(Box(value))
+        return (Grow.grow (Box value))
     endfn
   endimpl
 endtype

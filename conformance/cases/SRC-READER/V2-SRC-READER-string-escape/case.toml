@@ -13,14 +13,14 @@ verdict = "refuted"
 [[expect.diagnostics]]
 code = "@syntax.invalidStringLiteral"
 level = "@error"
-span = { start = 4, end = 8 }
+span = { start = 5, end = 9 }
 
 [[expect.diagnostics]]
 code = "@syntax.invalidStringLiteral"
 level = "@error"
-span = { start = 12, end = 22 }
+span = { start = 14, end = 24 }
 
 [[expect.diagnostics]]
 code = "@syntax.invalidStringLiteral"
 level = "@error"
-span = { start = 26, end = 38 }
+span = { start = 29, end = 41 }

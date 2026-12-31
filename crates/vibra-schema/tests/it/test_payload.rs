@@ -381,7 +381,7 @@ fn a_test_item_carries_its_host_events() {
             "root": 3
         },
         "args": ["[\"note.txt\"]"],
-        "result": "{kind: @enum}"
+        "result": "{kind = @enum}"
     }))];
     let good = run(CommandOutcome::Ok, Status::Passed, vec![item]);
     validate_command_result(&good).expect("a host event validates");

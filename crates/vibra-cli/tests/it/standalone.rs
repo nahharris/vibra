@@ -10,10 +10,9 @@ use serde_json::Value;
 
 use crate::support::{BINARY, ENTRY, TempDir, VIBRA, single_document};
 
-const MATH: &str =
-    "fn answer returns n: I32 visibility @public do return 42i32 endfn\n";
-const TEST: &str = "use @std.assert enduse\n\nuse @app.math enduse\n\n\
-    test \"answer\" do assert.equal(42i32 math.answer()) endtest\n";
+const MATH: &str = "fn answer {} n: I32 visibility @public do return 42i32 endfn\n";
+const TEST: &str = "use @std.assert\n\nuse @app.math\n\n\
+    test \"answer\" {} do (assert.equal 42i32 (math.answer)) endtest\n";
 
 fn observe(cli: &Path, project: &TempDir, arguments: &[&str]) -> Value {
     let output = Command::new(cli)
@@ -63,7 +62,7 @@ fn standalone_interpreter_commands_need_no_installed_toolchain() {
     assert_eq!(test["payload"]["tests"][0]["result"], "@test.passed");
     assert_eq!(
         eval["payload"]["value"],
-        "{format: @value.v2 typeInfo: @i32 value: 42i32}"
+        "{format = @value.v2 typeInfo = @i32 value = 42i32}"
     );
     assert_eq!(fs::read_dir(bin.path()).unwrap().count(), 1);
 }

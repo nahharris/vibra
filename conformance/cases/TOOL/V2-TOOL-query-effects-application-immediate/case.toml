@@ -7,7 +7,7 @@ description = "05-tooling.md#effect-and-authority-projections: the immediate row
 [inputs]
 tree = "tree"
 project = "tree/project.vibon"
-subject = 'src/app/main.vib:328'
+subject = 'src/app/main.vib:267'
 include = ["effects"]
 [expect]
 verdict = "accepted"

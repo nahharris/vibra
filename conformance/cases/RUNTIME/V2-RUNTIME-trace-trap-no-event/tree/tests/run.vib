@@ -1,16 +1,16 @@
-use @std.assert enduse
+use @std.assert
 
-use @std.test.TestWorld enduse
+use @std.test.TestWorld
 
-use @std.io.StdoutText enduse
+use @std.io.StdoutText
 
-use @app.main enduse
+use @app.main
 
 test "exhausts"
-  takes {world: TestWorld}
+  {world: TestWorld}
   performs {TestWorld StdoutText}
   do
-    let {stdoutText: out} be await TestWorld.streams(world) endlet
-    assert.equal(Result.ok(value: void) await StdoutText.write(out "a"))
-    let _ be await main.spin() endlet
+    let {stdoutText = out} = await (TestWorld.streams world)
+    (assert.equal (Result.ok value = void) await (StdoutText.write out "a"))
+    let _ = await (main.spin)
 endtest

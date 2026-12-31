@@ -1,3 +1,3 @@
-fn main returns r: {Str Str} do return {f(0i32) f(1i32)} endfn
-let zero: I32 be 0i32 endlet
-fn f takes {n: I32} returns r: Str do match n case zero return "z" case _ return "n" endmatch endfn
+fn main {} r: {Str Str} do return {(f 0i32) (f 1i32)} endfn
+let zero: I32 = 0i32
+fn f {n: I32} r: Str do match n case zero do return "z" endcase case _ do return "n" endcase endmatch endfn

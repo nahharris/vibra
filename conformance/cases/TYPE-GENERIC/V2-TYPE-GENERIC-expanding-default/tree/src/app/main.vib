@@ -1,14 +1,13 @@
-fn main returns r: Void do return Walk.go(Seed(0u8) 1u8) endfn
+fn main {} r: Void do return (Walk.go (Seed 0u8) 1u8) endfn
 
 interface Walk
-  fn go(T)
-    takes {x: Self item: T}
-    returns r: Void
+  do fn go
+    {x: Self item: T} r: Void generic {T}
     do
-      return Walk.go(x [item])
+      return (Walk.go x [item])
   endfn
 endinterface
 
-type Seed of U8
-  impl Walk endimpl
+type Seed = U8
+  do impl Walk
 endtype

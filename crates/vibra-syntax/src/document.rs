@@ -429,8 +429,8 @@ mod cache_tests {
     #[test]
     fn replacing_one_document_charges_only_its_retained_bytes() {
         with_source_cache(|| {
-            let a = b"type Box of I32 endtype";
-            let b = b"type Box of U32 endtype";
+            let a = b"type Box = I32";
+            let b = b"type Box = U32";
             let capacity = a.len();
             TREES.with_borrow_mut(|slot| slot.as_mut().unwrap().remaining = capacity);
             let first = parse_source(Some("a"), a);
@@ -453,7 +453,7 @@ mod cache_tests {
     #[test]
     fn reuse_requires_same_mode_identity_and_bytes() {
         let parse = |id, bytes| parse_source(Some(id), bytes);
-        let source = b"type Box of I32 endtype";
+        let source = b"type Box = I32";
         let first = with_source_cache(|| {
             let first = parse("a", source);
             let same = |doc: &Document| {
@@ -468,7 +468,7 @@ mod cache_tests {
                     standard_library: true
                 }
             )));
-            assert!(!same(&parse("a", b"type Box of U32 endtype")));
+            assert!(!same(&parse("a", b"type Box = U32")));
             assert!(!parse("a", b"type").diagnostics().is_empty());
             first
         });
@@ -486,7 +486,7 @@ mod edit_tests {
 
     #[test]
     fn relex_preserves_the_full_parse_and_old_snapshot() {
-        let original = "fn leaf returns r: U64 do return 511u64 endfn\n";
+        let original = "fn leaf {} r: U64 do return 511u64 endfn\n";
         for (from, to, shared) in [
             ("511", "510", true),
             ("511", "123", true),

@@ -156,7 +156,7 @@ impl<'a> Walker<'_, 'a, '_> {
         for (name, _, _) in view.labelled() {
             self.bind(scope, name, &mut Vec::new());
         }
-        if let Some(guard) = view.requires() {
+        for guard in view.preconditions() {
             self.guard(scope, guard);
         }
         self.frames.push();
@@ -266,7 +266,11 @@ impl<'a> Walker<'_, 'a, '_> {
                 self.value_path(scope, &parts);
                 applied = fields;
             }
-            Some(Primary::Literal(_)) | None => {}
+            Some(Primary::Constant(receiver, interface, _)) => {
+                self.type_expr(scope, receiver, Position::Type);
+                self.type_expr(scope, interface, Position::Interface);
+            }
+            Some(Primary::Anonymous(_) | Primary::Literal(_)) | None => {}
             Some(Primary::Tuple(items) | Primary::List(items)) => {
                 for item in items {
                     self.expr(scope, item);
@@ -284,10 +288,8 @@ impl<'a> Walker<'_, 'a, '_> {
                 }
             }
             Some(Primary::If(view)) => {
-                if let Some(condition) = view.condition() {
+                for (condition, body) in view.branches() {
                     self.expr(scope, condition);
-                }
-                if let Some(body) = view.then_body() {
                     self.scoped(scope, body);
                 }
                 if let Some(body) = view.else_body() {
@@ -303,12 +305,16 @@ impl<'a> Walker<'_, 'a, '_> {
                     if let Some(pattern) = arm.pattern() {
                         self.pattern(scope, pattern, &mut Vec::new());
                     }
+                    if let Some(guard) = arm.guard() {
+                        self.expr(scope, guard);
+                    }
                     if let Some(body) = arm.body() {
                         self.statements(scope, body);
                     }
                     self.frames.pop();
                 }
             }
+            Some(Primary::Operand(expr)) => self.expr(scope, expr),
             Some(Primary::Do(view)) => {
                 if let Some(body) = view.body() {
                     self.scoped(scope, body);
@@ -479,7 +485,9 @@ impl<'a> Walker<'_, 'a, '_> {
                     positional,
                     labelled,
                 } => {
-                    self.value_path(scope, &path.segments());
+                    if !path.anonymous() {
+                        self.value_path(scope, &path.segments());
+                    }
                     stack
                         .extend(labelled.into_iter().rev().map(|(_, pattern)| pattern));
                     stack.extend(positional.into_iter().rev());

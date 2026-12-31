@@ -1,23 +1,20 @@
 interface Show
-  fn render
-    takes {value: Self}
-    returns text: U8
-  endfn
+  do fn render
+    {value: Self} text: U8
 endinterface
 
 fn seven
-  returns n: U8
+  {} n: U8
   do
     return 7u8
 endfn
 
-type Name of U8
-  impl Show
-    fn render
-      takes {value: Self}
-      returns text: U8
+type Name = U8
+  do impl Show
+    do fn render
+      {value: Self} text: U8
       do
-        return seven()
+        return (seven)
     endfn
   endimpl
 endtype

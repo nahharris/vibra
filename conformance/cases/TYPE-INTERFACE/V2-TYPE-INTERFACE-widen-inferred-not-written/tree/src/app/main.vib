@@ -1,37 +1,32 @@
-fn main returns r: I32 do return 1i32 endfn
+fn main {} r: I32 do return 1i32 endfn
 
 fn pick
-  takes {b: Bool user: User celsius: Celsius}
-  returns r: I32
+  {b: Bool user: User celsius: Celsius} r: I32
   do
-    let x be if b then user else celsius endif endlet
+    let x = if b do user else celsius endif
     return 1i32
 endfn
 
 interface Printable
-  fn render
-    takes {value: Self}
-    returns text: Str
-  endfn
+  do fn render
+    {value: Self} text: Str
 endinterface
-type UserId of U64 endtype
+type UserId = U64
 
-type User of {name: Str id: UserId}
-  impl Printable
-    fn render
-      takes {value: Self}
-      returns text: Str
+type User = {name: Str id: UserId}
+  do impl Printable
+    do fn render
+      {value: Self} text: Str
       do
-        let User(name: name id: _) be value endlet
+        let (User name = name id = _) = value
         return name
     endfn
   endimpl
 endtype
-type Celsius of I32
-  impl Printable
-    fn render
-      takes {value: Self}
-      returns text: Str
+type Celsius = I32
+  do impl Printable
+    do fn render
+      {value: Self} text: Str
       do
         return "warm"
     endfn

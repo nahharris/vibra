@@ -1,8 +1,8 @@
-let half: I32 be 5i32 endlet
+let half: I32 = 5i32
 
-fn f takes {p: I32} returns r: I32 do
+fn f {p: I32} r: I32 do
   return match p
-    case half 1i32
-    case _ 0i32
+    case half do 1i32 endcase
+    case _ do 0i32 endcase
   endmatch
 endfn

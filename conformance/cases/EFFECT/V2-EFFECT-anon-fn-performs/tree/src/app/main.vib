@@ -1,30 +1,28 @@
 interface Log
-  proc append
-    takes {log: Self entry: Str}
-    returns done: Void
-  endproc
+  do proc append
+    {log: Self entry: Str} done: Void
 endinterface
 
 interface Clock
-  proc now takes {clock: Self} returns at: I64 endproc
+  do proc now {clock: Self} at: I64
 endinterface
 
 interface Shown
-  fn show takes {value: Self} returns text: Str endfn
+  do fn show {value: Self} text: Str
 endinterface
 
-type Memory of {lines: List(Str)}
-  impl Log
-    proc append takes {log: Self entry: Str} returns done: Void do
+type Memory = {lines: (List Str)}
+  do impl Log
+    do proc append {log: Self entry: Str} done: Void do
       return void
     endproc
   endimpl
   impl Clock
-    proc now takes {clock: Self} returns at: I64 do return 0i64 endproc
+    do proc now {clock: Self} at: I64 do return 0i64 endproc
   endimpl
 endtype
 
-proc note takes {m: Memory} returns done: Void performs {Log} do
-  return await Log.append(m "x")
+proc note {m: Memory} done: Void performs {Log} do
+  return await (Log.append m "x")
 endproc
-fn pick returns r: I32 do let f be fn takes {line: Str} returns d: Void performs {Log} do return void endfn endlet return 1i32 endfn
+fn pick {} r: I32 do let f = lambda {line: Str} d: Void performs {Log} do return void endlambda return 1i32 endfn

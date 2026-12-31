@@ -17,4 +17,4 @@ verdict = "refuted"
 code = "@contract.refuted"
 level = "@error"
 source = "src/app/math.vib"
-span = { start = 116, end = 139 }
+span = { start = 89, end = 113 }

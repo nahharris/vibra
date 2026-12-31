@@ -13,26 +13,24 @@ use serde_json::{Value, json};
 use crate::support::{BINARY, ENTRY, LIBRARY, TempDir, codes, envelope_in};
 
 /// A test module that reaches `@app.main`.
-const TESTS: &str = "use @std.assert enduse\n\nuse @app.main enduse\n\ntest \"t\" do assert.equal(1i32 1i32) endtest\n";
+const TESTS: &str = "use @std.assert\n\nuse @app.main\n\ntest \"t\" {} do (assert.equal 1i32 1i32) endtest\n";
 
 /// A constant construction of `Big` whose `where` predicate takes 2^30
 /// calls to evaluate: past the reduction limit of one compile-time
 /// evaluation.
 fn reductions() -> String {
     let mut source = String::from(
-        "type Big of I32 where fn takes {raw: I32} returns ok: Bool do return f30(raw) endfn endtype\n\
-         fn f0 takes {x: I32} returns r: Bool do return Ordered.greater(x 0i32) endfn\n",
+        "type Big = I32 invariant lambda {raw: I32} ok: Bool do return (f30 raw) endlambda endtype\n\
+         fn f0 {x: I32} r: Bool do return (Ordered.greater x 0i32) endfn\n",
     );
     for level in 1..=30 {
         let below = level - 1;
         let _ = writeln!(
             source,
-            "fn f{level} takes {{x: I32}} returns r: Bool do return Bool.and(f{below}(x) f{below}(x)) endfn"
+            "fn f{level} {{x: I32}} r: Bool do return (Bool.and (f{below} x) (f{below} x)) endfn"
         );
     }
-    source.push_str(
-        "fn big returns r: I32 do let b be Big(1i32) endlet return 0i32 endfn\n",
-    );
+    source.push_str("fn big {} r: I32 do let b = (Big 1i32) return 0i32 endfn\n");
     source
 }
 
@@ -45,13 +43,13 @@ fn derivations() -> String {
         .join(" ");
     let mut body = String::new();
     for k in 0..79 {
-        let _ = write!(body, "if Ordered.lessOrEqual(a{k} a{}) then ", k + 1);
+        let _ = write!(body, "if (Ordered.lessOrEqual a{k} a{}) do ", k + 1);
     }
-    body.push_str("return leReq(a0 a79)");
+    body.push_str("return (leReq a0 a79)");
     body.push_str(&" endif".repeat(79));
     format!(
-        "fn leReq takes {{a: I32 b: I32}} returns r: I32\n  requires Ordered.lessOrEqual(a b)\n  do return a\nendfn\n\
-         fn f takes {{{parameters}}} returns r: I32\n  do\n    {body}\n    return 0i32\nendfn\n"
+        "fn leReq {{a: I32 b: I32}} r: I32\n  requires (Ordered.lessOrEqual a b)\n  do return a\nendfn\n\
+         fn f {{{parameters}}} r: I32\n  do\n    {body}\n    return 0i32\nendfn\n"
     )
 }
 
@@ -124,21 +122,21 @@ fn run_names_the_compile_time_reduction_limit() {
 
 /// A procedure that awaits itself in tail position without end, and a test
 /// that awaits it: past the 100,000,000 reductions of one test item.
-const SPINS: &str = "proc spin takes {n: U64} returns done: Void do\n  \
-                     return await spin(U64.add(n 1u64))\nendproc\n\n\
-                     test \"spins\" do\n  await spin(0u64)\nendtest\n";
+const SPINS: &str = "proc spin {n: U64} done: Void do\n  \
+                     return await (spin (U64.add n 1u64))\nendproc\n\n\
+                     test \"spins\" {} do\n  await (spin 0u64)\nendtest\n";
 
 /// The envelope of `vibra --format json test` over the test module
 /// `tests/run.vib` holding the assert import and `body`.
 fn test_items(label: &str, body: &str) -> Value {
-    let module = format!("use @std.assert enduse\n\n{body}");
+    let module = format!("use @std.assert\n\n{body}");
     let directory = TempDir::project(
         label,
         LIBRARY,
         &[
             (
                 "src/app/main.vib",
-                "fn answer returns r: I32 do return 42i32 endfn\n",
+                "fn answer {} r: I32 do return 42i32 endfn\n",
             ),
             ("tests/run.vib", &module),
         ],
@@ -149,18 +147,18 @@ fn test_items(label: &str, body: &str) -> Value {
 /// The probe of RQ-03 (step 27 review): a test whose item awaits about
 /// 97,000 test-world operations, each one an event of its audit trace, so the
 /// item reaches its work limit and its envelope passes the output bound.
-const WALL: &str = "use @std.test.TestWorld enduse\n\nuse @std.time.WallClock enduse\n\n\
-                    test \"wall\" takes {world: TestWorld} performs {TestWorld WallClock} do\n  \
-                    let {wall: w} be await TestWorld.clocks(world) endlet\n  \
-                    await wallOuter(w 450u64)\nendtest\n\n\
-                    proc wallInner takes {g: WallClock k: U64} returns done: Void performs {WallClock} do\n  \
-                    if Equatable.equal(k 0u64) then return void endif\n  \
-                    let _ be await WallClock.read(g) endlet\n  \
-                    return await wallInner(g U64.sub(k 1u64))\nendproc\n\n\
-                    proc wallOuter takes {g: WallClock j: U64} returns done: Void performs {WallClock} do\n  \
-                    if Equatable.equal(j 0u64) then return void endif\n  \
-                    await wallInner(g 450u64)\n  \
-                    return await wallOuter(g U64.sub(j 1u64))\nendproc\n";
+const WALL: &str = "use @std.test.TestWorld\n\nuse @std.time.WallClock\n\n\
+                    test \"wall\" {world: TestWorld} performs {TestWorld WallClock} do\n  \
+                    let {wall = w} = await (TestWorld.clocks world)\n  \
+                    await (wallOuter w 450u64)\nendtest\n\n\
+                    proc wallInner {g: WallClock k: U64} done: Void performs {WallClock} do\n  \
+                    if (Equatable.equal k 0u64) do return void endif\n  \
+                    let _ = await (WallClock.read g)\n  \
+                    return await (wallInner g (U64.sub k 1u64))\nendproc\n\n\
+                    proc wallOuter {g: WallClock j: U64} done: Void performs {WallClock} do\n  \
+                    if (Equatable.equal j 0u64) do return void endif\n  \
+                    await (wallInner g 450u64)\n  \
+                    return await (wallOuter g (U64.sub j 1u64))\nendproc\n";
 
 /// RQ-03: the envelope that replaces one past the output bound keeps every
 /// limit the run reached, `testReductions` before `outputBytes` in the order
@@ -169,14 +167,14 @@ const WALL: &str = "use @std.test.TestWorld enduse\n\nuse @std.time.WallClock en
 /// format of the same run answers. The counts are kept.
 #[test]
 fn an_exhausted_envelope_keeps_every_limit_and_the_suite_result() {
-    let module = format!("use @std.assert enduse\n\n{WALL}");
+    let module = format!("use @std.assert\n\n{WALL}");
     let directory = TempDir::project(
         "limit-test-exhausted-envelope",
         LIBRARY,
         &[
             (
                 "src/app/main.vib",
-                "fn one returns r: I32 do return 1i32 endfn\n",
+                "fn one {} r: I32 do return 1i32 endfn\n",
             ),
             ("tests/main.vib", &module),
         ],

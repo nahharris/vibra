@@ -1,19 +1,18 @@
-type Pair of {U8 U8}
-  where ascending
+type Pair = {U8 U8}
+  invariant ascending
 endtype
 
 fn ascending
-  takes {p: {U8 U8}}
-  returns ok: Bool
+  {p: {U8 U8}} ok: Bool
   do
-    let {a b} be p endlet
-    return Ordered.less(a b)
+    let {a b} = p
+    return (Ordered.less a b)
 endfn
 
-fn make returns r: Pair do
-  return Pair(2u8 1u8)
+fn make {} r: Pair do
+  return (Pair 2u8 1u8)
 endfn
 
-fn fine returns r: U8 do
+fn fine {} r: U8 do
   return 1u8
 endfn

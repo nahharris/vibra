@@ -1189,7 +1189,7 @@ fn observe_native_root(
 }
 
 /// The document of the default world, in which a case that declares none runs.
-const DEFAULT_WORLD: &[u8] = b"{format: @hostWorld.v2}";
+const DEFAULT_WORLD: &[u8] = b"{format = @hostWorld.v2}";
 
 /// What the build of one case gave.
 #[derive(Clone, Debug)]

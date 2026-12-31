@@ -1,1 +1,1 @@
-{format: @value.v2 typeInfo: @i32 value: 9i32}
+{format = @value.v2 typeInfo = @i32 value = 9i32}

@@ -7,7 +7,7 @@ description = "05-tooling.md#workspace-queries: a position in a module of a @pat
 [inputs]
 tree = "tree"
 project = "tree/project.vibon"
-subject = 'money/src/money/cents.vib:36'
+subject = 'money/src/money/cents.vib:31'
 
 [expect]
 verdict = "accepted"

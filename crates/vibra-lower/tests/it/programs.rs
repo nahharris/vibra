@@ -259,7 +259,7 @@ fn grant_interface() -> InterfaceDefinition {
 /// candidate of an exit guard is slot `0`.
 fn guarded(entry_guard: Option<Guard>, exit_guard: Option<Guard>) -> CheckedProgram {
     let mut entry = main_function(refused_type(), lit(1), 1);
-    entry.entry_guard = entry_guard;
+    entry.entry_guard = entry_guard.into_iter().collect();
     entry.exit_guard = exit_guard.map(|guard| ExitGuard {
         candidate: 0,
         guard,
@@ -348,7 +348,7 @@ pub(crate) fn first_forms() -> Vec<(&'static str, CheckedProgram)> {
                         captures: Vec::new(),
                         defaults: Vec::new(),
                         body: lit(1),
-                        entry_guard: None,
+                        entry_guard: Vec::new(),
                         exit_guard: None,
                     }),
                     captures: Vec::new(),

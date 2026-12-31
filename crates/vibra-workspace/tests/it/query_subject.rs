@@ -70,7 +70,7 @@ fn each_subject_has_its_kind_identity_and_node() {
     assert_eq!(body.identity.as_ref(), Some(&identity));
     assert_eq!(
         body.node_id.as_deref(),
-        Some(node("src/app/math.vib", MATH, "return I32", "(x x)").as_str())
+        Some(node("src/app/math.vib", MATH, "return (I32", " x x)").as_str())
     );
     let absent = answer(&capture, "@app.math.double.requires");
     assert_eq!(absent.resolved_kind, ResolvedKind::Slot);
@@ -167,7 +167,7 @@ fn each_subject_has_its_kind_identity_and_node() {
 /// captured, with no revision and `metadata.diagnostic` asked or not.
 #[test]
 fn a_code_subject_reads_the_registry() {
-    let directory = TempDir::project("query-code", "{format: @project.v2}", &[]);
+    let directory = TempDir::project("query-code", "{format = @project.v2}", &[]);
     let capture = WorkspaceCapture::capture(directory.path(), Discovery::Exact);
     assert!(capture.snapshot().is_none());
     let result = answer(&capture, "@type.mismatch");
@@ -303,7 +303,7 @@ fn an_ambiguous_subject_relates_each_candidate() {
 fn a_capture_fault_answers_the_capture_diagnostics() {
     let directory = TempDir::project(
         "query-fault",
-        "{format: @project.v2 package: {name: \"t\"}}",
+        "{format = @project.v2 package = {name = \"t\"}}",
         &[],
     );
     let capture = WorkspaceCapture::capture(directory.path(), Discovery::Exact);
@@ -325,9 +325,9 @@ fn a_capture_fault_answers_the_capture_diagnostics() {
 fn a_snapshot_past_the_nesting_limit_answers_the_limit_alone() {
     let depth = 1_025;
     let module = format!(
-        "let x: I32 be {}1i32{} endlet\n",
-        "do ".repeat(depth),
-        " enddo".repeat(depth)
+        "let x: I32 = {}1i32{}\n",
+        "block ".repeat(depth),
+        " endblock".repeat(depth)
     );
     let directory =
         TempDir::project("query-nesting", LIBRARY, &[("src/app/main.vib", &module)]);
@@ -346,15 +346,7 @@ fn a_snapshot_past_the_nesting_limit_answers_the_limit_alone() {
 }
 
 /// The tree of the step 27 review's probes RQ-07, RQ-08, RQ-10, and RQ-11.
-pub(crate) const PROBE: &str = "use @std.io.StdoutText enduse\n\n\
-interface Printable\n  fn render takes {value: Self} returns text: Str endfn\nendinterface\n\n\
-type User of {name: Str}\n  visibility @public\n  impl Printable\n    \
-fn render takes {value: Self} returns text: Str do\n      return value.name\n    endfn\n  \
-endimpl\nendtype\n\n\
-// leading comment of one\n\
-fn one returns r: I32 do return 1i32 endfn // trailing\n\n\
-proc quiet returns r: Void performs {} do return void endproc\n\n\
-fn bare returns r: Void do\n  // only a comment\n  return void\nendfn\n";
+pub(crate) const PROBE: &str = "use @std.io.StdoutText\n\ninterface Printable\n  do fn render {value: Self} text: Str\nendinterface\n\ntype User = {name: Str}\n  visibility @public\n  do impl Printable\n    do fn render {value: Self} text: Str do\n      return value.name\n    endfn\n  endimpl\nendtype\n\n// leading comment of one\nfn one {} r: I32 do return 1i32 endfn // trailing\n\nproc quiet {} r: Void performs {} do return void endproc\n\nfn bare {} r: Void do\n  // only a comment\n  return void\nendfn\n";
 
 /// The rendered payload of `subject` over `capture` with `include`.
 fn payload(capture: &WorkspaceCapture, subject: &str, include: &[Include]) -> String {
@@ -380,7 +372,7 @@ fn a_section_names_its_operand_and_an_absent_one_no_node() {
     let capture = captured(&directory);
     let one = PROBE.find("fn one").expect("one");
     let bare = PROBE.find("fn bare").expect("bare");
-    let place = one + "fn one returns r: I32".len();
+    let place = one + "fn one {} r: I32".len();
     let operand = |from: usize, text: &'static str| {
         let start = PROBE[from..].find(text).expect("the operand") + from;
         (start, start + text.len(), text)

@@ -44,6 +44,7 @@ V2-SRC-DECL-section-before-name	active	01-source-language.md#grammar
 V2-SRC-DECL-test-basic	active	01-source-language.md#test
 V2-SRC-DECL-test-two-params	active	01-source-language.md#test
 V2-SRC-DECL-test-world	active	01-source-language.md#test
+V2-SRC-DECL-constant-selector	active	01-source-language.md#grammar
 V2-SRC-DECL-type-assoc-label	active	01-source-language.md#grammar
 V2-SRC-DECL-type-bad-tag	active	07-diagnostics-and-conformance.md#syntax-and-data-diagnostics
 V2-SRC-DECL-type-both-of-and-case	active	01-source-language.md#type
@@ -81,6 +82,7 @@ V2-SRC-EXPR-collections	active	01-source-language.md#anonymous-products-and-coll
 V2-SRC-EXPR-do-block	active	01-source-language.md#bodies-and-statements
 V2-SRC-EXPR-field-path	active	01-source-language.md#names-and-paths
 V2-SRC-EXPR-if-expression	active	01-source-language.md#if-match-do
+V2-SRC-EXPR-elseif-order	active	01-source-language.md#if-match-do
 V2-SRC-EXPR-if-multiline	active	01-source-language.md#canonical-format
 V2-SRC-EXPR-labelled-arguments	active	01-source-language.md#application
 V2-SRC-EXPR-let-else	active	01-source-language.md#let
@@ -270,9 +272,15 @@ V2-TYPE-CONTROL-if-value-no-else	active	01-source-language.md#if-match-do
 V2-TYPE-CONTROL-if-branch-types	active	02-type-system.md#joins
 V2-TYPE-CONTROL-if-statement-void	active	01-source-language.md#if-match-do
 V2-TYPE-CONTROL-if-not-bool	active	02-type-system.md#joins
+V2-TYPE-CONTROL-if-elseif-not-bool	active	02-type-system.md#joins
 V2-TYPE-CONTROL-never-branch-skipped	active	02-type-system.md#joins
 V2-TYPE-CONTROL-never-join	active	02-type-system.md#return-and-never
 V2-TYPE-CONTROL-match-bool	active	02-type-system.md#coverage
+V2-TYPE-CONTROL-match-guarded-partial	active	02-type-system.md#coverage
+V2-TYPE-CONTROL-match-guarded	active	02-type-system.md#coverage
+V2-TYPE-CONTROL-match-anonymous	active	02-type-system.md#structural-and-declared-enums
+V2-TYPE-CONTROL-match-anonymous-untyped	active	02-type-system.md#structural-and-declared-enums
+V2-TYPE-CONTROL-match-positional	active	02-type-system.md#structural-and-declared-enums
 V2-TYPE-CONTROL-match-non-exhaustive	active	02-type-system.md#coverage
 V2-TYPE-CONTROL-match-unreachable	active	02-type-system.md#coverage
 V2-TYPE-CONTROL-do-value	active	01-source-language.md#if-match-do
@@ -539,11 +547,13 @@ V2-TYPE-CONTROL-unsupported-coverage	active	02-type-system.md#coverage
 V2-SRC-CALLS-labelled-default	active	01-source-language.md#application
 V2-SRC-CALLS-indirect-default	active	01-source-language.md#application
 V2-SRC-CALLS-indirect-order	active	01-source-language.md#application
+V2-SRC-CALLS-indirect-order-temporaries	active	01-source-language.md#application
 V2-SRC-CALLS-labelled-any-position	active	01-source-language.md#application
 V2-SRC-CALLS-labelled-u8	active	01-source-language.md#application
 V2-SRC-CALLS-default-u8-omitted	active	01-source-language.md#application
 V2-SRC-CALLS-default-u8-supplied	active	01-source-language.md#application
 V2-SRC-CALLS-labelled-duplicate	active	01-source-language.md#application
+V2-SRC-CALLS-positional-after-label	active	01-source-language.md#application
 V2-SRC-CALLS-labelled-unknown	active	01-source-language.md#application
 V2-SRC-CALLS-default-not-constant	active	02-type-system.md#constant-expressions-and-constant-patterns
 V2-SRC-CALLS-default-constant-construction	active	02-type-system.md#constant-expressions-and-constant-patterns
@@ -589,6 +599,7 @@ V2-PROJECT-test-reductions-other-items-run	active	05-tooling.md#tests-and-select
 V2-PROJECT-test-exhausted-after-failed	active	05-tooling.md#tests-and-selection
 V2-PROJECT-test-world-operations-charged	active	05-tooling.md#program-arguments-execution-and-evaluation
 V2-PROJECT-test-reductions-within	active	05-tooling.md#program-arguments-execution-and-evaluation
+V2-TYPE-INTERFACE-constant-key	active	02-type-system.md#associated-constants
 V2-TYPE-INTERFACE-impl-in-type	active	02-type-system.md#implementations
 V2-TYPE-INTERFACE-impl-in-interface	active	02-type-system.md#implementations
 V2-TYPE-INTERFACE-impl-same-module-redundant	active	02-type-system.md#implementations
@@ -998,6 +1009,7 @@ V2-CONTRACT-guard-else-limit	active	07-diagnostics-and-conformance.md#runtime-an
 V2-CONTRACT-guard-else-folds	active	07-diagnostics-and-conformance.md#runtime-and-tool-failures
 V2-CONTRACT-anonymous-requires-ok	active	02-type-system.md#guards-and-callable-types
 V2-CONTRACT-anonymous-requires-refuted	active	02-type-system.md#guards-and-callable-types
+V2-CONTRACT-ordered-requires-refuted	active	02-type-system.md#guards-and-callable-types
 V2-CONTRACT-anonymous-requires-unproved	active	02-type-system.md#guards-and-callable-types
 V2-CONTRACT-anonymous-requires-else	active	02-type-system.md#guards-and-callable-types
 V2-CONTRACT-anonymous-ensures-ok	active	02-type-system.md#guards-and-callable-types

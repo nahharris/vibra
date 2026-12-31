@@ -792,7 +792,10 @@ fn atk_native_submit_once_quota_one() {
         let expected = expected_target_run(case);
         let events = submitted_in(&expected);
         for ran in &runs {
-            uncaptured(&format!("submissions: {}: {:?}", ran.name, ran.dispatches));
+            uncaptured(&format!(
+                "submissions = {} = {:?}",
+                ran.name, ran.dispatches
+            ));
             // The broker refuses no dispatch of these cases.
             assert_eq!(submitted_once(ran, &[]), Ok(()));
             assert_eq!(same_submissions(&runs[0], ran), Ok(()));
@@ -931,7 +934,7 @@ fn atk_native_yield_every_checkpoint() {
         );
         let after: Vec<Transfer> =
             whole.yields.iter().map(|reached| reached.after).collect();
-        uncaptured(&format!("yields: {id}: {} {after:?}", after.len()));
+        uncaptured(&format!("yields = {id} = {} {after:?}", after.len()));
         if id == READS_TWICE {
             let hosts = after.iter().filter(|after| **after == Transfer::Host);
             assert_eq!(hosts.count(), BOTH_READS.len(), "{id}: {after:?}");
@@ -984,7 +987,7 @@ fn the_exact_limit_on_the_executable() {
     let corpus = committed_corpus();
     let case = corpus_case(&corpus, LIMIT_EXACT);
     let expected = expected_target_run(case);
-    assert!(expected.contains("limits: {invocations: 2u64}"));
+    assert!(expected.contains("limits = {invocations = 2u64}"));
     let native = Native::new("exact-limit");
     let executable = executable(&native, case);
     let world = case.directory().join("world.vibon");
@@ -1067,7 +1070,7 @@ fn atk_native_exhaustion_kind() {
         }
         for (ran, status) in &runs {
             uncaptured(&format!(
-                "exhaustion: {}: status {status:?}, {:?}",
+                "exhaustion = {} = status {status:?}, {:?}",
                 ran.name, ran.dispatches
             ));
         }
@@ -1176,25 +1179,23 @@ fn joining(source: &str, seed: &str, length: usize) -> String {
     let start = source.find("proc main").expect("a main");
     format!(
         "{}fn doubled
-  takes {{items: List(U8)}}
-  returns twice: List(U8)
+  {{items: (List U8)}} twice: (List U8)
   do
-    return List.concat(items items)
+    return (List.concat items items)
 endfn
 
 proc main
-  takes {{args: EnvReadArgs notes: DirReadText}}
-  returns code: ExitCode
+  {{args: EnvReadArgs notes: DirReadText}} code: ExitCode
   performs {{DirReadText}}
   do
-    let seed: List(U8) be [{seed}] endlet
-    let left be doubled(doubled(doubled(doubled(doubled(seed))))) endlet
-    let right be doubled(doubled(doubled(doubled(doubled(seed))))) endlet
-    let joined be List.concat(left right) endlet
-    if Equatable.equal(List.length(joined) {length}u64) then
-      return ExitCode(0u8)
+    let seed: (List U8) = [{seed}]
+    let left = (doubled (doubled (doubled (doubled (doubled seed)))))
+    let right = (doubled (doubled (doubled (doubled (doubled seed)))))
+    let joined = (List.concat left right)
+    if (Equatable.equal (List.length joined) {length}u64) do
+      return (ExitCode 0u8)
     else
-      return ExitCode(1u8)
+      return (ExitCode 1u8)
     endif
 endproc
 ",
@@ -1310,30 +1311,29 @@ fn a_long_primitive_charges_its_work() {
 /// whose consequence is 9. A refused invocation gives 7: if the `ensures` ran on
 /// it, it would be 9.
 fn guarded_main(source: &str, statements: &str) -> String {
-    let exit = "  requires wanted else ExitCode(7u8)\n";
+    let exit = "  requires wanted else (ExitCode 7u8) endrequires\n";
     assert!(source.contains(exit));
     let source = source.replace(
         exit,
-        &format!("{exit}  ensures isCode(code 1u8) else ExitCode(9u8)\n"),
+        &format!("{exit}  ensures (isCode code 1u8) else (ExitCode 9u8) endensures\n"),
     );
     let start = source.find("proc main").expect("a main");
     let body = source[start..]
-        .find("    let Result.ok(value: at)")
+        .find("    let (Result.ok value = at)")
         .expect("a body");
     format!(
         "{}{}
 fn verdict
-  takes {{first: ExitCode second: ExitCode third: ExitCode want: U8}}
-  returns code: ExitCode
+  {{first: ExitCode second: ExitCode third: ExitCode want: U8}} code: ExitCode
   do
-    if isCode(first 7u8) then
-      if isCode(second want) then
-        if isCode(third 9u8) then return ExitCode(0u8) else return ExitCode(3u8) endif
+    if (isCode first 7u8) do
+      if (isCode second want) do
+        if (isCode third 9u8) do return (ExitCode 0u8) else return (ExitCode 3u8) endif
       else
-        return ExitCode(2u8)
+        return (ExitCode 2u8)
       endif
     else
-      return ExitCode(1u8)
+      return (ExitCode 1u8)
     endif
 endfn
 ",
@@ -1358,7 +1358,7 @@ endfn
 /// Every event names the origin of the `await` in `readOnce`.
 #[test]
 fn each_await_of_a_guarded_plan_answers_its_guards() {
-    const READ: &str = "await DirReadText.read(notes at)";
+    const READ: &str = "await (DirReadText.read notes at)";
     let id = READS_TWICE;
     let cases = corpus_of("invocation-guards", id, "matched");
     let path = cases.join("RUNTIME").join(id).join("tree").join(MAIN);
@@ -1371,13 +1371,13 @@ fn each_await_of_a_guarded_plan_answers_its_guards() {
     for (label, statements, submissions, parents) in [
         (
             "refused-twice",
-            "    let Result.ok(value: at) be RelativePath([\"a.txt\"]) endlet
-    let refused be readOnce(notes at false) endlet
-    let copy be refused endlet
-    let first be await refused endlet
-    let second be await copy endlet
-    let third be await readOnce(notes at true) endlet
-    return verdict(first second third 7u8)
+            "    let (Result.ok value = at) = (RelativePath [\"a.txt\"])
+    let refused = (readOnce notes at false)
+    let copy = refused
+    let first = await refused
+    let second = await copy
+    let third = await (readOnce notes at true)
+    return (verdict first second third 7u8)
 endproc
 ",
             vec![(HostOp::FsReadText, 6)],
@@ -1385,12 +1385,12 @@ endproc
         ),
         (
             "passing-twice",
-            "    let Result.ok(value: at) be RelativePath([\"a.txt\"]) endlet
-    let plan be readOnce(notes at true) endlet
-    let first be await readOnce(notes at false) endlet
-    let second be await plan endlet
-    let third be await plan endlet
-    return verdict(first second third 9u8)
+            "    let (Result.ok value = at) = (RelativePath [\"a.txt\"])
+    let plan = (readOnce notes at true)
+    let first = await (readOnce notes at false)
+    let second = await plan
+    let third = await plan
+    return (verdict first second third 9u8)
 endproc
 ",
             vec![(HostOp::FsReadText, 5), (HostOp::FsReadText, 7)],
@@ -1443,7 +1443,7 @@ endproc
         assert_eq!(reference.submissions(), submissions);
         assert_eq!(submitted_once(&reference, &[]), Ok(()));
         for ran in &runs {
-            uncaptured(&format!("guards: {}: {:?}", ran.name, ran.dispatches));
+            uncaptured(&format!("guards = {} = {:?}", ran.name, ran.dispatches));
             let difference = compare(&reference.document, &ran.document);
             assert_eq!(difference, Ok(None), "{}", ran.name);
             assert_eq!(submitted_once(ran, &[]), Ok(()));

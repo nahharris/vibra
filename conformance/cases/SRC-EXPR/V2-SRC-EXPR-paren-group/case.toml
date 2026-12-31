@@ -2,7 +2,7 @@ id = "V2-SRC-EXPR-paren-group"
 rule = "V2-SRC-EXPR-paren-group"
 profile = "readerV2"
 operation = "reader"
-description = "01-source-language.md#grammar: a `(` where an expression is expected is one invalid form over the balanced parenthesized form"
+description = "01-source-language.md#grammar: an application without a head is invalid over its entire group"
 
 [inputs]
 source = "input.vib"
@@ -13,4 +13,4 @@ verdict = "refuted"
 [[expect.diagnostics]]
 code = "@syntax.invalidForm"
 level = "@error"
-span = { start = 14, end = 17 }
+span = { start = 13, end = 16 }

@@ -1,1 +1,1 @@
-{format: @hostWorld.v2 directories: ["/data"]}
+{format = @hostWorld.v2 directories = ["/data"]}

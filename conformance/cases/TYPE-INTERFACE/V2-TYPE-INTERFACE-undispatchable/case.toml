@@ -15,4 +15,4 @@ verdict = "refuted"
 code = "@type.undispatchableContractMember"
 level = "@error"
 source = "src/app/main.vib"
-span = { start = 66, end = 70 }
+span = { start = 64, end = 68 }

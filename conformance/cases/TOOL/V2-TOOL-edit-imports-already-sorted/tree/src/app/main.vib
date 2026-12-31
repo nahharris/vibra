@@ -1,24 +1,23 @@
-use @app.model enduse
+use @app.model
 
-use @std.process.ExitCode enduse
+use @std.process.ExitCode
 
-use @std.str enduse
+use @std.str
 
 fn origin
-  returns cents: model.Cents
+  {} cents: model.Cents
   do
-    return model.Cents(0i32)
+    return (model.Cents 0i32)
 endfn
 
 fn success
-  returns code: ExitCode
+  {} code: ExitCode
   do
-    return ExitCode(0u8)
+    return (ExitCode 0u8)
 endfn
 
 fn same
-  takes {text: str.Str}
-  returns copy: str.Str
+  {text: str.Str} copy: str.Str
   do
     return text
 endfn

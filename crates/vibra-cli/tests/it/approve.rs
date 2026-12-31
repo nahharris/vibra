@@ -120,7 +120,7 @@ fn presents_the_gate_program() {
     assert_eq!(reader["provider"], "@host.fs.directory");
     assert_eq!(
         reader["resource"],
-        "{kind: @argumentPath index: 0u64 source: @args}"
+        "{kind = @argumentPath index = 0u64 source = @args}"
     );
     assert_eq!(reader["source"], "@args");
     assert_eq!(reader["after"], json!(["@args"]));
@@ -128,9 +128,9 @@ fn presents_the_gate_program() {
     let terms = reader["terms"].as_str().expect("terms");
     assert_eq!(
         terms,
-        "{format: @scopePolicy.v1 family: @filesystem expression: {kind: @fileRule \
-         root: @notes.reader prefix: [] depth: @children actions: [@read] names: \
-         {kind: @suffix value: \".txt\"}}}"
+        "{format = @scopePolicy.v1 family = @filesystem expression = {kind = @fileRule \
+         root = @notes.reader prefix = [] depth = @children actions = [@read] names = \
+         {kind = @suffix value = \".txt\"}}}"
     );
     assert!(
         reader["policy"]
@@ -223,7 +223,7 @@ fn approve_presents_beside_an_error_in_tests() {
     let tests = tree.read("tests/main.vib");
     tree.write(
         "tests/main.vib",
-        &format!("{tests}\nfn wrong returns r: I32 do return \"text\" endfn\n"),
+        &format!("{tests}\nfn wrong {{}} r: I32 do return \"text\" endfn\n"),
     );
     let (code, document) = approve_in(tree.path(), &["@gate"]);
     assert_eq!(code, 1, "{document}");
@@ -314,14 +314,14 @@ fn atk_approve_state_and_identity() {
 fn atk_approve_code_under_repair_shown() {
     let tree = gate_copy("approve-repair");
     let project = tree.read("project.vibon").replacen(
-        "  ]\n  dependencies:",
-        "    {name: @gateLib kind: @lib root: \"src/gateLib\"}\n  ]\n  dependencies:",
+        "  ]\n  dependencies =",
+        "    {name = @gateLib kind = @lib root = \"src/gateLib\"}\n  ]\n  dependencies =",
         1,
     );
     tree.write("project.vibon", &project);
     tree.write(
         "src/gateLib/count.vib",
-        "fn one returns r: I32 do return 1i32 endfn\n",
+        "fn one {} r: I32 do return 1i32 endfn\n",
     );
     let (code, document) =
         envelope_in(tree.path(), &["--format", "json", "approve", "@gate"]);

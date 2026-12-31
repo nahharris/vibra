@@ -789,6 +789,17 @@ impl<'a> BodyChecker<'_, 'a> {
         let Some(mut dispatch) = state.dispatch.take() else {
             return;
         };
+        if self
+            .program
+            .interfaces
+            .get(dispatch.interface)
+            .and_then(|i| i.member(&dispatch.member))
+            .is_some_and(|member| member.constant)
+        {
+            // The selector supplies Self and every interface argument explicitly.
+            state.dispatch = Some(dispatch);
+            return;
+        }
         dispatch.expected = expected.cloned();
         let slot = self
             .program
@@ -1974,7 +1985,7 @@ impl<'a> BodyChecker<'_, 'a> {
             captures: Vec::new(),
             defaults,
             body,
-            entry_guard: None,
+            entry_guard: Vec::new(),
             exit_guard: None,
         };
         Some(self.node(

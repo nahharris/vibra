@@ -1,10 +1,10 @@
-let empty: List(I32) be [] endlet
-let one: List(I32) be [1i32] endlet
+let empty: (List I32) = []
+let one: (List I32) = [1i32]
 
-fn f takes {p: List(I32)} returns r: I32 do
+fn f {p: (List I32)} r: I32 do
   return match p
-    case empty 0i32
-    case one 1i32
-    case [_] 2i32
+    case empty do 0i32 endcase
+    case one do 1i32 endcase
+    case [_] do 2i32 endcase
   endmatch
 endfn

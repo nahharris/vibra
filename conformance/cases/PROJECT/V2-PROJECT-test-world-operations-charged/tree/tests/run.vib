@@ -1,37 +1,36 @@
-use @std.assert enduse
+use @std.assert
 
-use @std.test.TestWorld enduse
+use @std.test.TestWorld
 
-use @std.fs.DirWriteText enduse
+use @std.fs.DirWriteText
 
-use @std.fs.RelativePath enduse
+use @std.fs.RelativePath
 
 // `text` doubled `times` times.
-fn doubled takes {text: Str times: U64} returns grown: Str do
-  let Result.ok(value: next) be U64.subChecked(times 1u64) else
+fn doubled {text: Str times: U64} grown: Str do
+  let (Result.ok value = next) = (U64.subChecked times 1u64) otherwise
     return text
   endlet
-  return doubled(Str.concat(text text) next)
+  return (doubled (Str.concat text text) next)
 endfn
 
 // Writes `text` to `at` through `writer`, `remaining` times.
 proc writeAll
-  takes {writer: DirWriteText at: RelativePath text: Str remaining: U64}
-  returns done: Void
+  {writer: DirWriteText at: RelativePath text: Str remaining: U64} done: Void
   performs {DirWriteText}
   do
-    let Result.ok(value: next) be U64.subChecked(remaining 1u64) else
+    let (Result.ok value = next) = (U64.subChecked remaining 1u64) otherwise
       return void
     endlet
-    let _ be await DirWriteText.write(writer at text) endlet
-    return await writeAll(writer at text next)
+    let _ = await (DirWriteText.write writer at text)
+    return await (writeAll writer at text next)
 endproc
 
 test "writes a mebibyte 200 times"
-  takes {world: TestWorld}
+  {world: TestWorld}
   performs {TestWorld DirWriteText}
   do
-    let Result.ok(value: at) be RelativePath(["big.txt"]) endlet
-    let {writeText: writer} be await TestWorld.directory(world) endlet
-    await writeAll(writer at doubled("x" 20u64) 200u64)
+    let (Result.ok value = at) = (RelativePath ["big.txt"])
+    let {writeText = writer} = await (TestWorld.directory world)
+    await (writeAll writer at (doubled "x" 20u64) 200u64)
 endtest

@@ -1,5 +1,5 @@
-use @std.core.ArithmeticError enduse
+use @std.core.ArithmeticError
 
-fn main returns r: Result(I32 ArithmeticError) do
-  return I32.negChecked(-7i32)
+fn main {} r: (Result I32 ArithmeticError) do
+  return (I32.negChecked -7i32)
 endfn

@@ -1,1 +1,1 @@
-[{kind: @replace subject: @app.math.double.returns text: "a: I32 b: I32"}]
+[{kind = @replace subject = @app.math.double.signature text = "{n: I32} a: I32 b: I32"}]

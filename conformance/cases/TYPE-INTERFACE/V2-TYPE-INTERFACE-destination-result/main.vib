@@ -1,37 +1,35 @@
-use @std.core.ConversionError enduse
+use @std.core.ConversionError
 
-fn narrow(T)
-  takes {n: I32}
-  returns r: Result(T ConversionError)
-  given {T: TryFrom(I32 Error: ConversionError)}
+fn narrow
+  {n: I32} r: (Result T ConversionError) generic {T}
+  where T: (TryFrom I32 Error = ConversionError)
   do
-    return TryFrom.convert(n)
+    return (TryFrom.convert n)
 endfn
 
 fn small
-  takes {n: Result(I8 ConversionError)}
-  returns r: I8
+  {n: (Result I8 ConversionError)} r: I8
   do
     match n
-      case Result.ok(value: v)
-        return v
-      case Result.err(error: ConversionError.outOfRange())
-        return -1i8
-      case Result.err(error: _)
-        return -2i8
+      case (Result.ok value = v) do
+        return v endcase
+      case (Result.err error = (ConversionError.outOfRange)) do
+        return -1i8 endcase
+      case (Result.err error = _) do
+        return -2i8 endcase
     endmatch
 endfn
 
 fn main
-  returns r: {I8 I16 I8}
+  {} r: {I8 I16 I8}
   do
-    let a: Result(I8 ConversionError) be narrow(300i32) endlet
-    let b: Result(I16 ConversionError) be narrow(300i32) endlet
-    let c: Result(I8 ConversionError) be narrow(7i32) endlet
+    let a: (Result I8 ConversionError) = (narrow 300i32)
+    let b: (Result I16 ConversionError) = (narrow 300i32)
+    let c: (Result I8 ConversionError) = (narrow 7i32)
     match b
-      case Result.ok(value: v)
-        return {small(a) v small(c)}
-      case Result.err(error: _)
-        return {0i8 0i16 0i8}
+      case (Result.ok value = v) do
+        return {(small a) v (small c)} endcase
+      case (Result.err error = _) do
+        return {0i8 0i16 0i8} endcase
     endmatch
 endfn

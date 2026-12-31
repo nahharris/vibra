@@ -1,16 +1,16 @@
-fn main returns r: U8 do return pick(Shape.pair(inner: Option.some(value: 4u8) other: 7u8)) endfn
-fn pick takes {s: Shape} returns r: U8 do
+fn main {} r: U8 do return (pick (Shape.pair inner = (Option.some value = 4u8) other = 7u8)) endfn
+fn pick {s: Shape} r: U8 do
   match s
-    case Shape.pair(inner: Option.some(value: v))
-      return v
-    case Shape.pair(other: o)
-      return again(o)
-    case Shape.circle(radius: d)
-      return again(d)
+    case (Shape.pair inner = (Option.some value = v)) do
+      return v endcase
+    case (Shape.pair other = o) do
+      return (again o) endcase
+    case (Shape.circle radius = d) do
+      return (again d) endcase
   endmatch
 endfn
-fn again takes {n: U8} returns r: U8 do
-  let x be again(n) endlet
+fn again {n: U8} r: U8 do
+  let x = (again n)
   return x
 endfn
-type Shape case circle {radius: U8} case pair {inner: Option(U8) other: U8} endtype
+type Shape = enum {circle: {radius: U8} pair: {inner: (Option U8) other: U8}}

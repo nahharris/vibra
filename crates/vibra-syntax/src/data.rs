@@ -8,10 +8,10 @@
 //!        | tuple | record | list | dict ;
 //! tuple  = "{", { data }, "}" ;
 //! record = "{", field, { field }, "}" ;
-//! field  = identifier, ":", data ;
+//! field  = identifier, "=", data ;
 //! list   = "[", { data }, "]" ;
-//! dict   = "[", entry, { entry }, "]" | "[", ":", "]" ;
-//! entry  = data, ":", data ;
+//! dict   = "[", entry, { entry }, "]" | "[", "=", "]" ;
+//! entry  = data, "=", data ;
 //! ```
 //!
 //! This module shapes each bracket form into its production as the form
@@ -615,8 +615,8 @@ impl Item {
 enum Class {
     /// A literal, `true`, `false`, `void`, or a brace or bracket form.
     Value,
-    /// `:`.
-    Colon,
+    /// `=`.
+    Equals,
     /// Something the grammar does not admit, reported at the span unless it
     /// was reported already.
     Invalid(Option<ByteSpan>),
@@ -641,10 +641,10 @@ struct Unit {
 enum Segment {
     /// One unit on its own.
     Single(usize),
-    /// A field or an entry: key, `:`, and value when one follows.
+    /// A field or an entry: key, `=`, and value when one follows.
     Pair {
         key: usize,
-        colon: usize,
+        equals: usize,
         value: Option<usize>,
     },
 }
@@ -778,7 +778,7 @@ impl<'a> DataShaper<'a> {
                 Class::Value
             }
             (Some(TokenKind::ReservedWord), _) if text == "void" => Class::Value,
-            (Some(TokenKind::Colon), _) => Class::Colon,
+            (Some(TokenKind::Equals), _) => Class::Equals,
             // An unterminated doc string is already an unmatched delimiter.
             (Some(TokenKind::DocString), _) if !is_terminated_doc_string(text) => {
                 Class::Invalid(None)
@@ -862,19 +862,19 @@ impl<'a> DataShaper<'a> {
         let mut valid = true;
         let mut index = 0;
         while let Some(&unit) = units.get(index) {
-            let colon = units
+            let equals = units
                 .get(index + 1)
-                .filter(|next| next.class == Class::Colon)
+                .filter(|next| next.class == Class::Equals)
                 .map(|_| index + 1);
             let keyable = if record {
                 unit.name
             } else {
-                unit.class != Class::Colon
+                unit.class != Class::Equals
             };
-            if let (true, Some(colon)) = (keyable, colon) {
+            if let (true, Some(equals)) = (keyable, equals) {
                 let value = units
                     .get(index + 2)
-                    .filter(|next| next.class != Class::Colon)
+                    .filter(|next| next.class != Class::Equals)
                     .map(|_| index + 2);
                 if record {
                     if items
@@ -893,30 +893,30 @@ impl<'a> DataShaper<'a> {
                 }
                 if value.is_none() {
                     valid = false;
-                    let colon_span =
-                        units.get(colon).map_or(unit_span(items, &unit), |colon| {
-                            unit_span(items, colon)
+                    let equals_span =
+                        units.get(equals).map_or(unit_span(items, &unit), |equals| {
+                            unit_span(items, equals)
                         });
                     self.invalid_form(
-                        unit_span(items, &unit).join(colon_span),
-                        "a field or an entry needs a value after `:`",
+                        unit_span(items, &unit).join(equals_span),
+                        "a field or an entry needs a value after `=`",
                     );
                 }
                 segments.push(Segment::Pair {
                     key: index,
-                    colon,
+                    equals,
                     value,
                 });
-                index = value.unwrap_or(colon) + 1;
+                index = value.unwrap_or(equals) + 1;
             } else {
                 valid = false;
                 match unit.class {
-                    Class::Value | Class::Colon => self.invalid_form(
+                    Class::Value | Class::Equals => self.invalid_form(
                         unit_span(items, &unit),
                         if record {
-                            "a record holds only `name: value` fields"
+                            "a record holds only `name = value` fields"
                         } else {
-                            "a dict holds only `key: value` entries"
+                            "a dict holds only `key = value` entries"
                         },
                     ),
                     Class::Invalid(_) | Class::Name => {}
@@ -953,18 +953,18 @@ impl<'a> DataShaper<'a> {
             )
         });
         let mut units = self.units(&items, 1, items.len().saturating_sub(1));
-        let has_colon = units.iter().any(|unit| unit.class == Class::Colon);
+        let has_equals = units.iter().any(|unit| unit.class == Class::Equals);
         let mut valid = closed;
         let (node_kind, segments) = match kind {
-            GroupKind::Brace if has_colon => {
+            GroupKind::Brace if has_equals => {
                 let (segments, paired) = self.pairs(&items, &mut units, true);
                 valid &= paired;
                 (SyntaxKind::Record, segments)
             }
-            GroupKind::Bracket if units.len() == 1 && has_colon => {
+            GroupKind::Bracket if units.len() == 1 && has_equals => {
                 (SyntaxKind::Dict, vec![Segment::Single(0)])
             }
-            GroupKind::Bracket if has_colon => {
+            GroupKind::Bracket if has_equals => {
                 let (segments, paired) = self.pairs(&items, &mut units, false);
                 valid &= paired;
                 (SyntaxKind::Dict, segments)
@@ -997,8 +997,8 @@ impl<'a> DataShaper<'a> {
                         cursor = unit.last + 1;
                     }
                 }
-                Segment::Pair { key, colon, value } => {
-                    let (Some(key), Some(colon)) = (units.get(key), units.get(colon))
+                Segment::Pair { key, equals, value } => {
+                    let (Some(key), Some(equals)) = (units.get(key), units.get(equals))
                     else {
                         continue;
                     };
@@ -1008,9 +1008,9 @@ impl<'a> DataShaper<'a> {
                     );
                     let mut pair = Vec::new();
                     let key_value = take_unit(&mut slots, key, &mut pair);
-                    take_range(&mut slots, key.last + 1, colon.first, &mut pair);
-                    take_unit(&mut slots, colon, &mut pair);
-                    let mut end = colon.last + 1;
+                    take_range(&mut slots, key.last + 1, equals.first, &mut pair);
+                    take_unit(&mut slots, equals, &mut pair);
+                    let mut end = equals.last + 1;
                     let mut pair_value = None;
                     if let Some(value) = value {
                         take_range(&mut slots, end, value.first, &mut pair);
@@ -1164,7 +1164,7 @@ impl<'a> DataShaper<'a> {
                         Shaped::Entry(entry, key, value) => {
                             Some(Some((entry, key, value)))
                         }
-                        // The `:` of `[:]` contributes nothing.
+                        // The `=` of `[=]` contributes nothing.
                         Shaped::Node(_) => None,
                         Shaped::Field(..) => Some(None),
                     })
@@ -1201,11 +1201,11 @@ impl<'a> DataShaper<'a> {
         let mut value_seen = false;
         for unit in &units {
             match unit.class {
-                Class::Colon => {
+                Class::Equals => {
                     valid = false;
                     self.invalid_form(
                         unit_span(&items, unit),
-                        "`:` joins a field or an entry",
+                        "`=` joins a field or an entry",
                     );
                 }
                 Class::Value if value_seen => {
@@ -1346,7 +1346,7 @@ fn take_unit(
             }
             None
         }
-        Class::Value | Class::Colon | Class::Name => {
+        Class::Value | Class::Equals | Class::Name => {
             let mut value = None;
             for item in items {
                 value = item.value.map(Shaped::Node);

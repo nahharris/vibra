@@ -9,14 +9,14 @@ use crate::support::{
     std_identity,
 };
 
-const MODEL: &str = "type User of {name: Str}\n  visibility @public\n  fn nameLength\n    takes {user: Self}\n    returns length: U64\n    visibility @public\n    do\n      return 0u64\n  endfn\nendtype\n\ntype Secret of U8 endtype\n";
+const MODEL: &str = "type User = {name: Str}\n  visibility @public\n  do fn nameLength\n    {user: Self} length: U64\n    visibility @public\n    do\n      return 0u64\n  endfn\nendtype\n\ntype Secret = U8\n";
 
 #[test]
 fn module_declaration_and_alias_imports_resolve() {
     for main in [
-        "use @app.model enduse\n\ntype Account of model.User endtype\n",
-        "use @app.model.User enduse\n\ntype Account of User endtype\n",
-        "use @app.model as m enduse\n\ntype Account of m.User endtype\n",
+        "use @app.model\n\ntype Account = model.User\n",
+        "use @app.model.User\n\ntype Account = User\n",
+        "use @app.model as m enduse\n\ntype Account = m.User\n",
     ] {
         let resolution = resolve_modules(&[("@app.main", main), ("@app.model", MODEL)]);
         assert_clean(&resolution);
@@ -36,7 +36,7 @@ fn the_local_name_is_the_last_part_or_the_alias() {
     let resolution = resolve_modules(&[
         (
             "@app.main",
-            "use @app.model enduse\n\nuse @app.model.User as Person enduse\n",
+            "use @app.model\n\nuse @app.model.User as Person enduse\n",
         ),
         ("@app.model", MODEL),
     ]);
@@ -52,23 +52,23 @@ fn the_local_name_is_the_last_part_or_the_alias() {
 #[test]
 fn a_walk_descends_directories_and_stops_at_the_first_module() {
     let resolution = resolve_modules(&[
-        ("@app.main", "use @app.billing.cents.Cents enduse\n"),
+        ("@app.main", "use @app.billing.cents.Cents\n"),
         (
             "@app.billing.cents",
-            "type Cents of U64\n  visibility @public\nendtype\n",
+            "type Cents = U64\n  visibility @public\nendtype\n",
         ),
     ]);
     assert_clean(&resolution);
     let directory = resolve_modules(&[
-        ("@app.main", "use @app.billing enduse\n"),
-        ("@app.billing.cents", "type Cents of U64 endtype\n"),
+        ("@app.main", "use @app.billing\n"),
+        ("@app.billing.cents", "type Cents = U64\n"),
     ]);
     assert_eq!(codes(&directory), [C::ModuleUnknownPath]);
 }
 
 #[test]
 fn an_import_of_a_member_is_the_wrong_kind() {
-    let main = "use @app.model.User.nameLength enduse\n";
+    let main = "use @app.model.User.nameLength\n";
     let resolution = resolve_modules(&[("@app.main", main), ("@app.model", MODEL)]);
     assert_eq!(
         flat(&resolution),
@@ -85,7 +85,7 @@ fn an_import_of_a_member_is_the_wrong_kind() {
 
 #[test]
 fn an_unknown_declaration_or_member_is_an_unknown_symbol_at_the_part() {
-    let main = "use @app.model.Nobody enduse\n";
+    let main = "use @app.model.Nobody\n";
     let resolution = resolve_modules(&[("@app.main", main), ("@app.model", MODEL)]);
     let (start, end) = span_of(main, "Nobody", 0);
     assert_eq!(
@@ -98,7 +98,7 @@ fn an_unknown_declaration_or_member_is_an_unknown_symbol_at_the_part() {
             Vec::new()
         )]
     );
-    let member = "use @app.model.User.age enduse\n";
+    let member = "use @app.model.User.age\n";
     let resolution = resolve_modules(&[("@app.main", member), ("@app.model", MODEL)]);
     let (start, end) = span_of(member, "age", 0);
     assert_eq!(
@@ -115,7 +115,7 @@ fn an_unknown_declaration_or_member_is_an_unknown_symbol_at_the_part() {
 
 #[test]
 fn an_import_of_a_private_declaration_resolves_and_is_reported() {
-    let main = "use @app.model.Secret enduse\n";
+    let main = "use @app.model.Secret\n";
     let resolution = resolve_modules(&[("@app.main", main), ("@app.model", MODEL)]);
     let secret = span_of(MODEL, "Secret", 0);
     assert_eq!(
@@ -136,7 +136,7 @@ fn an_import_of_a_private_declaration_resolves_and_is_reported() {
 
 #[test]
 fn a_private_declaration_through_a_module_import_is_reported_at_the_path() {
-    let main = "use @app.model enduse\n\ntype Account of model.Secret endtype\n";
+    let main = "use @app.model\n\ntype Account = model.Secret\n";
     let resolution = resolve_modules(&[("@app.main", main), ("@app.model", MODEL)]);
     let (start, end) = span_of(main, "model.Secret", 0);
     let secret = span_of(MODEL, "Secret", 0);
@@ -154,11 +154,12 @@ fn a_private_declaration_through_a_module_import_is_reported_at_the_path() {
 
 /// A public type with a private and a public static member, and a public
 /// interface whose members write no `visibility`.
-const MEMBERS: &str = "type Counter of U8\n  visibility @public\n  fn hidden\n    returns r: U8\n    do\n      return 1u8\n  endfn\n  fn shown\n    returns r: U8\n    visibility @public\n    do\n      return Counter.hidden()\n  endfn\nendtype\n\ninterface Shown\n  visibility @public\n  fn show\n    takes {value: Self}\n    returns r: U8\n  endfn\n  fn twice\n    takes {value: Self}\n    returns r: U8\n    do\n      return Shown.show(value)\n  endfn\nendinterface\n";
+const MEMBERS: &str = "type Counter = U8\n  visibility @public\n  do fn hidden\n    {} r: U8\n    do\n      return 1u8\n  endfn\n  fn shown\n    {} r: U8\n    visibility @public\n    do\n      return (Counter.hidden)\n  endfn\nendtype\n\ninterface Shown\n  visibility @public\n  do fn show\n    {value: Self} r: U8\n  fn twice\n    {value: Self} r: U8\n    do\n      return (Shown.show value)\n  endfn\nendinterface\n";
 
 #[test]
 fn a_private_static_member_from_another_module_is_reported_at_its_name() {
-    let main = "use @app.model.Counter enduse\n\nfn f returns r: U8 do return Counter.hidden() endfn\n";
+    let main =
+        "use @app.model.Counter\n\nfn f {} r: U8 do return (Counter.hidden) endfn\n";
     let resolution = resolve_modules(&[("@app.main", main), ("@app.model", MEMBERS)]);
     let (start, end) = span_of(main, "hidden", 0);
     let hidden = span_of(MEMBERS, "hidden", 0);
@@ -173,7 +174,7 @@ fn a_private_static_member_from_another_module_is_reported_at_its_name() {
         )]
     );
     // Through a module import too, and as a function value.
-    let module = "use @app.model enduse\n\nfn f returns r: Fn({} U8) do return model.Counter.hidden endfn\n";
+    let module = "use @app.model\n\nfn f {} r: (Fn {} U8) do return model.Counter.hidden endfn\n";
     let resolution = resolve_modules(&[("@app.main", module), ("@app.model", MEMBERS)]);
     let (start, end) = span_of(module, "hidden", 0);
     assert_eq!(
@@ -190,7 +191,7 @@ fn a_private_static_member_from_another_module_is_reported_at_its_name() {
 
 #[test]
 fn public_and_interface_members_from_another_module_and_any_member_inside_it() {
-    let main = "use @app.model.Counter enduse\n\nuse @app.model.Shown enduse\n\nfn f returns r: U8 do return Counter.shown() endfn\n\nfn g(T) takes {value: T} returns r: U8 given {T: Shown} do return Shown.twice(value) endfn\n";
+    let main = "use @app.model.Counter\n\nuse @app.model.Shown\n\nfn f {} r: U8 do return (Counter.shown) endfn\n\nfn g {value: T} r: U8 generic {T} where T: Shown do return (Shown.twice value) endfn\n";
     assert_clean(&resolve_modules(&[
         ("@app.main", main),
         ("@app.model", MEMBERS),
@@ -201,8 +202,9 @@ fn public_and_interface_members_from_another_module_and_any_member_inside_it() {
 
 #[test]
 fn a_member_of_a_private_type_is_reported_once_at_the_type() {
-    let model = "type Counter of U8\n  fn hidden\n    returns r: U8\n    do\n      return 1u8\n  endfn\nendtype\n";
-    let main = "use @app.model enduse\n\nfn f returns r: U8 do return model.Counter.hidden() endfn\n";
+    let model = "type Counter = U8\n  do fn hidden\n    {} r: U8\n    do\n      return 1u8\n  endfn\nendtype\n";
+    let main =
+        "use @app.model\n\nfn f {} r: U8 do return (model.Counter.hidden) endfn\n";
     let resolution = resolve_modules(&[("@app.main", main), ("@app.model", model)]);
     assert_eq!(codes(&resolution), [C::NamePrivateAccess]);
     let (start, end) = span_of(main, "model.Counter", 0);
@@ -238,20 +240,21 @@ fn an_interface_member_has_the_interface_s_access() {
 #[test]
 fn unknown_paths() {
     for (main, extra) in [
-        ("use @app.nothere enduse\n", None),
-        (
-            "use @app.Model enduse\n",
-            Some(("@app.model", "type User of U8 endtype\n")),
-        ),
-        ("use @tests.t enduse\n", Some(("@tests.t", ""))),
-        ("use @money.cents enduse\n", None),
-        ("use @std enduse\n", None),
-        ("use @std.nothere enduse\n", None),
+        ("use @app.nothere\n", None),
+        ("use @app.Model\n", Some(("@app.model", "type User = U8\n"))),
+        ("use @tests.t\n", Some(("@tests.t", ""))),
+        ("use @money.cents\n", None),
+        ("use @std\n", None),
+        ("use @std.nothere\n", None),
     ] {
         let mut modules = vec![("@app.main", main)];
         modules.extend(extra);
         let resolution = resolve_modules(&modules);
-        let locator = main.trim_start_matches("use ").split(' ').next().unwrap();
+        let locator = main
+            .trim_start_matches("use ")
+            .split_whitespace()
+            .next()
+            .unwrap();
         let (start, end) = span_of(main, locator, 0);
         assert_eq!(
             flat(&resolution),
@@ -270,7 +273,7 @@ fn unknown_paths() {
 #[test]
 fn a_test_module_names_every_local_target() {
     let resolution = resolve_modules(&[
-        ("@tests.t", "use @app.model.User enduse\n"),
+        ("@tests.t", "use @app.model.User\n"),
         ("@app.model", MODEL),
     ]);
     assert_clean(&resolution);
@@ -283,7 +286,7 @@ fn a_test_module_names_every_local_target() {
 /// no dependency binds is not visible.
 #[test]
 fn a_program_names_the_libraries_of_its_own_package() {
-    const LIB: &str = "fn one\n  returns result: I32\n  visibility @public\n  do\n    return 1i32\nendfn\n";
+    const LIB: &str = "fn one\n  {} result: I32\n  visibility @public\n  do\n    return 1i32\nendfn\n";
     let units = |main: &'static str, core: &'static str| {
         resolve_units(&[
             ("@app", UnitKind::Bin, None, &[("@app.main", main)]),
@@ -298,15 +301,15 @@ fn a_program_names_the_libraries_of_its_own_package() {
             ),
         ])
     };
-    let both = units("use @core.math.one enduse\n\nuse @extra.more enduse\n", LIB);
+    let both = units("use @core.math.one\n\nuse @extra.more\n", LIB);
     assert_clean(&both);
     assert_eq!(both.imports().len(), 2);
     assert!(both.imports().iter().all(|import| import.to().is_some()));
     for (main, core) in [
-        ("use @cli.main enduse\n", LIB),
-        ("use @money.cents enduse\n", LIB),
-        ("", "use @extra.more enduse\n"),
-        ("", "use @app.main enduse\n"),
+        ("use @cli.main\n", LIB),
+        ("use @money.cents\n", LIB),
+        ("", "use @extra.more\n"),
+        ("", "use @app.main\n"),
     ] {
         let resolution = units(main, core);
         let (text, source) = if main.is_empty() {
@@ -314,7 +317,11 @@ fn a_program_names_the_libraries_of_its_own_package() {
         } else {
             (main, "src/app/main.vib")
         };
-        let locator = text.trim_start_matches("use ").split(' ').next().unwrap();
+        let locator = text
+            .trim_start_matches("use ")
+            .split_whitespace()
+            .next()
+            .unwrap();
         let (start, end) = span_of(text, locator, 0);
         assert_eq!(
             flat(&resolution),
@@ -332,7 +339,7 @@ fn a_program_names_the_libraries_of_its_own_package() {
 
 #[test]
 fn the_standard_library_unit_resolves_by_its_modules() {
-    let resolution = resolve_modules(&[("@app.main", "use @std.core enduse\n")]);
+    let resolution = resolve_modules(&[("@app.main", "use @std.core\n")]);
     assert_clean(&resolution);
     let core = Anchor::new(
         STD_PACKAGE.0,
@@ -344,14 +351,13 @@ fn the_standard_library_unit_resolves_by_its_modules() {
     )
     .identity();
     assert_eq!(resolution.imports()[0].to(), Some(&core));
-    let absent = resolve_modules(&[("@app.main", "use @std.io enduse\n")]);
+    let absent = resolve_modules(&[("@app.main", "use @std.io\n")]);
     assert_eq!(codes(&absent), [C::ModuleUnknownPath], "no `@std.io` in M1");
 }
 
 #[test]
 fn a_declaration_of_the_standard_library_is_imported_with_its_identity() {
-    let text =
-        "use @std.core.ArithmeticError enduse\n\ntype A of ArithmeticError endtype\n";
+    let text = "use @std.core.ArithmeticError\n\ntype A = ArithmeticError\n";
     let resolution = resolve_modules(&[("@app.main", text)]);
     assert_clean(&resolution);
     let error = std_identity("@std.core", DeclarationKind::Type, "ArithmeticError");
@@ -376,7 +382,7 @@ fn a_declaration_of_the_standard_library_is_imported_with_its_identity() {
 
 #[test]
 fn an_import_inside_the_standard_library_is_no_re_export() {
-    let text = "use @std.builtin.ArithmeticError enduse\n";
+    let text = "use @std.builtin.ArithmeticError\n";
     let resolution = resolve_modules(&[("@app.main", text)]);
     assert_eq!(
         codes(&resolution),
@@ -388,11 +394,11 @@ fn an_import_inside_the_standard_library_is_no_re_export() {
 #[test]
 fn a_longer_cycle_relates_every_earlier_edge_in_order() {
     let resolution = resolve_modules(&[
-        ("@app.a", "use @app.b enduse\n"),
-        ("@app.b", "use @app.c.C enduse\n"),
+        ("@app.a", "use @app.b\n"),
+        ("@app.b", "use @app.c.C\n"),
         (
             "@app.c",
-            "use @app.a enduse\n\ntype C of U8\n  visibility @public\nendtype\n",
+            "use @app.a\n\ntype C = U8\n  visibility @public\nendtype\n",
         ),
     ]);
     assert_eq!(
@@ -412,16 +418,16 @@ fn a_longer_cycle_relates_every_earlier_edge_in_order() {
 
 #[test]
 fn a_module_importing_itself_is_a_cycle() {
-    let resolution = resolve_modules(&[("@app.a", "use @app.a enduse\n")]);
+    let resolution = resolve_modules(&[("@app.a", "use @app.a\n")]);
     assert_eq!(codes(&resolution), [C::ModuleImportCycle]);
 }
 
 #[test]
 fn an_acyclic_diamond_is_accepted() {
     let resolution = resolve_modules(&[
-        ("@app.a", "use @app.b enduse\n\nuse @app.c enduse\n"),
-        ("@app.b", "use @app.d enduse\n"),
-        ("@app.c", "use @app.d enduse\n"),
+        ("@app.a", "use @app.b\n\nuse @app.c\n"),
+        ("@app.b", "use @app.d\n"),
+        ("@app.c", "use @app.d\n"),
         ("@app.d", ""),
     ]);
     assert_clean(&resolution);

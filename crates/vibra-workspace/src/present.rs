@@ -481,7 +481,7 @@ pub fn approval_document(
     let record = |fields: &[(&str, String)]| {
         let inner = fields
             .iter()
-            .map(|(name, value)| format!("{name}: {value}"))
+            .map(|(name, value)| format!("{name} = {value}"))
             .collect::<Vec<_>>()
             .join(" ");
         format!("{{{inner}}}")

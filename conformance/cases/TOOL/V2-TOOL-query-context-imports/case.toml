@@ -7,7 +7,7 @@ description = "05-tooling.md#structural-position-and-semantic-envelope: the visi
 [inputs]
 tree = "tree"
 project = "tree/project.vibon"
-subject = 'src/app/main.vib:101'
+subject = 'src/app/main.vib:75'
 include = ["context"]
 
 [expect]

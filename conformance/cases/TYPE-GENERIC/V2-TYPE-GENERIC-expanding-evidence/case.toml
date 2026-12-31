@@ -15,5 +15,5 @@ verdict = "refuted"
 code = "@type.expandingInstantiation"
 level = "@error"
 source = "src/app/main.vib"
-span = { start = 388, end = 402 }
-related = [{ source = "src/app/main.vib", span = { start = 248, end = 263 } }]
+span = { start = 365, end = 380 }
+related = [{ source = "src/app/main.vib", span = { start = 230, end = 246 } }]

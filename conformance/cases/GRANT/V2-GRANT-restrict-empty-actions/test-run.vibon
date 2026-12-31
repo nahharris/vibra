@@ -1,7 +1,7 @@
 {
-  format: @testRun.v2
-  result: @command.ok
-  tests: [
-    {name: @tests.grants."actions" result: @test.passed auditTrace: {format: @auditTrace.v2 revision: "sha256:ded48fdcfad2c5bcd9752e5ffa6c99fb185099354d43a485f762bd379d1d33a8" drivers: [{provider: @hostWorld.v2 version: "0.0.2"}] policies: [:] redaction: @none events: []}}
+  format = @testRun.v2
+  result = @command.ok
+  tests = [
+    {name = @tests.grants."actions" result = @test.passed auditTrace = {format = @auditTrace.v2 revision = "sha256:27a70f7560620aa33a14b32354b01be088db384cb13812b0249e4faee297db29" drivers = [{provider = @hostWorld.v2 version = "0.0.2"}] policies = [=] redaction = @none events = []}}
   ]
 }

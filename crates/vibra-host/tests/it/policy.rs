@@ -20,7 +20,9 @@ use crate::support::{ANY_NAME, on_small_stack, suffix};
 
 /// The document around `expression`.
 fn document(expression: &str) -> String {
-    format!("{{format: @scopePolicy.v1 family: @filesystem expression: {expression}}}")
+    format!(
+        "{{format = @scopePolicy.v1 family = @filesystem expression = {expression}}}"
+    )
 }
 
 /// Decodes the document around `expression`.
@@ -35,25 +37,25 @@ fn decode_error(text: &str) -> PolicyError {
 /// `F(prefix depth actions names)`, as wire text.
 fn file(prefix: &str, depth: &str, actions: &str, names: &str) -> String {
     format!(
-        "{{kind: @fileRule root: @notes prefix: [{prefix}] depth: {depth} actions: \
-         [{actions}] names: {names}}}"
+        "{{kind = @fileRule root = @notes prefix = [{prefix}] depth = {depth} actions = \
+         [{actions}] names = {names}}}"
     )
 }
 
 /// A `@directoryRule` rooted at `@notes`, as wire text.
 fn dir(prefix: &str, depth: &str, actions: &str) -> String {
     format!(
-        "{{kind: @directoryRule root: @notes prefix: [{prefix}] depth: {depth} \
-         actions: [{actions}]}}"
+        "{{kind = @directoryRule root = @notes prefix = [{prefix}] depth = {depth} \
+         actions = [{actions}]}}"
     )
 }
 
 fn any_of(items: &[&str]) -> String {
-    format!("{{kind: @anyOf items: [{}]}}", items.join(" "))
+    format!("{{kind = @anyOf items = [{}]}}", items.join(" "))
 }
 
 fn all_of(items: &[&str]) -> String {
-    format!("{{kind: @allOf items: [{}]}}", items.join(" "))
+    format!("{{kind = @allOf items = [{}]}}", items.join(" "))
 }
 
 fn exact(names: &[&str]) -> String {
@@ -61,7 +63,7 @@ fn exact(names: &[&str]) -> String {
         .iter()
         .map(|name| format!("\"{name}\""))
         .collect::<Vec<_>>();
-    format!("{{kind: @exact names: [{}]}}", names.join(" "))
+    format!("{{kind = @exact names = [{}]}}", names.join(" "))
 }
 
 fn owned(names: &[&str]) -> Vec<String> {
@@ -106,8 +108,8 @@ fn decode_a_file_rule() {
     let decoded = policy(&rule);
     assert_eq!(
         decoded.canonical_bytes(),
-        "{format: @scopePolicy.v1 family: @filesystem expression: {kind: @fileRule root: \
-         @notes prefix: [] depth: @tree actions: [@read] names: {kind: @anyName}}}"
+        "{format = @scopePolicy.v1 family = @filesystem expression = {kind = @fileRule root = \
+         @notes prefix = [] depth = @tree actions = [@read] names = {kind = @anyName}}}"
     );
     let Expr::FileRule(rule) = decoded.expression() else {
         panic!("a file rule");
@@ -121,14 +123,14 @@ fn decode_a_file_rule() {
 
 #[test]
 fn an_unknown_field_is_an_error() {
-    let rule = "{kind: @fileRule root: @notes prefix: [] depth: @tree actions: [@read] \
-                names: {kind: @anyName} extra: 1u8}";
+    let rule = "{kind = @fileRule root = @notes prefix = [] depth = @tree actions = [@read] \
+                names = {kind = @anyName} extra = 1u8}";
     assert!(matches!(
         decode_error(&document(rule)),
         PolicyError::Malformed { .. }
     ));
     let at_the_top = format!(
-        "{{format: @scopePolicy.v1 family: @filesystem expression: {} extra: 1u8}}",
+        "{{format = @scopePolicy.v1 family = @filesystem expression = {} extra = 1u8}}",
         file("", "@tree", "@read", ANY_NAME)
     );
     assert!(matches!(
@@ -140,10 +142,10 @@ fn an_unknown_field_is_an_error() {
 #[test]
 fn an_unknown_kind_is_an_error() {
     assert!(matches!(
-        decode_error(&document("{kind: @glob}")),
+        decode_error(&document("{kind = @glob}")),
         PolicyError::Malformed { .. }
     ));
-    let names = file("", "@tree", "@read", "{kind: @glob}");
+    let names = file("", "@tree", "@read", "{kind = @glob}");
     assert!(matches!(
         decode_error(&document(&names)),
         PolicyError::Malformed { .. }
@@ -153,7 +155,7 @@ fn an_unknown_kind_is_an_error() {
 #[test]
 fn an_unknown_version_is_an_error() {
     let text = format!(
-        "{{format: @scopePolicy.v2 family: @filesystem expression: {}}}",
+        "{{format = @scopePolicy.v2 family = @filesystem expression = {}}}",
         file("", "@tree", "@read", ANY_NAME)
     );
     assert!(matches!(
@@ -165,7 +167,7 @@ fn an_unknown_version_is_an_error() {
 #[test]
 fn a_missing_field_is_an_error() {
     let rule =
-        "{kind: @fileRule root: @notes prefix: [] depth: @tree actions: [@read]}";
+        "{kind = @fileRule root = @notes prefix = [] depth = @tree actions = [@read]}";
     let PolicyError::Malformed { reason, .. } = decode_error(&document(rule)) else {
         panic!("malformed");
     };
@@ -184,7 +186,7 @@ fn an_empty_suffix_is_an_error() {
 #[test]
 fn the_family_http_is_reserved() {
     let text = format!(
-        "{{format: @scopePolicy.v1 family: @http expression: {}}}",
+        "{{format = @scopePolicy.v1 family = @http expression = {}}}",
         file("", "@tree", "@read", ANY_NAME)
     );
     assert!(matches!(
@@ -295,13 +297,13 @@ fn equal_meanings_may_hash_differently() {
 #[test]
 fn the_hash_is_sha256_over_the_canonical_bytes() {
     // Computed outside the crate: the SHA-256 of
-    // `{format: @scopePolicy.v1 family: @filesystem expression: {kind: @fileRule
-    // root: @notes prefix: [] depth: @tree actions: [@read] names: {kind:
-    // @suffix value: ".txt"}}}`, on one line.
+    // `{format = @scopePolicy.v1 family = @filesystem expression = {kind = @fileRule
+    // root = @notes prefix = [] depth = @tree actions = [@read] names = {kind =
+    // @suffix value = ".txt"}}}`, on one line.
     let notes = policy(&file("", "@tree", "@read", &suffix(".txt")));
     assert_eq!(
         hash(&notes),
-        "sha256:7c5a3b882cc9519c712c1bc358509980e5278c00c8e146869f454cbaf61d2b2f"
+        "sha256:58c114444e78302a9bd01ba2d7b6fcca3f796881a634d2694999fba729093797"
     );
 }
 
@@ -310,7 +312,7 @@ fn the_hash_is_sha256_over_the_canonical_bytes() {
 
 #[test]
 fn none_permits_nothing() {
-    let none = policy("{kind: @none}");
+    let none = policy("{kind = @none}");
     assert!(!allows(&none, &["a.txt"], READ));
     assert!(!allows(&none, &[], LIST));
     assert!(!allows(&none, &["d"], Action::Directory(DirAction::Stat)));
@@ -457,8 +459,8 @@ fn exact_rule(names: usize) -> String {
         let _ = write!(list, " \"n{index}\"");
     }
     format!(
-        "{{kind: @fileRule root: @notes prefix: [] depth: @tree actions: [@read] names: \
-         {{kind: @exact names: [{}]}}}}",
+        "{{kind = @fileRule root = @notes prefix = [] depth = @tree actions = [@read] names = \
+         {{kind = @exact names = [{}]}}}}",
         list.trim_start()
     )
 }
@@ -485,7 +487,7 @@ fn alternating(levels: usize) -> String {
         let kind = if level % 2 == 0 { "@anyOf" } else { "@allOf" };
         let _ = write!(
             text,
-            "{{kind: {kind} items: [{} ",
+            "{{kind = {kind} items = [{} ",
             dir_text(&format!("l{level}"))
         );
     }
@@ -537,11 +539,11 @@ fn nested_any_of(levels: usize) -> String {
     for level in 0..levels {
         let _ = write!(
             text,
-            "{{kind: @anyOf items: [{} ",
+            "{{kind = @anyOf items = [{} ",
             dir_text(&format!("n{level}"))
         );
     }
-    text.push_str("{kind: @none}");
+    text.push_str("{kind = @none}");
     for _ in 0..levels {
         text.push_str("]}");
     }
@@ -561,7 +563,7 @@ fn a_deep_input_of_single_item_wrappers_normalizes_to_its_item() {
     let levels = 100_000;
     let mut text = String::new();
     for _ in 0..levels {
-        text.push_str("{kind: @anyOf items: [");
+        text.push_str("{kind = @anyOf items = [");
     }
     text.push_str(&dir_text("a"));
     for _ in 0..levels {

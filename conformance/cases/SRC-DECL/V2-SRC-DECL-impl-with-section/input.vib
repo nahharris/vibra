@@ -1,1 +1,1 @@
-type A of U8 impl P visibility @public endimpl endtype
+type A = U8 do impl P visibility @public endimpl endtype

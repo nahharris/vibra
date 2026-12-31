@@ -61,12 +61,12 @@ fn only_build_requests_the_native_service() {
     let tree = project("interpreter-dispatch");
     tree.write(
         "src/app/math.vib",
-        "fn answer returns n: I32 visibility @public do return 42i32 endfn\n",
+        "fn answer {} n: I32 visibility @public do return 42i32 endfn\n",
     );
     tree.write(
         "tests/math.vib",
-        "use @std.assert enduse\n\nuse @app.math enduse\n\n\
-         test \"answer\" do assert.equal(42i32 math.answer()) endtest\n",
+        "use @std.assert\n\nuse @app.math\n\n\
+         test \"answer\" {} do (assert.equal 42i32 (math.answer)) endtest\n",
     );
     std::thread::scope(|scope| {
         std::thread::Builder::new()

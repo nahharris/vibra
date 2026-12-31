@@ -740,11 +740,14 @@ impl Checker<'_> {
                 .table
                 .library()
                 .declared(Library::Bool, Vec::new());
-            if let Some(guard) = &closure.entry_guard {
-                frame.queue(vec![
-                    (&guard.predicate, truth?),
-                    (&guard.consequence, result()),
-                ]);
+            if !closure.entry_guard.is_empty() {
+                let truth = truth?;
+                let mut operands = Vec::new();
+                for guard in &closure.entry_guard {
+                    operands.push((&guard.predicate, truth.clone()));
+                    operands.push((&guard.consequence, result()));
+                }
+                frame.queue(operands);
             }
             input = None;
         }

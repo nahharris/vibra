@@ -1,7 +1,24 @@
 # Vibra
 
-Shared vocabulary for discussing native execution and distribution.
+Shared vocabulary for language design, native execution and distribution.
 The [specification](docs/index.md#normative-specification) defines behavior.
+
+## Syntax design
+
+These terms describe the [v0.0.3 M4 design](docs/roadmap/v0.0.3/contracts.md#round-1-decisions).
+The active compiler still follows the current specification.
+
+**Prefix application** puts the head first inside parentheses. `(f x)`
+calls `f`, `(f)` calls it without arguments and `f` alone names the value.
+Types and constructor patterns use the same ordering.
+
+**Built-in form** is a keyword with one language-defined grammar. “Macro”
+in this design means a built-in form. Users cannot define new syntax.
+
+**Anonymous function** begins with `lambda` and ends with `endlambda`.
+An **anonymous procedure** begins with `procLambda` and ends with
+`endprocLambda`. Applying a procedure builds a plan even when its effect
+ceiling is empty.
 
 ## Execution
 

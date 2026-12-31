@@ -1,7 +1,6 @@
-interface Feed(A)
+interface Feed generic {A}
 endinterface
 
-type Source of {x: I32}
-  impl Feed(@"\u{41}")
-  endimpl
+type Source = {x: I32}
+  do impl (Feed @"\u{41}")
 endtype

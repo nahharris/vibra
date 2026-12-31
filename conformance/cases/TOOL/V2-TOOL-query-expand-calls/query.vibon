@@ -1,10 +1,40 @@
 {
-  subject: "@app.math.double"
-  resolvedKind: "entity"
-  identity: {canonical: "sha256:dc90ffe971c2646004b0cb7e02bbc1c5b94ad54875ff2e2a5859b44af3ebcde5" kind: "@fn"}
-  metadata: {identity: {canonical: "sha256:dc90ffe971c2646004b0cb7e02bbc1c5b94ad54875ff2e2a5859b44af3ebcde5" kind: "@fn"} nodeId: "src/app/math.vib#0-89" resolvedKind: "entity"}
-  expansions: {calls: [
-    {source: {sourceId: "src/app/main.vib" start: 73u64 end: 100u64} kind: "@function" callee: "sha256:dc90ffe971c2646004b0cb7e02bbc1c5b94ad54875ff2e2a5859b44af3ebcde5" calleeType: {kind: "@fn" parameters: ["@i32"] labels: [:] result: "@i32"} positional: ["@i32"] labels: [:] resultType: "@i32" dispatch: @null}
-    {source: {sourceId: "src/app/main.vib" start: 85u64 end: 99u64} kind: "@function" callee: "sha256:dc90ffe971c2646004b0cb7e02bbc1c5b94ad54875ff2e2a5859b44af3ebcde5" calleeType: {kind: "@fn" parameters: ["@i32"] labels: [:] result: "@i32"} positional: ["@i32"] labels: [:] resultType: "@i32" dispatch: @null}
-  ]}
+  expansions = {
+    calls = [
+      {
+        callee = "sha256:dc90ffe971c2646004b0cb7e02bbc1c5b94ad54875ff2e2a5859b44af3ebcde5"
+        calleeType = {kind = "@fn" labels = [=] parameters = ["@i32"] result = "@i32"}
+        dispatch = @null
+        kind = "@function"
+        labels = [=]
+        positional = ["@i32"]
+        resultType = "@i32"
+        source = {end = 81u64 sourceId = "src/app/main.vib" start = 52u64}
+      }
+      {
+        callee = "sha256:dc90ffe971c2646004b0cb7e02bbc1c5b94ad54875ff2e2a5859b44af3ebcde5"
+        calleeType = {kind = "@fn" labels = [=] parameters = ["@i32"] result = "@i32"}
+        dispatch = @null
+        kind = "@function"
+        labels = [=]
+        positional = ["@i32"]
+        resultType = "@i32"
+        source = {end = 80u64 sourceId = "src/app/main.vib" start = 65u64}
+      }
+    ]
+  }
+  identity = {
+    canonical = "sha256:dc90ffe971c2646004b0cb7e02bbc1c5b94ad54875ff2e2a5859b44af3ebcde5"
+    kind = "@fn"
+  }
+  metadata = {
+    identity = {
+      canonical = "sha256:dc90ffe971c2646004b0cb7e02bbc1c5b94ad54875ff2e2a5859b44af3ebcde5"
+      kind = "@fn"
+    }
+    nodeId = "src/app/math.vib#0-76"
+    resolvedKind = "entity"
+  }
+  resolvedKind = "entity"
+  subject = "@app.math.double"
 }

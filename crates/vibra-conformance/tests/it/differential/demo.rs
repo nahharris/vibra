@@ -63,17 +63,17 @@ fn the_two_worlds_of_the_demo_run_one_program() {
 /// remainder whose zero divisor is a value and no trap. It observes the same.
 #[test]
 fn the_typed_division_variant_differs_only_in_the_test_of_its_loop() {
-    const COMPARES: &str = "    if Equatable.equal(remaining 0u64) then
+    const COMPARES: &str = "    if (Equatable.equal remaining 0u64) do
       return \"done\\n\"
     else
-      return round.run(round U64.sub(remaining 1u64))
+      return (round.run round (U64.sub remaining 1u64))
     endif
 ";
-    const DIVIDES: &str = "    match U64.remChecked(1000000u64 remaining)
-      case Result.err(error: ArithmeticError.divisionByZero())
-        return \"done\\n\"
-      case _
-        return round.run(round U64.sub(remaining 1u64))
+    const DIVIDES: &str = "    match (U64.remChecked 1000000u64 remaining)
+      case (Result.err error = (ArithmeticError.divisionByZero)) do
+        return \"done\\n\" endcase
+      case _ do
+        return (round.run round (U64.sub remaining 1u64)) endcase
     endmatch
 ";
     let corpus = committed_corpus();
@@ -84,7 +84,7 @@ fn the_typed_division_variant_differs_only_in_the_test_of_its_loop() {
     let (compares, divides) = (text(demo, TICKS), text(variant, TICKS));
     assert_eq!(compares.matches(COMPARES).count(), 1);
     assert_eq!(
-        divides.replace("use @std.core.ArithmeticError enduse\n\n", ""),
+        divides.replace("use @std.core.ArithmeticError\n\n", ""),
         compares.replace(COMPARES, DIVIDES)
     );
     let [demo, variant] = [demo, variant].map(|case| {
@@ -348,22 +348,26 @@ const DEFECTS: [Defect; 4] = [
     Defect {
         call: 2,
         number: 2,
-        site: ("await DirReadText.read(reader at)", 946, 979),
+        site: ("await (DirReadText.read reader at)", 880, 914),
     },
     Defect {
         call: 3,
         number: 2,
-        site: ("await DirWriteText.write(writer at joined)", 1093, 1135),
+        site: ("await (DirWriteText.write writer at joined)", 1027, 1070),
     },
     Defect {
         call: 4,
         number: 3,
-        site: ("await DirReadText.read(reader at)", 1898, 1931),
+        site: ("await (DirReadText.read reader at)", 1785, 1819),
     },
     Defect {
         call: 5,
         number: 3,
-        site: ("await DirWriteText.write(directory copy final)", 2155, 2201),
+        site: (
+            "await (DirWriteText.write directory copy final)",
+            2052,
+            2099,
+        ),
     },
 ];
 

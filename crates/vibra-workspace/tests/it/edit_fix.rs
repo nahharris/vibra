@@ -216,7 +216,7 @@ fn a_repeat_in_a_target_effects_list_is_removed_from_the_project_file() {
     assert_eq!(plan.edits.len(), 1, "{:?}", plan.edits);
     assert!(plan.resulting_diagnostics.is_empty(), "{plan:?}");
     let text = staged(&proposal, "project.vibon");
-    assert!(text.contains("effects: [@app.main.Log]"), "{text}");
+    assert!(text.contains("effects = [@app.main.Log]"), "{text}");
     assert!(
         plan.postconditions
             .iter()
@@ -243,7 +243,7 @@ fn a_repeat_in_a_target_effects_list_is_removed_from_the_project_file() {
     assert_eq!(voids, [("@app", vec![(CauseKind::File, "project.vibon")])]);
 }
 
-/// `V2-TOOL-edit-fix-missing-import`: `use @std.assert enduse` inserted into
+/// `V2-TOOL-edit-fix-missing-import`: `use @std.assert` inserted into
 /// the test module; no resulting diagnostic.
 #[test]
 fn the_assert_import_is_inserted_into_a_test_module() {
@@ -255,7 +255,7 @@ fn the_assert_import_is_inserted_into_a_test_module() {
     assert!(plan.resulting_diagnostics.is_empty(), "{plan:?}");
     assert_eq!(
         staged(&proposal, "tests/smoke.vib"),
-        "use @std.assert enduse\n\ntest \"starts\"\n  do\nendtest\n"
+        "use @std.assert\n\ntest \"starts\" {}\n  do\nendtest\n"
     );
 }
 
@@ -265,12 +265,11 @@ fn the_assert_import_is_inserted_in_sorted_position() {
     let tree = case_tree(IMPORT);
     tree.write(
         "src/app/main.vib",
-        "fn one\n  returns r: I32\n  visibility @public\n  do\n    return 1i32\nendfn\n",
+        "fn one\n  {} r: I32\n  visibility @public\n  do\n    return 1i32\nendfn\n",
     );
     tree.write(
         "tests/smoke.vib",
-        "use @app.main enduse\n\nuse @std.test.TestWorld enduse\n\n\
-         test \"starts\"\n  takes {world: TestWorld}\n  do\n    let _ be main.one() endlet\nendtest\n",
+        "use @app.main\n\nuse @std.test.TestWorld\n\ntest \"starts\"\n  {world: TestWorld}\n  do\n    let _ = (main.one)\nendtest\n",
     );
     let answer = plan(&capture(&tree), &[fix("@tests.smoke")]).expect("an answer");
     let Planned::Plan(proposal) = answer else {
@@ -281,12 +280,9 @@ fn the_assert_import_is_inserted_in_sorted_position() {
         text.find(needle)
             .unwrap_or_else(|| panic!("{needle}: {text}"))
     };
+    assert!(at("use @app.main") < at("use @std.assert"), "{text}");
     assert!(
-        at("use @app.main enduse") < at("use @std.assert enduse"),
-        "{text}"
-    );
-    assert!(
-        at("use @std.assert enduse") < at("use @std.test.TestWorld enduse"),
+        at("use @std.assert") < at("use @std.test.TestWorld"),
         "{text}"
     );
 }
@@ -406,8 +402,7 @@ fn each_fix_written_leaves_no_diagnostic_of_its_code() {
 fn replace_body() -> Operation {
     Operation::Replace {
         subject: atom("@app.main.read.do"),
-        text: "let Result.ok(value: at) be RelativePath([\"b.txt\"]) endlet\n\
-               return await DirReadText.read(reader at)"
+        text: "let (Result.ok value = at) = (RelativePath [\"b.txt\"])\nreturn await (DirReadText.read reader at)"
             .to_owned(),
     }
 }

@@ -1,25 +1,24 @@
-type Anchored of {right: U8 left: U8}
-  where leftIsOne else @moved
+type Anchored = {right: U8 left: U8}
+  invariant leftIsOne else @moved endinvariant
 endtype
 
 fn leftIsOne
-  takes {a: {left: U8 right: U8}}
-  returns ok: Bool
+  {a: {left: U8 right: U8}} ok: Bool
   do
-    let {left: l right: _} be a endlet
-    return Equatable.equal(l 1u8)
+    let {left = l right = _} = a
+    return (Equatable.equal l 1u8)
 endfn
 
-fn main returns r: U8 do
-  match Anchored(left: 1u8 right: 5u8)
-    case Result.ok(value: _)
-      match Anchored(left: 5u8 right: 1u8)
-        case Result.ok(value: _)
-          return 1u8
-        case Result.err(error: _)
-          return 7u8
-      endmatch
-    case Result.err(error: _)
-      return 0u8
+fn main {} r: U8 do
+  match (Anchored left = 1u8 right = 5u8)
+    case (Result.ok value = _) do
+      match (Anchored left = 5u8 right = 1u8)
+        case (Result.ok value = _) do
+          return 1u8 endcase
+        case (Result.err error = _) do
+          return 7u8 endcase
+      endmatch endcase
+    case (Result.err error = _) do
+      return 0u8 endcase
   endmatch
 endfn

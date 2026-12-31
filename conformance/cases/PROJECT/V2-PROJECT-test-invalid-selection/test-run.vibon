@@ -1,8 +1,8 @@
 {
-  format: @testRun.v2
-  result: @command.diagnostics
-  tests: [
-    {name: @tests.math."bad" result: @test.invalid auditTrace: {format: @auditTrace.v2 revision: "sha256:78c0f73e6ec3d9ef776468c8b92ac960add3b1075692bafe776476c166260854" drivers: [{provider: @hostWorld.v2 version: "0.0.2"}] policies: [:] redaction: @none events: []}}
-    {name: @tests.math."good" result: @test.invalid auditTrace: {format: @auditTrace.v2 revision: "sha256:78c0f73e6ec3d9ef776468c8b92ac960add3b1075692bafe776476c166260854" drivers: [{provider: @hostWorld.v2 version: "0.0.2"}] policies: [:] redaction: @none events: []}}
+  format = @testRun.v2
+  result = @command.diagnostics
+  tests = [
+    {name = @tests.math."bad" result = @test.invalid auditTrace = {format = @auditTrace.v2 revision = "sha256:aa85982a70ae2be513bcaf2b4564c253491a6c501cbba843de98db28edb6e507" drivers = [{provider = @hostWorld.v2 version = "0.0.2"}] policies = [=] redaction = @none events = []}}
+    {name = @tests.math."good" result = @test.invalid auditTrace = {format = @auditTrace.v2 revision = "sha256:aa85982a70ae2be513bcaf2b4564c253491a6c501cbba843de98db28edb6e507" drivers = [{provider = @hostWorld.v2 version = "0.0.2"}] policies = [=] redaction = @none events = []}}
   ]
 }

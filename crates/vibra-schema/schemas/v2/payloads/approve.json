@@ -120,7 +120,7 @@
           }
         },
         "provider": { "type": "string", "pattern": "^@." },
-        "resource": { "type": "string", "pattern": "^\\{kind: @" },
+        "resource": { "type": "string", "pattern": "^\\{kind = @" },
         "source": {
           "oneOf": [{ "type": "null" }, { "type": "string", "pattern": "^@." }]
         },
@@ -130,7 +130,7 @@
         "terms": {
           "oneOf": [
             { "type": "null" },
-            { "type": "string", "pattern": "^\\{format: @scopePolicy\\.v1 " }
+            { "type": "string", "pattern": "^\\{format = @scopePolicy\\.v1 " }
           ]
         },
         "limits": {

@@ -1,30 +1,28 @@
 fn main
-  returns r: I32
+  {} r: I32
   do
-    let c: Celsius be make([]) endlet
+    let c: Celsius = (make [])
     return 1i32
 endfn
 
-fn make(T S)
-  takes {sources: List(S)}
-  returns r: T
-  given {T: From(S)}
+fn make
+  {sources: (List S)} r: T generic {T S}
+  where T: (From S)
   do
-    match Iter.next(sources)
-      case Option.some(value: {first _})
-        return From.convert(first)
-      case Option.none()
-        return make(sources)
+    match (Iter.next sources)
+      case (Option.some value = {first _}) do
+        return (From.convert first) endcase
+      case (Option.none) do
+        return (make sources) endcase
     endmatch
 endfn
 
-type Celsius of I32
-  impl From(I32)
-    fn convert
-      takes {value: I32}
-      returns converted: Self
+type Celsius = I32
+  do impl (From I32)
+    do fn convert
+      {value: I32} converted: Self
       do
-        return Celsius(value)
+        return (Celsius value)
     endfn
   endimpl
 endtype

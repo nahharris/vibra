@@ -1,1 +1,1 @@
-fn f returns r: I32 do let a be return 1i32 endlet return a endfn
+fn f {} r: I32 do let a = return 1i32 return a endfn

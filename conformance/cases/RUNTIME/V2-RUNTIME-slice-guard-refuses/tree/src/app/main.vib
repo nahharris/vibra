@@ -1,62 +1,57 @@
-use @std.env.EnvReadArgs enduse
+use @std.env.EnvReadArgs
 
-use @std.fs.DirReadText enduse
+use @std.fs.DirReadText
 
-use @std.fs.RelativePath enduse
+use @std.fs.RelativePath
 
-use @std.process.ExitCode enduse
+use @std.process.ExitCode
 
 fn isCode
-  takes {code: ExitCode expected: U8}
-  returns same: Bool
+  {code: ExitCode expected: U8} same: Bool
   do
-    let ExitCode(value) be code endlet
-    return Equatable.equal(value expected)
+    let (ExitCode value) = code
+    return (Equatable.equal value expected)
 endfn
 
 fn passed
-  takes {code: ExitCode}
-  returns outcome: Option(ExitCode)
-  requires isCode(code 0u8) else Option.none()
+  {code: ExitCode} outcome: (Option ExitCode)
+  requires (isCode code 0u8) else (Option.none) endrequires
   do
-    return Option.some(value: code)
+    return (Option.some value = code)
 endfn
 
 fn finished
-  takes {value: U8}
-  returns code: ExitCode
-  requires Equatable.equal(value 0u8)
-  ensures isCode(code 0u8) else ExitCode(9u8)
+  {value: U8} code: ExitCode
+  requires (Equatable.equal value 0u8)
+  ensures (isCode code 0u8) else (ExitCode 9u8) endensures
   do
-    return ExitCode(value)
+    return (ExitCode value)
 endfn
 
 proc readOnce
-  takes {notes: DirReadText at: RelativePath wanted: Bool}
-  returns code: ExitCode
-  requires wanted else ExitCode(7u8)
+  {notes: DirReadText at: RelativePath wanted: Bool} code: ExitCode
+  requires wanted else (ExitCode 7u8) endrequires
   performs {DirReadText}
   do
-    let Result.ok(value: _) be await DirReadText.read(notes at) else
-      return ExitCode(3u8)
+    let (Result.ok value = _) = await (DirReadText.read notes at) otherwise
+      return (ExitCode 3u8)
     endlet
-    return ExitCode(0u8)
+    return (ExitCode 0u8)
 endproc
 
 proc main
-  takes {args: EnvReadArgs notes: DirReadText}
-  returns code: ExitCode
+  {args: EnvReadArgs notes: DirReadText} code: ExitCode
   performs {DirReadText}
   do
-    let Result.ok(value: at) be RelativePath(["a.txt"]) endlet
-    let plan be readOnce(notes at false) endlet
-    let first be await plan endlet
-    let Option.some(value: _) be passed(first) else
+    let (Result.ok value = at) = (RelativePath ["a.txt"])
+    let plan = (readOnce notes at false)
+    let first = await plan
+    let (Option.some value = _) = (passed first) otherwise
       return first
     endlet
-    let second be await plan endlet
-    let Option.some(value: _) be passed(second) else
+    let second = await plan
+    let (Option.some value = _) = (passed second) otherwise
       return second
     endlet
-    return finished(0u8)
+    return (finished 0u8)
 endproc

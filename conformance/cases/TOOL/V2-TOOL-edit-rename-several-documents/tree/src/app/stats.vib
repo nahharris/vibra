@@ -1,8 +1,7 @@
-use @app.math enduse
+use @app.math
 
-fn sixteen
-  returns r: I32
+fn sixteen {} r: I32
   visibility @public
   do
-    return math.double(8i32)
+    return (math.double 8i32)
 endfn

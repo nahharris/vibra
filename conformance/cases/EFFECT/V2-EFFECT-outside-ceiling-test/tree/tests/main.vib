@@ -1,5 +1,5 @@
-use @std.assert enduse
+use @std.assert
 
-use @app.main enduse
+use @app.main
 
-test "t" do let _ be await main.note(main.Memory(lines: [])) endlet endtest
+test "t" {} do let _ = await (main.note (main.Memory lines = [])) endtest

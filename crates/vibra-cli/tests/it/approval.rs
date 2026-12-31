@@ -450,7 +450,7 @@ fn atk_approval_state_stated() {
     let tree = case_tree("V2-GRANT-approval-stale-toolchain");
     let text = fs::read_to_string(tree.join(APPROVAL)).expect("the approval");
     let approved = text
-        .split("toolchain: \"")
+        .split("toolchain = \"")
         .nth(1)
         .and_then(|rest| rest.split('"').next())
         .expect("a toolchain digest");
@@ -495,8 +495,8 @@ fn atk_approval_state_stated() {
     edit(
         &tree,
         "project.vibon",
-        "@args: {provider: @host.env.args resource: {kind: @processArguments} after: []}",
-        "@args: {provider: @host.env.args resource: {kind: @processArguments} limits: {invocations: 4u64} after: []}",
+        "@args = {provider = @host.env.args resource = {kind = @processArguments} after = []}",
+        "@args = {provider = @host.env.args resource = {kind = @processArguments} limits = {invocations = 4u64} after = []}",
     );
     let (code, document) = cli(tree.path(), &["check"]);
     assert_eq!(code, 0, "{document}");
@@ -677,19 +677,19 @@ fn atk_approval_matrix() {
     let tree = tree_b("matrix");
     let other = fs::read_to_string(tree.join(OTHER)).expect("the approval");
     let claim = other
-        .split("claim: \"")
+        .split("claim = \"")
         .nth(1)
         .and_then(|rest| rest.split('"').next())
         .expect("a claim")
         .to_owned();
     edit(&tree, OTHER, &claim, &nobody("ab"));
     let other_entry = other
-        .split("entry: \"")
+        .split("entry = \"")
         .nth(1)
         .and_then(|rest| rest.split('"').next())
         .expect("an entry")
         .to_owned();
-    tree.write("notes.vibon", "{a: 1i32}\n");
+    tree.write("notes.vibon", "{a = 1i32}\n");
     let claimed = one("@other", "@stale", &[("@claim", &other_entry)]);
 
     let (code, document) = cli(tree.path(), &["check"]);
@@ -730,7 +730,7 @@ fn atk_approval_matrix() {
     stops_early_stating(
         &unparsed,
         &[&["test"]],
-        &["@syntax.unmatchedDelimiter", "@syntax.unmatchedDelimiter"],
+        &["@syntax.unmatchedDelimiter"],
         &[
             one("@gate", "@stale", &added),
             one("@other", "@stale", &added),
@@ -750,7 +750,7 @@ fn atk_approval_matrix() {
 
     let fault = TempDir::project(
         "approval-matrix-fault",
-        "{format: @project.v2 package: {name: \"t\"}}",
+        "{format = @project.v2 package = {name = \"t\"}}",
         &[],
     );
     let none: [(&Path, &[&str]); 4] = [
@@ -785,7 +785,7 @@ fn atk_approval_matrix() {
 #[test]
 fn atk_approval_byte_cause_decides_unchecked() {
     let tree = tree_b("byte-cause");
-    tree.write("notes.vibon", "{a: 1i32}\n");
+    tree.write("notes.vibon", "{a = 1i32}\n");
     edit(
         &tree,
         "tests/main.vib",
@@ -826,7 +826,7 @@ fn atk_approval_byte_cause_decides_unchecked() {
 #[test]
 fn atk_approval_fmt_syntax_only_states() {
     let tree = tree_a("fmt-states");
-    tree.write("notes.vibon", "{a: 1i32}\n");
+    tree.write("notes.vibon", "{a = 1i32}\n");
     let fmt = |tree: &TempDir| {
         let (code, document) = cli(tree.path(), &["fmt", "notes.vibon"]);
         assert_eq!(code, 0, "{document}");
@@ -921,11 +921,11 @@ fn atk_pin_empty_voids_not_admission() {
 /// The `@logs` recipe of the copy whose log is a module of `@tests`: its
 /// file rule names `gate.vib`.
 const LOG_INTO_TESTS_RECIPE: &str =
-    "sha256:dc5f380a111b1bac8f80cf154aff239fe1e57f8d3c4a4cfa521db3a7c396b3b7";
+    "sha256:4d2aa3503a8e5606c976b124961c3ac271fe530a2676499c0a2de3f738d14941";
 
 /// The entry's claim in that copy, which holds the changed policy.
 const LOG_INTO_TESTS_CLAIM: &str =
-    "sha256:ae735e86f84410a12466e0edb98b1db3436f5572992661fe1f634e710960ffbb";
+    "sha256:3f6db1d12f081fe7f7a0c4b5b5dea73fea709324d8c1cca9c52416a2b3af53fe";
 
 /// `ATK-run-pin-admits-snapshot`: the pin admits the snapshot the run starts
 /// from. `run @gate --expect-approval D` proceeds when the program writes
@@ -970,24 +970,24 @@ fn atk_run_pin_admits_snapshot() {
     edit(
         &copy,
         "project.vibon",
-        "names: [\"gate.log\"]",
-        "names: [\"gate.vib\"]",
+        "names = [\"gate.log\"]",
+        "names = [\"gate.vib\"]",
     );
     edit(
         &copy,
         "src/gate/main.vib",
-        "RelativePath([\"gate.log\"])",
-        "RelativePath([\"gate.vib\"])",
+        "(RelativePath [\"gate.log\"])",
+        "(RelativePath [\"gate.vib\"])",
     );
     let approval = copy.read(APPROVAL);
     let logs_recipe = approval
-        .split("{leaf: @logs recipe: \"")
+        .split("{leaf = @logs recipe = \"")
         .nth(1)
         .and_then(|rest| rest.split('"').next())
         .expect("the @logs recipe")
         .to_owned();
     let claim = approval
-        .split("claim: \"")
+        .split("claim = \"")
         .nth(1)
         .and_then(|rest| rest.split('"').next())
         .expect("the claim")
@@ -1094,7 +1094,7 @@ fn atk_approval_decode_fault_position() {
     let (code, document) = cli(tree.path(), &["check"]);
     assert_eq!(code, 1, "{document}");
     let span = only_fault(&document, "@data.invalidShape", APPROVAL);
-    assert_eq!(span["start"], 2122);
+    assert_eq!(span["start"], 2160);
     assert_eq!(span["startPosition"], json!({"line": 27, "column": 3}));
     assert_eq!(document["approvals"], json!([]));
 }
@@ -1109,8 +1109,8 @@ fn atk_approval_dependency_fault_position() {
     edit(
         &tree,
         "gate-pure/project.vibon",
-        "  dependencies: [:]\n",
-        "  dependencies: [:]\n  extra: 1u8\n",
+        "  dependencies = [=]\n",
+        "  dependencies = [=]\n  extra = 1u8\n",
     );
     let (code, document) = cli(tree.path(), &["check"]);
     assert_eq!(code, 1, "{document}");
@@ -1125,15 +1125,15 @@ const NESTING_LIMIT: usize = 1_024;
 /// `NESTING_LIMIT + 1` `do` blocks around `1i32`.
 fn past_the_nesting_limit() -> String {
     format!(
-        "let x: I32 be {}1i32{} endlet\n",
-        "do ".repeat(NESTING_LIMIT + 1),
-        " enddo".repeat(NESTING_LIMIT + 1)
+        "let x: I32 = {}1i32{}\n",
+        "block ".repeat(NESTING_LIMIT + 1),
+        " endblock".repeat(NESTING_LIMIT + 1)
     )
 }
 
 /// A test module that does not parse: a string that reaches the end of the
 /// file, swallowing the `endlet` of its `let`.
-const UNPARSED_TEST: &str = "let x: Text be \"open endlet\n";
+const UNPARSED_TEST: &str = "let x: Text = \"open\n";
 
 /// Each test run of `runs` on `tree` stops before its check with the
 /// diagnostics `codes_of_run`, and no item; each states the approvals as
@@ -1145,8 +1145,8 @@ fn stops_early_stating(
     expected: &[Stated],
 ) {
     let (exit, checked) = cli(tree.path(), &["check"]);
-    assert_eq!(exit, 1, "check: {checked}");
-    assert_eq!(stated(&checked), expected, "check: {checked}");
+    assert_eq!(exit, 1, "check = {checked}");
+    assert_eq!(stated(&checked), expected, "check = {checked}");
     for command in runs {
         let (exit, run) = cli(tree.path(), command);
         assert_eq!(exit, 1, "{command:?}: {run}");
@@ -1171,7 +1171,7 @@ fn atk_approval_test_parse_error_states() {
     stops_early_stating(
         &tree,
         &[&["test"]],
-        &["@syntax.unmatchedDelimiter", "@syntax.unmatchedDelimiter"],
+        &["@syntax.unmatchedDelimiter"],
         &[one("@gate", "@stale", &[("@file", "tests/broken.vib")])],
     );
 }
@@ -1261,7 +1261,7 @@ fn capture_faults(label: &str) -> Vec<(&'static str, TempDir)> {
         let tree = tree_a(label);
         tree.write(
             "tests/main/extra.vib",
-            "fn unused returns n: I32 do return 1i32 endfn\n",
+            "fn unused {} n: I32 do return 1i32 endfn\n",
         );
         tree
     };
@@ -1354,8 +1354,8 @@ fn atk_fix_identity_failed_capture_expected_revision() {
         edit(
             &tree,
             "tests/main.vib",
-            "assert.equal(2u8 code)",
-            "assert.equal(2u8    code)",
+            "(assert.equal 2u8 code)",
+            "(assert.equal 2u8    code)",
         );
         let before = tree.read("tests/main.vib");
         let partial = project_and_toolchain_only(&tree);
@@ -1380,7 +1380,7 @@ fn atk_fix_identity_failed_capture_expected_revision() {
         assert_eq!(written["workspaceRevision"], Value::Null, "{fault}");
         assert!(
             tree.read("tests/main.vib")
-                .contains("assert.equal(2u8 code)"),
+                .contains("(assert.equal 2u8 code)"),
             "{fault}"
         );
     }
@@ -1565,8 +1565,8 @@ fn atk_fix_identity_fmt_incomplete() {
         edit(
             tree,
             "tests/main.vib",
-            "assert.equal(2u8 code)",
-            "assert.equal(2u8    code)",
+            "(assert.equal 2u8 code)",
+            "(assert.equal 2u8    code)",
         );
     };
     let base = tree_a("ri05-base");
@@ -1679,7 +1679,7 @@ fn atk_fix_identity_pinned_file_gone() {
     let tree = tree_a("ri03-gone");
     tree.write(
         "tests/helper.vib",
-        "fn unused returns n: I32 do return 1i32 endfn\n",
+        "fn unused {} n: I32 do return 1i32 endfn\n",
     );
     let (code, written) = cli(tree.path(), &["approve", "@gate", "--write"]);
     assert_eq!(code, 0, "{written}");

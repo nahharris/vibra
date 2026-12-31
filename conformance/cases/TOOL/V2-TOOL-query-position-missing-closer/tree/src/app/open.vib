@@ -1,2 +1,2 @@
-fn open returns r: I32 do
+fn open {} r: I32 do
   return 1i32

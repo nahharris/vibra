@@ -1,9 +1,8 @@
 // The fallible value, which plays the `@result` role: `try`, fallible
 // construction, and unhandled-failure checking recognize it.
 
-type Result(T E)
-  case ok {value: T}
-  case err {error: E}
+type Result = enum {ok: {value: T} err: {error: E}}
+  generic {T E}
   role @result
   visibility @public
 endtype

@@ -223,7 +223,7 @@ mod tests {
             signature: member.clone(),
             defaults: Vec::new(),
             body: FunctionBody::Host(HostBinding::TestWorld(TestWorldOp::Random)),
-            entry_guard: None,
+            entry_guard: Vec::new(),
             exit_guard: None,
             slot_count: 1,
             origin: SourceOrigin::new(

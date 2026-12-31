@@ -1,8 +1,7 @@
-fn one(K V)
-  takes {key: K value: V}
-  returns n: I32
-  given {K: Equatable}
+fn one
+  {key: K value: V} n: I32 generic {K V}
+  where K: Equatable
   do
-    let single be [key: value] endlet
+    let single = [key = value]
     return 0i32
 endfn

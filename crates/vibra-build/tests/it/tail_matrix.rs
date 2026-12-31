@@ -19,8 +19,8 @@ fn bundled(sources: &[String], awaits: bool) -> (String, Vec<(String, String)>) 
     let mut modules = Vec::new();
     for (at, source) in sources.iter().enumerate() {
         let mut source = source.replace(
-            " sample returns r: I32",
-            &format!(" sample{at} returns r: I32 visibility @public"),
+            " sample {} r: I32",
+            &format!(" sample{at} {{}} r: I32 visibility @public"),
         );
         for interface in ["Spin", "Walk"] {
             let numbered = format!("{interface}{at}");
@@ -30,22 +30,22 @@ fn bundled(sources: &[String], awaits: bool) -> (String, Vec<(String, String)>) 
                     &format!("interface {numbered} visibility @public"),
                 );
                 if awaits {
-                    uses.push_str(&format!("use @app.m{at}.{numbered} enduse\n"));
+                    uses.push_str(&format!("use @app.m{at}.{numbered}\n"));
                     row.push_str(&format!("{numbered} "));
                     effects.push_str(&format!("@app.m{at}.{numbered} "));
                 }
             }
         }
-        uses.push_str(&format!("use @app.m{at}.sample{at} enduse\n"));
+        uses.push_str(&format!("use @app.m{at}.sample{at}\n"));
         checks.push_str(&format!(
-            "if Bool.not(Equatable.equal({run}sample{at}() DEPTH)) then return ExitCode(1u8) endif\n"
+            "if (Bool.not (Equatable.equal {run}(sample{at}) DEPTH)) do return (ExitCode 1u8) endif\n"
         ));
         modules.push((format!("m{at}"), source));
     }
     let main = format!(
-        "{uses}use @std.process.ExitCode enduse
-        proc main returns code: ExitCode performs {{{row}}} do
-          {checks} return ExitCode(0u8) endproc"
+        "{uses}use @std.process.ExitCode
+        proc main {{}} code: ExitCode performs {{{row}}} do
+          {checks} return (ExitCode 0u8) endproc"
     );
     modules.push(("main".to_owned(), main));
     (effects, modules)

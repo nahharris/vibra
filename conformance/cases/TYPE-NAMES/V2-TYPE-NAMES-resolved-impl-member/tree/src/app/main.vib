@@ -1,11 +1,11 @@
 interface Sized
-  fn size takes {value: Self} returns r: I32 endfn
+  do fn size {value: Self} r: I32
 endinterface
 
-type A of I32
-  impl Sized
-    fn size takes {value: Self} returns r: I32 do return 1i32 endfn
+type A = I32
+  do impl Sized
+    do fn size {value: Self} r: I32 do return 1i32 endfn
   endimpl
 endtype
 
-fn main returns r: I32 do return Sized.size(A(2i32)) endfn
+fn main {} r: I32 do return (Sized.size (A 2i32)) endfn

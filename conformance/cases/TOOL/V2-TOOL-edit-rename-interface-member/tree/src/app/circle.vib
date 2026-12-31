@@ -1,13 +1,13 @@
-use @app.shape.Shape enduse
+use @app.shape.Shape
 
-type Circle of I32
+type Circle = I32
   visibility @public
-  impl Shape
-    fn area
-      takes {value: Self}
-      returns n: I32
+  do
+    impl Shape
       do
-        return 3i32
-    endfn
-  endimpl
+        fn area {value: Self} n: I32
+          do
+            return 3i32
+        endfn
+    endimpl
 endtype

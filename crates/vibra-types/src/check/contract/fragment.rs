@@ -494,7 +494,7 @@ mod tests {
             captures: Vec::new(),
             defaults: Vec::new(),
             body: leaf(),
-            entry_guard: None,
+            entry_guard: Vec::new(),
             exit_guard: None,
         });
         let admitted = vec![

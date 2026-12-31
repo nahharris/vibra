@@ -75,8 +75,8 @@ pub(crate) const P: &str = "V2-TOOL-edit-replace-body";
 /// `cents`, in `money/src/money/` and `src/app/`.
 fn two_directories() -> Vec<Operation> {
     decode_operations_operand(
-        "[{kind: @replace subject: @app.math.double.do text: \"return I32.mul(n 2i32)\"} \
-         {kind: @replace subject: @money.cents.cents.do text: \"return 200i32\"}]",
+        "[{kind = @replace subject = @app.math.double.do text = \"return (I32.mul n 2i32)\"} \
+         {kind = @replace subject = @money.cents.cents.do text = \"return 200i32\"}]",
     )
     .expect("operations")
 }
@@ -84,8 +84,8 @@ fn two_directories() -> Vec<Operation> {
 /// The one-directory plan: two documents of `src/app/`.
 fn one_directory() -> Vec<Operation> {
     decode_operations_operand(
-        "[{kind: @replace subject: @app.math.double.do text: \"return I32.mul(n 2i32)\"} \
-         {kind: @replace subject: @app.io.copy.do text: \"return 1i32\"}]",
+        "[{kind = @replace subject = @app.math.double.do text = \"return (I32.mul n 2i32)\"} \
+         {kind = @replace subject = @app.io.copy.do text = \"return 1i32\"}]",
     )
     .expect("operations")
 }
@@ -507,9 +507,9 @@ fn atk_edit_apply_directory_flush_failed() {
 /// moved first, and a pinned test helper of the root.
 fn between_moves() -> Vec<Operation> {
     decode_operations_operand(
-        "[{kind: @replace subject: @gatePure.paths.logName.do \
-         text: \"return Str.concat(name \\\".text\\\")\"} \
-         {kind: @replace subject: @tests.helpers.label.do text: \"return \\\"labels\\\"\"}]",
+        "[{kind = @replace subject = @gatePure.paths.logName.do \
+         text = \"return (Str.concat name \\\".text\\\")\"} \
+         {kind = @replace subject = @tests.helpers.label.do text = \"return \\\"labels\\\"\"}]",
     )
     .expect("operations")
 }
@@ -517,8 +517,8 @@ fn between_moves() -> Vec<Operation> {
 /// The first document of [`between_moves`] alone.
 fn first_move_only() -> Vec<Operation> {
     decode_operations_operand(
-        "[{kind: @replace subject: @gatePure.paths.logName.do \
-         text: \"return Str.concat(name \\\".text\\\")\"}]",
+        "[{kind = @replace subject = @gatePure.paths.logName.do \
+         text = \"return (Str.concat name \\\".text\\\")\"}]",
     )
     .expect("operations")
 }
@@ -800,7 +800,7 @@ fn atk_edit_apply_empty_directory_no_collision() {
         return;
     };
     let beside = decode_operations_operand(
-        "[{kind: @insert subject: @app.deep text: \"fn other returns r: I32 do return 2i32 endfn\"}]",
+        "[{kind = @insert subject = @app.deep text = \"fn other {} r: I32 do return 2i32 endfn\"}]",
     )
     .expect("operations");
     let outcome = write(tree.path(), &beside);
@@ -834,7 +834,7 @@ fn atk_edit_apply_new_sibling_in_merged_listing() {
     let sibling = tree.join("src/app/other.vib");
     let _hook = hook::install(tree.path(), move |point| {
         if matches!(point, Point::Rendered) {
-            std::fs::write(&sibling, "fn other returns r: I32 do return 1i32 endfn\n")?;
+            std::fs::write(&sibling, "fn other {} r: I32 do return 1i32 endfn\n")?;
         }
         Ok(())
     });
@@ -1036,16 +1036,16 @@ fn atk_edit_apply_observations_replayed() {
 fn dependency_undeclared() -> (TempDir, Vec<Operation>) {
     let tree = case_tree(P);
     let project = tree.read("project.vibon").replace(
-        "dependencies: [\"money\": {kind: @path path: \"money\"}]",
-        "dependencies: [:]",
+        "dependencies = [\"money\" = {kind = @path path = \"money\"}]",
+        "dependencies = [=]",
     );
     tree.write("project.vibon", &project);
     tree.write(
         "src/app/math.vib",
-        "fn one returns r: I32 do return 1i32 endfn\n",
+        "fn one {} r: I32 do return 1i32 endfn\n",
     );
     let operations = decode_operations_operand(
-        "[{kind: @insert subject: @\"project.vibon\".dependencies text: \"\\\"money\\\": {kind: @path path: \\\"money\\\"}\"}]",
+        "[{kind = @insert subject = @\"project.vibon\".dependencies text = \"\\\"money\\\" = {kind = @path path = \\\"money\\\"}\"}]",
     )
     .expect("operations");
     (tree, operations)
@@ -1083,7 +1083,7 @@ fn atk_edit_apply_overlay_input_changed() {
     let cents = tree.join("money/src/money/cents.vib");
     let _hook = hook::install(tree.path(), move |point| {
         if matches!(point, Point::Rendered) {
-            std::fs::write(&cents, "fn cents returns r: I32 do return 1i32 endfn\n")?;
+            std::fs::write(&cents, "fn cents {} r: I32 do return 1i32 endfn\n")?;
         }
         Ok(())
     });
@@ -1636,11 +1636,9 @@ fn atk_edit_apply_installed_object_checked() {
     let seen = Arc::clone(&exchanged);
     let _hook = hook::install(tree.path(), move |point| {
         if matches!(point, Point::Identity(_)) {
-            let result = std::fs::write(
-                &other,
-                "fn exchanged returns r: I32 do return 3i32 endfn\n",
-            )
-            .and_then(|()| std::fs::rename(&other, &destination));
+            let result =
+                std::fs::write(&other, "fn exchanged {} r: I32 do return 3i32 endfn\n")
+                    .and_then(|()| std::fs::rename(&other, &destination));
             *seen.lock().unwrap_or_else(PoisonError::into_inner) = Some(result);
         }
         Ok(())
@@ -1882,7 +1880,7 @@ fn atk_edit_apply_incomplete_capture() {
     let original = tree.read("project.vibon");
     let identity = approval_identity(tree.path());
     let broken = decode_operations_operand(
-        "[{kind: @replace subject: @\"project.vibon\".package.name text: \"1u8\"}]",
+        "[{kind = @replace subject = @\"project.vibon\".package.name text = \"1u8\"}]",
     )
     .expect("operations");
     let outcome = write_with(tree.path(), &broken, &pinned(&identity));
@@ -1912,7 +1910,7 @@ fn atk_edit_apply_incomplete_capture() {
     assert!(!capture.diagnostics().is_empty());
 
     let restore = decode_operations_operand(&format!(
-        "[{{kind: @replace subject: @\"project.vibon\" text: {}}}]",
+        "[{{kind = @replace subject = @\"project.vibon\" text = {}}}]",
         vibon_string(&original)
     ))
     .expect("operations");
@@ -2082,7 +2080,7 @@ fn atk_fix_edit_destination_rewritten_is_the_limit() {
         let tree = case_tree(P);
         let math = tree.join("src/app/math.vib");
         let outcome = write_changed_at(&tree, at, move || {
-            std::fs::write(&math, "fn other returns r: I32 do return 7i32 endfn\n")
+            std::fs::write(&math, "fn other {} r: I32 do return 7i32 endfn\n")
         });
         let Applied::Applied(written) = &outcome.applied else {
             panic!("{at}: {:?}", outcome.applied);

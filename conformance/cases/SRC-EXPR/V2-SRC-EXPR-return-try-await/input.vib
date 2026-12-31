@@ -1,1 +1,1 @@
-let n: I32 be do return try await f() enddo endlet
+let n: I32 = block return try await (f) endblock

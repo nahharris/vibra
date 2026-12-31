@@ -9,12 +9,8 @@
 //!   closed by its typed closer, and a bracket opens a bracket group;
 //! - inside a construct, a section keyword starts a section whose operand runs
 //!   to the next section keyword, closer, or nested opener at the same depth;
-//!   `do` at a section boundary directly inside a `fn`, `proc`, or `test` is
-//!   the body section, which runs to the next section keyword or the closer
-//!   and holds the constructs nested in it; a `do` that starts an expression
-//!   (the operand of `requires`, `ensures`, `where`, or `be`, a guard's
-//!   `else` consequence, or the operand of a prefix word) or a `do` inside
-//!   the body opens a block closed by `enddo`;
+//!   `do` introduces a callable body and separates a condition from its
+//!   body. An expression block opens with `block` and closes with `endblock`.
 //! - the word after `as` or `returns`, the first word of a `type`, an
 //!   `interface`, or a `let`, and the word after `case` in a `match` are name
 //!   positions: a reserved word there other than the construct's own closer
@@ -42,12 +38,6 @@ use super::keyword::{
 /// binder, not a section or an opener.
 const NAMED_CONSTRUCTS: &[&str] = &["type", "interface", "let"];
 
-/// The words after which an expression is expected: the keywords of the
-/// sections whose operand is an expression, the `else` that introduces a
-/// guard's consequence, and the prefix words of `expr` and `unary`.
-const EXPECTS_EXPRESSION: &[&str] = &[
-    "requires", "ensures", "where", "be", "else", "return", "try", "await",
-];
 use crate::cst::{CstNode, SyntaxKind};
 use crate::lexer::{Token, TokenKind};
 
@@ -75,6 +65,8 @@ struct Frame {
     body: bool,
     /// Whether the next token is a name position.
     expect_name: bool,
+    initializer: bool,
+    has_tail: bool,
 }
 
 impl Frame {
@@ -188,6 +180,8 @@ impl Matcher<'_> {
             section: None,
             body: false,
             expect_name,
+            initializer: false,
+            has_tail: false,
         });
     }
 
@@ -197,6 +191,48 @@ impl Matcher<'_> {
         if token.kind.is_trivia() {
             self.leaf(token);
             return;
+        }
+        // A clause marker is a plain identifier until the current
+        // declaration has a complete operand. In particular the first
+        // identifier after `requires` can itself be named `requires`.
+        if token.kind == TokenKind::Identifier
+            && !colon
+            && let Some(word) =
+                token.span.text(self.text).filter(|word| is_section(word))
+            && let Some(frame) = self.stack.last_mut()
+            && matches!(
+                frame.opener_word(),
+                Some(
+                    "use"
+                        | "let"
+                        | "test"
+                        | "type"
+                        | "interface"
+                        | "impl"
+                        | "fn"
+                        | "proc"
+                        | "lambda"
+                        | "procLambda"
+                )
+            )
+            && !frame.expect_name
+            && !frame.body
+        {
+            let region = frame.section.as_ref().unwrap_or(&frame.items);
+            let mut operands = region.iter().rev().filter(|n| !is_trivia(n));
+            let previous = operands.next().map(|n| n.text(self.text));
+            if operands.next().is_some()
+                && !matches!(
+                    previous,
+                    Some(
+                        ":" | "." | "=" | "else" | "try" | "await" | "return" | "enum"
+                    )
+                )
+            {
+                frame.expect_name = word == "as";
+                self.start_section(token, false);
+                return;
+            }
         }
         let word = if token.kind == TokenKind::ReservedWord {
             token.span.text(self.text).unwrap_or_default()
@@ -215,6 +251,21 @@ impl Matcher<'_> {
             && colon
             && self.names_before_colon(word)
         {
+            self.leaf(token);
+            return;
+        }
+        if token.kind == TokenKind::Equals
+            && self.stack.last().and_then(Frame::opener_word) == Some("type")
+        {
+            self.start_section(token, false);
+            return;
+        }
+        if word == "do"
+            && let Some(frame) = self.stack.last_mut()
+            && matches!(frame.opener_word(), Some("type" | "interface" | "impl"))
+        {
+            frame.close_section();
+            frame.body = true;
             self.leaf(token);
             return;
         }
@@ -244,7 +295,6 @@ impl Matcher<'_> {
         });
         if word == "do"
             && let Some((_, true)) = in_construct
-            && !self.expects_operand()
         {
             self.start_section(token, true);
             return;
@@ -260,7 +310,7 @@ impl Matcher<'_> {
         }
         if is_section(word) && in_construct.is_some() {
             self.start_section(token, false);
-            if matches!(word, "as" | "returns")
+            if word == "as"
                 && let Some(frame) = self.stack.last_mut()
             {
                 frame.expect_name = true;
@@ -289,25 +339,19 @@ impl Matcher<'_> {
             .stack
             .last()
             .is_some_and(|frame| matches!(frame.kind, FrameKind::Group(_)));
-        in_group || opener_keyword(word).is_some() || is_section(word)
-    }
-
-    /// Whether the innermost frame expects an expression next: its last
-    /// significant token is the keyword of a section whose operand is an
-    /// expression, the `else` of a guard, or a prefix word. A `do` there
-    /// starts that expression, so it is a block, not a body.
-    fn expects_operand(&self) -> bool {
-        let Some(frame) = self.stack.last() else {
-            return false;
-        };
-        let target = frame.section.as_ref().unwrap_or(&frame.items);
-        target
-            .iter()
-            .rev()
-            .find(|item| !is_trivia(item))
-            .filter(|item| item.kind() == SyntaxKind::ReservedWord)
-            .and_then(|item| item.span().text(self.text))
-            .is_some_and(|word| EXPECTS_EXPRESSION.contains(&word))
+        let result = self.stack.last().is_some_and(|frame| {
+            matches!(
+                frame.opener_word(),
+                Some("fn" | "proc" | "lambda" | "procLambda")
+            ) && frame.section.is_none()
+                && frame
+                    .items
+                    .iter()
+                    .rev()
+                    .find(|n| !is_trivia(n))
+                    .is_some_and(|n| n.kind() == SyntaxKind::Brace)
+        });
+        in_group || result || opener_keyword(word).is_some() || is_section(word)
     }
 
     fn start_section(&mut self, token: Token, body: bool) {
@@ -315,7 +359,11 @@ impl Matcher<'_> {
             return;
         };
         frame.close_section();
-        frame.section = Some(vec![CstNode::leaf(SyntaxKind::ReservedWord, token.span)]);
+        frame.has_tail |= token.kind != TokenKind::Equals;
+        frame.section = Some(vec![CstNode::leaf(
+            SyntaxKind::of_token(token.kind),
+            token.span,
+        )]);
         frame.body = body;
     }
 
@@ -355,6 +403,134 @@ impl Matcher<'_> {
             self.close(None);
         }
         self.close(Some(closer));
+    }
+
+    /// Only declarations with a tail own a typed closer. A group or
+    /// nested construct counts once, when it returns to this frame.
+    fn declaration_boundary(&mut self, token: Token, next: &str) {
+        let Some(frame) = self.stack.last() else {
+            return;
+        };
+        let Some(opener) = frame.opener_word() else {
+            return;
+        };
+        if frame.body
+            || frame.has_tail
+            || next == "."
+            || next == "do"
+            || is_section(next)
+            || matches!(
+                token.kind,
+                TokenKind::Dot | TokenKind::Colon | TokenKind::Equals
+            )
+            || token.span.text(self.text) == Some("enum")
+        {
+            return;
+        }
+        let finished = match opener {
+            "let"
+                if !frame.initializer
+                    && next != "="
+                    && self.stack.iter().rev().nth(1).and_then(Frame::opener_word)
+                        == Some("interface") =>
+            {
+                frame.items.iter().any(|n| {
+                    n.kind() == SyntaxKind::Punctuation && n.text(self.text) == ":"
+                })
+            }
+            "type" if frame.section.is_some() => {
+                frame.section.as_ref().is_some_and(|section| {
+                    section.first().is_some_and(|n| n.text(self.text) == "=")
+                })
+            }
+            "type" | "interface" | "impl" => {
+                frame.section.is_none() && frame.items.len() > 1 && next != "="
+            }
+            "fn" | "proc" => {
+                frame.section.is_none()
+                    && frame.items.iter().any(|n| {
+                        n.kind() == SyntaxKind::Punctuation && n.text(self.text) == ":"
+                    })
+            }
+            _ => false,
+        };
+        if !finished {
+            return;
+        }
+        if let Some(mut frame) = self.stack.pop() {
+            frame.close_section();
+            self.target().push(CstNode::interior(
+                construct_kind(opener, frame.top_level),
+                frame.items,
+                frame.opener.start(),
+            ));
+        }
+    }
+
+    /// A binding ends with its single initializer. Groups and nested
+    /// constructs become one child only when their own frame closes.
+    fn binding_boundary(&mut self, token: Token, next: &str) {
+        let Some(frame) = self.stack.last_mut() else {
+            return;
+        };
+        if frame.opener_word() != Some("let") || frame.section.is_some() || frame.body {
+            return;
+        }
+        if token.span.text(self.text) == Some("otherwise") {
+            frame.body = true;
+            return;
+        }
+        if token.kind == TokenKind::Equals {
+            frame.initializer = true;
+            return;
+        }
+        if !frame.initializer
+            || token.kind == TokenKind::Dot
+            || matches!(token.span.text(self.text), Some("await" | "try" | "return"))
+            || next == "."
+        {
+            return;
+        }
+        frame.initializer = false;
+        if next == "otherwise"
+            || (frame.top_level && matches!(next, "visibility" | "doc"))
+        {
+            frame.body = next == "otherwise";
+            return;
+        }
+        while let Some(frame) = self.stack.pop() {
+            self.target().push(CstNode::interior(
+                construct_kind("let", frame.top_level),
+                frame.items,
+                frame.opener.start(),
+            ));
+            // Recover a misplaced nested binding as one complete operand.
+            if !self.stack.last().is_some_and(|parent| parent.initializer) {
+                break;
+            }
+        }
+    }
+
+    /// Finish a positional import at its locator. Trivia following the
+    /// atom belongs to the module unless the next token introduces an alias.
+    fn finish_import(&mut self) {
+        let Some(frame) = self.stack.last() else {
+            return;
+        };
+        if frame.opener_word() != Some("use")
+            || frame.section.is_some()
+            || !matches!(frame.items.last(), Some(item) if item.kind() == SyntaxKind::Atom)
+        {
+            return;
+        }
+        if let Some(frame) = self.stack.pop() {
+            let kind = construct_kind("use", frame.top_level);
+            self.target().push(CstNode::interior(
+                kind,
+                frame.items,
+                frame.opener.start(),
+            ));
+        }
     }
 
     /// Closes the innermost frame with its closer, or as missing.
@@ -416,17 +592,32 @@ pub(crate) fn match_constructs(
         stack: Vec::new(),
         diagnostics,
     };
-    // Whether each token is followed, after trivia, by a `:`.
+    // Whether each token is followed, after trivia, by a `:` or `=`.
     let mut colon_after = vec![false; tokens.len()];
     let mut next_is_colon = false;
     for (slot, token) in colon_after.iter_mut().zip(tokens).rev() {
         *slot = next_is_colon;
         if !token.kind.is_trivia() {
-            next_is_colon = token.kind == TokenKind::Colon;
+            next_is_colon = matches!(token.kind, TokenKind::Colon | TokenKind::Equals);
         }
     }
-    for (token, colon) in tokens.iter().zip(colon_after) {
+    for (index, (token, colon)) in tokens.iter().zip(colon_after).enumerate() {
         matcher.token(*token, colon);
+        if token.kind.is_trivia() {
+            continue;
+        }
+        let next = tokens
+            .get(index + 1..)
+            .unwrap_or_default()
+            .iter()
+            .find(|next| !next.kind.is_trivia())
+            .and_then(|next| next.span.text(text))
+            .unwrap_or_default();
+        matcher.declaration_boundary(*token, next);
+        matcher.binding_boundary(*token, next);
+        if token.kind == TokenKind::Atom && next != "as" {
+            matcher.finish_import();
+        }
     }
     matcher.finish()
 }

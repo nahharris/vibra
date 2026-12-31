@@ -1,7 +1,7 @@
 // One more module of the test unit.
 
 fn more
-  returns text: Str
+  {} text: Str
   visibility @public
   do
     return "more"

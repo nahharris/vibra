@@ -1,7 +1,5 @@
-type A
-  of {
-    x: U8
-    // the second
-    y: U8
-  }
-endtype
+type A = {
+  x: U8
+  // the second
+  y: U8
+}

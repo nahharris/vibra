@@ -1,11 +1,10 @@
 type Shape
-  case circle {radius: F64}
-  case empty
-endtype
+  = enum {circle: {radius: F64}
+  empty: {}}
 
-fn area takes {s: Shape} returns out: F64 do
+fn area {s: Shape} out: F64 do
   return match s
-    case Shape.circle(radius: r) r
-    case Shape.empty() 0.0f64
+    case (Shape.circle radius = r) do r endcase
+    case (Shape.empty) do 0.0f64 endcase
   endmatch
 endfn

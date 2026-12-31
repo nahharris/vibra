@@ -7,7 +7,7 @@ description = "02-type-system.md#declared-types: after fmt writes the atom canon
 [inputs]
 tree = "tree"
 project = "tree/project.vibon"
-subject = '@app.feed.Source.impl."Feed(@\"A\")"'
+subject = '@app.feed.Source.impl."(Feed @\"A\")"'
 
 [expect]
 verdict = "accepted"

@@ -1,1 +1,1 @@
-let p: Proc({} Void) be proc returns r: Void do return void endproc endlet
+let p: (Proc {} Void) = procLambda {} r: Void do return void endprocLambda

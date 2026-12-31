@@ -1,6 +1,5 @@
-fn f
-  returns r: Void
-  requires do true enddo
+fn f {} r: Void
+  requires block true endblock
   do
     return void
 endfn

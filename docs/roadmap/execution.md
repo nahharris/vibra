@@ -125,6 +125,11 @@ step. It is never advertised as complete.
 
 ## Branch and pull request model
 
+For [v0.0.3 M4](v0.0.3/contracts.md#final-syntax-decisions), the owner
+approved one PR for the full feature. Merge steps locally into
+`v0.0.3/m4`, run focused checks and batch updates to the standing draft.
+Omit step PRs for this milestone. Keep the final integration gate.
+
 Each milestone has one long-lived **integration branch**. Qualify new branch
 names by release, for example `v0.0.2/m1`, because milestone numbers restart
 in each release. The v0.0.1 branches used unqualified milestone names.

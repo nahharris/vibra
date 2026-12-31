@@ -1,0 +1,6 @@
+fn adjust
+  {n: I32 scale: I32 = 3i32} r: I32
+  visibility @public
+  do
+    return (I32.mul (I32.sub n 2i32) scale)
+endfn

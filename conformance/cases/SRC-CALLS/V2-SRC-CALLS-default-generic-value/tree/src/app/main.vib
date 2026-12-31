@@ -1,1 +1,1 @@
-fn count(T) takes {xs: List(T)} labelled {tail: List(T) be [1i32]} returns r: U64 do return List.length(List.concat(xs tail)) endfn
+fn count {xs: (List T) tail: (List T) = [1i32]} r: U64 generic {T} do return (List.length (List.concat xs tail)) endfn

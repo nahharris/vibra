@@ -1,19 +1,18 @@
-use @std.policy enduse
+use @std.policy
 
 fn name
-  takes {error: policy.ScopeError}
-  returns text: Str
+  {error: policy.ScopeError} text: Str
   do
     match error
-      case policy.ScopeError.invalidPolicy()
-        return "invalidPolicy"
-      case policy.ScopeError.unsupportedVersion()
-        return "unsupportedVersion"
-      case policy.ScopeError.policyTooComplex()
-        return "policyTooComplex"
-      case policy.ScopeError.foreignRoot()
-        return "foreignRoot"
-      case policy.ScopeError.invalidPath()
-        return "invalidPath"
+      case (policy.ScopeError.invalidPolicy) do
+        return "invalidPolicy" endcase
+      case (policy.ScopeError.unsupportedVersion) do
+        return "unsupportedVersion" endcase
+      case (policy.ScopeError.policyTooComplex) do
+        return "policyTooComplex" endcase
+      case (policy.ScopeError.foreignRoot) do
+        return "foreignRoot" endcase
+      case (policy.ScopeError.invalidPath) do
+        return "invalidPath" endcase
     endmatch
 endfn

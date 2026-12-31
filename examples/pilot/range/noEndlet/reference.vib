@@ -1,33 +1,30 @@
 type RangeError
-  case invalid
+  = enum {invalid: {}}
   visibility @public
 endtype
 
-type Range of {low: I32 high: I32}
-  where orderedRange else RangeError.invalid()
+type Range = {low: I32 high: I32}
+  invariant orderedRange else (RangeError.invalid) endinvariant
   visibility @public
 endtype
 
 fn orderedRange
-  takes {bounds: {low: I32 high: I32}}
-  returns ok: Bool
+  {bounds: {low: I32 high: I32}} ok: Bool
   do
-    return Ordered.lessOrEqual(bounds.low bounds.high)
+    return (Ordered.lessOrEqual bounds.low bounds.high)
 endfn
 
-let reversed: Result(Range RangeError) be Range(low: 5i32 high: 2i32)
+let reversed: (Result Range RangeError) = (Range low = 5i32 high = 2i32)
 
 fn makeRange
-  takes {low: I32 high: I32}
-  returns made: Result(Range RangeError)
+  {low: I32 high: I32} made: Result(Range RangeError)
   visibility @public
   do
     return Range(low: low high: high)
 endfn
 
 fn span
-  takes {range: Range}
-  returns width: I32
+  {range: Range} width: I32
   visibility @public
   do
     let Range(low: low high: high) be range
@@ -35,8 +32,7 @@ fn span
 endfn
 
 fn spanOr
-  takes {low: I32 high: I32 fallback: I32}
-  returns width: I32
+  {low: I32 high: I32 fallback: I32} width: I32
   visibility @public
   do
     let Result.ok(value: range) be makeRange(low high) else return fallback endlet
@@ -44,14 +40,13 @@ fn spanOr
 endfn
 
 fn reversedSpanOr
-  takes {fallback: I32}
-  returns width: I32
+  {fallback: I32} width: I32
   visibility @public
   do
     return match reversed
-      case Result.ok(value: range)
-        span(range)
-      case Result.err(error: _)
-        fallback
+      case Result.ok do(value: range)
+        span(range) endcase
+      case Result.err do(error: _)
+        fallback endcase
     endmatch
 endfn

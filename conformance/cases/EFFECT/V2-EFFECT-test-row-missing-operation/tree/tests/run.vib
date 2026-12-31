@@ -1,13 +1,13 @@
-use @std.assert enduse
+use @std.assert
 
-use @std.test.TestWorld enduse
+use @std.test.TestWorld
 
-use @std.time.WallClock enduse
+use @std.time.WallClock
 
 test "row"
-  takes {world: TestWorld}
+  {world: TestWorld}
   performs {TestWorld}
   do
-    let {wall: wall} be await TestWorld.clocks(world) endlet
-    assert.equal(Result.ok(value: 0i64) await WallClock.read(wall))
+    let {wall = wall} = await (TestWorld.clocks world)
+    (assert.equal (Result.ok value = 0i64) await (WallClock.read wall))
 endtest

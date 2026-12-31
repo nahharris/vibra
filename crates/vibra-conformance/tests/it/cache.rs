@@ -28,7 +28,7 @@ fn two_reader_cases(tag: &str) -> PathBuf {
         write(
             &base,
             &format!("cases/SRC-READER/{id}/input.vibon"),
-            &format!("{{tag: \"{tag}-{id}\"}}"),
+            &format!("{{tag = \"{tag}-{id}\"}}"),
         );
     }
     base.join("cases")
@@ -53,7 +53,7 @@ fn keys_hash_contents_and_ignore_modification_times() {
     let after = case_key(&corpus.cases()[0], None);
     assert_eq!(before, after, "a restored file keeps its key");
 
-    fs::write(&input, "{tag: \"changed\"}").expect("change the input");
+    fs::write(&input, "{tag = \"changed\"}").expect("change the input");
     let corpus = Corpus::discover(&root).expect("corpus reloads");
     let changed = case_key(&corpus.cases()[0], None);
     assert_ne!(before, changed, "changed contents change the key");
@@ -81,7 +81,7 @@ fn a_second_run_hits_and_one_edited_case_misses_alone() {
     assert_eq!(first.cases(), warm.cases());
 
     let edited = root.join("SRC-READER/V2-SRC-READER-hits-a/input.vibon");
-    fs::write(&edited, "{tag: \"edited\"}").expect("edit one case");
+    fs::write(&edited, "{tag = \"edited\"}").expect("edit one case");
     let corpus = Corpus::discover(&root).expect("corpus reloads");
     let case_b = corpus
         .cases()

@@ -1,0 +1,24 @@
+interface Encoding
+  generic {Unit}
+  do
+    let width: U64
+endinterface
+
+type Wire = U32
+  do
+    impl (Encoding U8)
+      do
+        let width: U64 = 8u64
+    endimpl
+    impl (Encoding U16)
+      do
+        let width: U64 = 16u64
+    endimpl
+endtype
+
+fn main {} bits: {U64 U64}
+  do
+    return {Wire.(Encoding U8).width Wire.(Encoding U16).width}
+endfn
+
+let sizes: (Dict Str U64) = ["byte" = Wire.(Encoding U8).width]

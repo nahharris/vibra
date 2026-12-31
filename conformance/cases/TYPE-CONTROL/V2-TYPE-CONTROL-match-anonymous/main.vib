@@ -1,0 +1,17 @@
+fn pick {} item: enum {hit: {y: I32 x: I32} miss: {}}
+  do
+    return (.hit y = 2i32 x = 5i32)
+endfn
+
+fn read {item: enum {miss: {} hit: {x: I32 y: I32}}} n: I32
+  do
+    match item
+      case (.hit x = a) do return a endcase
+      case (.miss) do return 0i32 endcase
+    endmatch
+endfn
+
+fn main {} n: I32
+  do
+    return (I32.add (read (pick)) (read (.miss)))
+endfn

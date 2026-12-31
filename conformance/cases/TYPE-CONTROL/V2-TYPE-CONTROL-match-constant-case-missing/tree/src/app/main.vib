@@ -1,13 +1,12 @@
 type Shape
-  case circle {r: I32}
-  case dot
-endtype
+  = enum {circle: {r: I32}
+  dot: {}}
 
-let unit: Shape be Shape.circle(r: 1i32) endlet
+let unit: Shape = (Shape.circle r = 1i32)
 
-fn f takes {s: Shape} returns r: I32 do
+fn f {s: Shape} r: I32 do
   return match s
-    case unit 1i32
-    case Shape.dot() 0i32
+    case unit do 1i32 endcase
+    case (Shape.dot) do 0i32 endcase
   endmatch
 endfn

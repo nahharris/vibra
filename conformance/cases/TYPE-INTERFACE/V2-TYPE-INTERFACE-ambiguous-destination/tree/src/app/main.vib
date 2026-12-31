@@ -1,17 +1,16 @@
 fn main
-  returns r: I32
+  {} r: I32
   do
-    let v be From.convert(21i32) endlet
+    let v = (From.convert 21i32)
     return 1i32
 endfn
 
-type Celsius of I32
-  impl From(I32)
-    fn convert
-      takes {value: I32}
-      returns converted: Self
+type Celsius = I32
+  do impl (From I32)
+    do fn convert
+      {value: I32} converted: Self
       do
-        return Celsius(value)
+        return (Celsius value)
     endfn
   endimpl
 endtype

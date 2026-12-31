@@ -117,7 +117,7 @@ fn activations(name: &str, source: &str, depth: u32, awaits: bool) -> usize {
     };
     let run = ended.unwrap_or_else(|error| panic!("{name}: {error:?}"));
     assert!(
-        run.canonical.contains(&format!("value: {depth}i32")),
+        run.canonical.contains(&format!("value = {depth}i32")),
         "{name}: {}",
         run.canonical
     );
@@ -173,11 +173,11 @@ fn the_reference_keeps_the_rounds_of_the_demo_flat() {
         let ticks = std::fs::read_to_string(ticks).unwrap();
         let [few, demo] = [100, 1_000].map(|rounds| {
             let core = format!(
-                "use @app.ticks enduse
-                fn onward takes {{round: ticks.Round remaining: U64}} returns text: Str
-                  do return ticks.count(round remaining) endfn
-                fn sample returns text: Str
-                  do return ticks.count(ticks.Round(run: onward) {rounds}u64) endfn"
+                "use @app.ticks
+                fn onward {{round: ticks.Round remaining: U64}} text: Str
+                  do return (ticks.count round remaining) endfn
+                fn sample {{}} text: Str
+                  do return (ticks.count (ticks.Round run = onward) {rounds}u64) endfn"
             );
             let (_capture, entry) =
                 checked_modules(&[("ticks", &ticks), ("core", &core)]);

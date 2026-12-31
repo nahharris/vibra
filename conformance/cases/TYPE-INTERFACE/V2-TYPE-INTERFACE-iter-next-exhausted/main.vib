@@ -1,31 +1,30 @@
-fn exhausted(T I)
-  takes {source: I}
-  returns done: Bool
-  given {I: Iter(Item: T)}
+fn exhausted
+  {source: I} done: Bool generic {T I}
+  where I: (Iter Item = T)
   do
-    let Option.some(value: _) be Iter.next(source) else
+    let (Option.some value = _) = (Iter.next source) otherwise
       return true
     endlet
     return false
 endfn
 
 fn main
-  returns r: List(Bool)
+  {} r: (List Bool)
   do
-    let items: List(I32) be [] endlet
-    let entries: Dict(U8 I32) be [:] endlet
-    let absent: Option(I32) be Option.none() endlet
-    let one be [7i32] endlet
-    let Option.some(value: {_ rest}) be Iter.next(one) else
+    let items: (List I32) = []
+    let entries: (Dict U8 I32) = [=]
+    let absent: (Option I32) = (Option.none)
+    let one = [7i32]
+    let (Option.some value = {_ rest}) = (Iter.next one) otherwise
       return []
     endlet
     return [
-      exhausted(items)
-      exhausted(entries)
-      exhausted("")
-      exhausted(Bytes([]))
-      exhausted(absent)
-      exhausted(one)
-      exhausted(rest)
+      (exhausted items)
+      (exhausted entries)
+      (exhausted "")
+      (exhausted (Bytes []))
+      (exhausted absent)
+      (exhausted one)
+      (exhausted rest)
     ]
 endfn

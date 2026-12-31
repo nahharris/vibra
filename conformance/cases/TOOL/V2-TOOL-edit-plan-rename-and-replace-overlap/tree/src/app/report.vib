@@ -1,24 +1,24 @@
 // `double` in a comment stays as it is written.
 
-use @app.math enduse
+use @app.math
 
 fn eight
-  returns r: I32
+  {} r: I32
   visibility @public
   do
-    return math.double(4i32)
+    return (math.double 4i32)
 endfn
 
 fn spelled
-  returns text: Str
+  {} text: Str
   visibility @public
   do
-    let double be "double" endlet
+    let double = "double"
     return double
 endfn
 
 fn kind
-  returns name: Atom
+  {} name: Atom
   visibility @public
   do
     return @double

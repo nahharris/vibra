@@ -41,16 +41,12 @@ use vibra_syntax::source::keyword::{SECTIONS, section_rank};
 use vibra_syntax::{CstNode, SyntaxKind};
 
 use crate::comments::Comments;
-use crate::expr::{
-    Work, close, emit, is_colon, run, significant, token, value_group, word,
-};
+use crate::expr::{Work, close, emit, run, significant, token, value_group, word};
 use crate::layout::{Item, render, trailing_comment};
 
 /// The rank of the groups after the sections.
 const TYPE_MEMBERS: usize = SECTIONS.len();
-const CALLABLE_MEMBERS: usize = SECTIONS.len() + 1;
-const IMPL_BLOCKS: usize = SECTIONS.len() + 2;
-const BODY: usize = SECTIONS.len() + 3;
+const BODY: usize = SECTIONS.len() + 1;
 
 /// The number of line breaks in a whitespace text; CRLF counts once.
 fn breaks(text: &str) -> usize {
@@ -160,19 +156,21 @@ fn typed_rank(node: &CstNode, text: &str) -> Option<(usize, bool)> {
             .map_or("", |keyword| keyword.text(text))
     };
     match node.kind() {
-        SyntaxKind::ReservedWord if node.text(text) == "of" => {
-            Some((section_rank("of")?, true))
+        SyntaxKind::ReservedWord if node.text(text) == "do" => {
+            Some((TYPE_MEMBERS, false))
         }
-        SyntaxKind::Case => Some((section_rank("of")?, false)),
-        SyntaxKind::Given
+        SyntaxKind::TypeParams
+        | SyntaxKind::Given
         | SyntaxKind::Where
         | SyntaxKind::Visibility
         | SyntaxKind::Representation
         | SyntaxKind::Role
         | SyntaxKind::Doc => Some((section_rank(keyword())?, false)),
-        SyntaxKind::AssocType | SyntaxKind::AssocChoice => Some((TYPE_MEMBERS, false)),
-        SyntaxKind::FnDecl | SyntaxKind::ProcDecl => Some((CALLABLE_MEMBERS, false)),
-        SyntaxKind::Impl => Some((IMPL_BLOCKS, false)),
+        SyntaxKind::AssocType | SyntaxKind::AssocChoice | SyntaxKind::AssocConst => {
+            Some((TYPE_MEMBERS, false))
+        }
+        SyntaxKind::FnDecl | SyntaxKind::ProcDecl => Some((TYPE_MEMBERS, false)),
+        SyntaxKind::Impl => Some((TYPE_MEMBERS, false)),
         _ => None,
     }
 }
@@ -245,12 +243,56 @@ pub(crate) fn declaration<'a>(
     comments: &mut Comments,
     next: &mut Vec<Work<'a>>,
 ) -> Option<()> {
+    if matches!(
+        node.kind(),
+        SyntaxKind::TypeDecl
+            | SyntaxKind::InterfaceDecl
+            | SyntaxKind::Impl
+            | SyntaxKind::AssocType
+            | SyntaxKind::AssocChoice
+            | SyntaxKind::FnDecl
+            | SyntaxKind::ProcDecl
+    ) && vibra_syntax::source::Construct::new(node, text)
+        .is_some_and(|c| c.closer().is_none())
+    {
+        let items = significant(node);
+        if let [head, name, equals, operand] = items.as_slice()
+            && equals.text(text) == "="
+        {
+            next.extend([
+                Work::Tokens(vec![head, name, equals]),
+                emit(Item::Text(" ".to_owned())),
+                Work::Type(vec![operand]),
+            ]);
+        } else if items.iter().any(|n| n.kind() == SyntaxKind::Case) {
+            enum_head(&items, text, next)?;
+        } else {
+            next.push(Work::Tokens(vec![node]));
+        }
+        return Some(());
+    }
     match node.kind() {
         SyntaxKind::TypeDecl
         | SyntaxKind::InterfaceDecl
         | SyntaxKind::Impl
         | SyntaxKind::AssocType
         | SyntaxKind::AssocChoice => typed(node, text, comments, next),
+        SyntaxKind::AssocConst => {
+            let items = significant(node);
+            let (head, rest) = items.split_at_checked(3)?;
+            next.push(Work::Tokens(head.to_vec()));
+            next.push(emit(Item::Text(" ".to_owned())));
+            if let Some(eq) = rest.iter().position(|n| n.text(text) == "=") {
+                next.push(Work::Type(rest.get(..eq)?.to_vec()));
+                next.push(emit(Item::Text(" ".to_owned())));
+                next.extend(token(rest.get(eq)?, text));
+                next.push(emit(Item::Text(" ".to_owned())));
+                next.push(Work::Expr(significant(rest.get(eq + 1)?)));
+            } else {
+                next.push(Work::Type(rest.to_vec()));
+            }
+            Some(())
+        }
         SyntaxKind::ModuleLet => module_let(node, text, next),
         SyntaxKind::FnDecl
         | SyntaxKind::ProcDecl
@@ -261,8 +303,41 @@ pub(crate) fn declaration<'a>(
     }
 }
 
-/// A module value: the layout of a `let` when it has only `be`, otherwise
-/// the declaration layout with `be` and its value as the last section.
+/// An enum has the same bracket layout as a record. A case is a
+/// declaration child, so preserve the original brace and field tokens.
+fn enum_head<'a>(
+    items: &[&'a CstNode],
+    text: &str,
+    next: &mut Vec<Work<'a>>,
+) -> Option<()> {
+    let open = items.iter().position(|n| n.text(text) == "{")?;
+    let (head, body) = items.split_at(open);
+    let (brace, tail) = body.split_first()?;
+    let (closer, cases) = tail.split_last()?;
+    next.extend([
+        Work::Tokens(head.to_vec()),
+        emit(Item::Text(" ".to_owned())),
+        emit(Item::Begin),
+    ]);
+    next.extend(token(brace, text));
+    next.extend([emit(Item::Indent), emit(Item::Soft)]);
+    for (index, case) in cases.iter().enumerate() {
+        if index > 0 {
+            next.push(emit(Item::Space));
+        }
+        let contents = significant(case);
+        let (name, ty) = contents.split_at_checked(2)?;
+        next.extend([
+            Work::Tokens(name.to_vec()),
+            emit(Item::Text(" ".to_owned())),
+            Work::Type(ty.to_vec()),
+        ]);
+    }
+    next.extend(close(closer, text, true, Item::Soft));
+    Some(())
+}
+
+/// A module binding begins with its complete assignment.
 fn module_let<'a>(
     node: &'a CstNode,
     text: &str,
@@ -278,9 +353,8 @@ fn module_let<'a>(
         next.push(Work::Form(node));
         return Some(());
     }
-    let be = contents.iter().position(|child| {
-        child.kind() == SyntaxKind::ReservedWord && child.text(text) == "be"
-    })?;
+    let be = contents.iter().position(|child| child.text(text) == "=")?;
+    let end = contents.iter().position(is_section)?;
     let head: Vec<&CstNode> = contents
         .get(..be)?
         .iter()
@@ -302,21 +376,24 @@ fn module_let<'a>(
                 .map_or("", |keyword| keyword.text(text)),
         )
     });
-    let mut units: Vec<Vec<Work<'a>>> = sections
+    opener_steps.extend(word(contents.get(be)?, " ="));
+    opener_steps.extend(value_group(contents.get(be + 1..end)?));
+    let units = sections
         .into_iter()
         .map(|section| vec![Work::Tokens(vec![section])])
         .collect();
-    // The value on the line of `be` when it fits, otherwise on the next line
-    // one step in, as in a `let`.
-    let mut be_steps = Vec::from(word(contents.get(be)?, "be"));
-    be_steps.extend(value_group(contents.get(be + 1..)?));
-    units.push(be_steps);
-    lay_out(opener_steps, units, closer, text, false, None, next);
+    lay_out(opener_steps, units, closer, text, false, next);
     Some(())
 }
 
 /// A `use`: its sections by keyword, each operand written flat.
 fn generic<'a>(node: &'a CstNode, text: &str, next: &mut Vec<Work<'a>>) -> Option<()> {
+    if node.kind() == SyntaxKind::Use
+        && node.children().last()?.kind() == SyntaxKind::Atom
+    {
+        next.push(Work::Tokens(significant(node)));
+        return Some(());
+    }
     let (opener, contents, closer) = frame(node)?;
     let parts = split(contents, |child| {
         if child.kind() != SyntaxKind::Section {
@@ -340,7 +417,6 @@ fn generic<'a>(node: &'a CstNode, text: &str, next: &mut Vec<Work<'a>>) -> Optio
         closer,
         text,
         has_nested_let(node, text),
-        None,
         next,
     );
     Some(())
@@ -369,12 +445,10 @@ fn callable_rank(node: &CstNode, text: &str) -> Option<(usize, bool)> {
     match node.kind() {
         SyntaxKind::ReservedWord => match node.text(text) {
             "do" => Some((BODY, true)),
-            word @ ("takes" | "labelled" | "returns") => {
-                Some((section_rank(word)?, true))
-            }
             _ => None,
         },
-        SyntaxKind::Given
+        SyntaxKind::TypeParams
+        | SyntaxKind::Given
         | SyntaxKind::Requires
         | SyntaxKind::Ensures
         | SyntaxKind::Performs
@@ -410,14 +484,30 @@ fn callable<'a>(
     });
     let mut parts = split(flattened, |child| callable_rank(child, text))?;
     drop_empty(&mut parts, text, comments, closer);
-    let opener_steps = head_steps(opener, &parts.head, text);
+    let mut opener_steps = Vec::from(token(opener, text));
+    opener_steps.push(emit(Item::Indent));
+    for part in &parts.head {
+        if part.text(text) != ":" {
+            opener_steps.push(emit(Item::Text(" ".to_owned())));
+        }
+        opener_steps.push(
+            if part.kind() == SyntaxKind::Params
+                && !part.children().iter().any(|n| n.text(text) == "=")
+            {
+                Work::Type(vec![part])
+            } else {
+                Work::Tokens(vec![part])
+            },
+        );
+    }
+    opener_steps.push(emit(Item::Dedent));
     let broken = !parts.units.is_empty();
     let units = parts
         .units
         .iter()
         .map(|unit| callable_unit(unit, text))
         .collect::<Option<Vec<_>>>()?;
-    lay_out(opener_steps, units, closer, text, broken, None, next);
+    lay_out(opener_steps, units, closer, text, broken, next);
     Some(())
 }
 
@@ -437,20 +527,6 @@ fn callable_unit<'a>(unit: &Unit<'a>, text: &str) -> Option<Vec<Work<'a>>> {
                     emit(Item::Dedent),
                 ]);
             }
-            ("takes", [params]) => {
-                steps.extend(word(first, "takes "));
-                steps.push(Work::Type(vec![params]));
-            }
-            ("labelled", [labelled]) => {
-                steps.extend(word(first, "labelled "));
-                steps.push(Work::Labelled(labelled));
-            }
-            ("returns", [name, colon, written @ ..]) if is_colon(colon, text) => {
-                steps.extend(word(first, "returns "));
-                steps.push(Work::Tokens(vec![name]));
-                steps.extend(word(colon, ": "));
-                steps.push(Work::Type(written.to_vec()));
-            }
             _ => return None,
         },
         SyntaxKind::Requires | SyntaxKind::Ensures => steps.push(Work::Guard(first)),
@@ -465,8 +541,7 @@ fn callable_unit<'a>(unit: &Unit<'a>, text: &str) -> Option<Vec<Work<'a>>> {
     Some(steps)
 }
 
-/// Whether a unit is an empty `takes {}`, `labelled {}`, `given {}`, or
-/// `performs {}`, which the formatter removes.
+/// An explicit empty effect row is redundant. The parameter vector is mandatory.
 fn is_empty_section(unit: &Unit<'_>, text: &str) -> bool {
     let Some(first) = unit.nodes.first() else {
         return false;
@@ -479,7 +554,7 @@ fn is_empty_section(unit: &Unit<'_>, text: &str) -> bool {
             .first()
             .map_or("", |keyword| keyword.text(text))
     };
-    matches!(keyword, "takes" | "labelled" | "given" | "performs")
+    keyword == "performs"
         && unit
             .nodes
             .iter()
@@ -540,38 +615,43 @@ fn typed<'a>(
     let mut opener_steps = Vec::from(token(opener, text));
     if !parts.head.is_empty() {
         opener_steps.push(emit(Item::Text(" ".to_owned())));
-        if node.kind() == SyntaxKind::Impl {
+        if parts.head.iter().any(|n| n.kind() == SyntaxKind::Case) {
+            enum_head(&parts.head, text, &mut opener_steps)?;
+        } else if let [name, equals, operand] = parts.head.as_slice()
+            && equals.text(text) == "="
+        {
+            opener_steps.extend([
+                Work::Tokens(vec![name, equals]),
+                emit(Item::Text(" ".to_owned())),
+                Work::Type(vec![operand]),
+            ]);
+        } else if node.kind() == SyntaxKind::Impl {
             opener_steps.push(Work::Type(parts.head.clone()));
         } else {
             opener_steps.push(Work::Tokens(parts.head.clone()));
         }
     }
-    let starts_with_of = |unit: &Unit<'_>| {
-        unit.nodes
-            .first()
-            .is_some_and(|node| node.kind() == SyntaxKind::ReservedWord)
-    };
-    // Every unit but `of` is a case, a section other than `of`, or a member.
-    let always_broken = parts.units.iter().any(|unit| !starts_with_of(unit));
-    let of_first = parts
-        .units
-        .first()
-        .filter(|unit| starts_with_of(unit))
-        .and_then(|unit| unit.nodes.last().copied());
-    let units = parts
-        .units
-        .iter()
-        .map(|unit| typed_unit(unit, text))
-        .collect::<Option<Vec<_>>>()?;
-    lay_out(
-        opener_steps,
-        units,
-        closer,
-        text,
-        always_broken || has_nested_let(node, text),
-        of_first,
-        next,
-    );
+    // Stable member order is observable through canonical source and claims.
+    let mut units = Vec::new();
+    let mut body = None;
+    for unit in &parts.units {
+        let first = unit.nodes.first()?;
+        if first.text(text) == "do" {
+            let mut steps = Vec::from(token(first, text));
+            steps.push(emit(Item::Indent));
+            body = Some(steps);
+        } else if let Some(steps) = &mut body {
+            steps.push(emit(Item::Space));
+            steps.extend(typed_unit(unit, text)?);
+        } else {
+            units.push(typed_unit(unit, text)?);
+        }
+    }
+    if let Some(mut steps) = body {
+        steps.push(emit(Item::Dedent));
+        units.push(steps);
+    }
+    lay_out(opener_steps, units, closer, text, true, next);
     Some(())
 }
 
@@ -580,29 +660,9 @@ fn typed_unit<'a>(unit: &Unit<'a>, text: &str) -> Option<Vec<Work<'a>>> {
     let first = *unit.nodes.first()?;
     let mut steps = Vec::new();
     match first.kind() {
-        SyntaxKind::ReservedWord => {
-            steps.extend(word(first, "of "));
-            steps.push(Work::Type(unit.nodes.get(1..)?.to_vec()));
-        }
-        SyntaxKind::Case => {
-            let (record, name): (Vec<&CstNode>, Vec<&CstNode>) = significant(first)
-                .into_iter()
-                .partition(|child| child.kind() == SyntaxKind::RecordType);
-            steps.push(Work::Tokens(name));
-            if !record.is_empty() {
-                steps.extend([emit(Item::Text(" ".to_owned())), Work::Type(record)]);
-            }
-        }
-        SyntaxKind::Given => {
-            let items = significant(first);
-            let keyword = items.first()?;
-            let brace: Vec<&CstNode> = items
-                .iter()
-                .copied()
-                .filter(|child| child.kind() == SyntaxKind::Brace)
-                .collect();
-            steps.extend(word(keyword, "given "));
-            steps.push(Work::Type(brace));
+        SyntaxKind::ReservedWord => steps.extend(token(first, text)),
+        SyntaxKind::Given | SyntaxKind::TypeParams => {
+            steps.push(Work::Tokens(vec![first]))
         }
         SyntaxKind::Where => {
             let items = significant(first);
@@ -614,17 +674,20 @@ fn typed_unit<'a>(unit: &Unit<'a>, text: &str) -> Option<Vec<Work<'a>>> {
                 Some(at) => (operand.get(..at)?, operand.get(at..)),
                 None => (operand, None),
             };
-            steps.extend(word(keyword, "where "));
+            steps.extend(word(keyword, "invariant "));
             steps.push(Work::Expr(predicate.to_vec()));
             if let Some((else_word, consequence)) =
                 consequence.and_then(<[_]>::split_first)
             {
                 steps.extend(word(else_word, " else "));
-                steps.push(Work::Expr(consequence.to_vec()));
+                let (closer, value) = consequence.split_last()?;
+                steps.push(Work::Expr(value.to_vec()));
+                steps.extend(word(closer, " endinvariant"));
             }
         }
         SyntaxKind::AssocType
         | SyntaxKind::AssocChoice
+        | SyntaxKind::AssocConst
         | SyntaxKind::Impl
         | SyntaxKind::FnDecl
         | SyntaxKind::ProcDecl => steps.push(Work::Declaration(first)),
@@ -635,16 +698,13 @@ fn typed_unit<'a>(unit: &Unit<'a>, text: &str) -> Option<Vec<Work<'a>>> {
 
 /// Lays out a declaration: on one line when it fits, holds no comment, and
 /// is not `broken`; otherwise its opener line, each unit on its own line one
-/// step in, and the closer on its own line. With `of_first`, the last node
-/// of the first unit, that unit is `of`, which stays on the opener's line
-/// when that line fits.
+/// step in, and the closer on its own line.
 fn lay_out<'a>(
     opener: Vec<Work<'a>>,
     units: Vec<Vec<Work<'a>>>,
     closer: &'a CstNode,
     text: &str,
     broken: bool,
-    of_first: Option<&'a CstNode>,
     next: &mut Vec<Work<'a>>,
 ) {
     next.push(emit(Item::Begin));
@@ -653,19 +713,9 @@ fn lay_out<'a>(
     }
     next.extend(opener);
     next.push(emit(Item::Indent));
-    for (index, steps) in units.into_iter().enumerate() {
-        if index == 0
-            && let Some(of_last) = of_first
-        {
-            // A comment after the type is after the group, so it does not
-            // move `of` off the opener's line.
-            next.extend([Work::Hold(of_last), emit(Item::Begin), emit(Item::Space)]);
-            next.extend(steps);
-            next.extend([emit(Item::End), Work::Release]);
-        } else {
-            next.push(emit(Item::Space));
-            next.extend(steps);
-        }
+    for steps in units {
+        next.push(emit(Item::Space));
+        next.extend(steps);
     }
     next.extend(close(closer, text, true, Item::Space));
 }
@@ -687,65 +737,61 @@ mod tests {
     #[test]
     fn sections_are_written_in_the_canonical_order() {
         assert_eq!(
-            layout("fn f returns r: I32 takes {x: I32} do return x endfn"),
-            "fn f\n  takes {x: I32}\n  returns r: I32\n  do\n    return x\nendfn\n"
+            layout(
+                "fn f {x: Bool} r: Bool visibility @public requires x do return x endfn"
+            ),
+            "fn f {x: Bool} r: Bool\n  requires x\n  visibility @public\n  do\n    return x\nendfn\n"
         );
         assert_eq!(
-            layout("type A visibility @public of U8 endtype"),
-            "type A of U8\n  visibility @public\nendtype\n"
+            layout("type A = U8 visibility @public generic {T} endtype"),
+            "type A = U8\n  generic {T}\n  visibility @public\nendtype\n"
         );
     }
 
     #[test]
     fn a_declaration_that_does_not_fit_has_one_section_per_line() {
-        let long = "x".repeat(70);
+        let long = "x".repeat(65);
         assert_eq!(
             layout(&format!(
-                "fn {long} visibility @public returns r: I32 do return 1i32 endfn"
+                "fn {long} {{}} r: I32 visibility @public do return 1i32 endfn"
             )),
             format!(
-                "fn {long}\n  returns r: I32\n  visibility @public\n  do\n    return 1i32\nendfn\n"
+                "fn {long} {{}} r: I32\n  visibility @public\n  do\n    return 1i32\nendfn\n"
             )
         );
     }
 
     #[test]
-    fn a_comment_breaks_the_declaration_and_moves_with_its_section() {
+    fn a_comment_moves_with_its_section() {
         assert_eq!(
             layout(
-                "fn f\n  // the result\n  returns r: I32 takes {x: I32} // one\nendfn"
+                "fn f {x: Bool} r: Bool visibility @public // access\n requires x do return x endfn"
             ),
-            "fn f\n  takes {x: I32} // one\n  // the result\n  returns r: I32\nendfn\n"
-        );
-        assert_eq!(
-            layout(
-                "type A // head\n  // vis\n  visibility @public of U8 // body\nendtype"
-            ),
-            "type A // head\n  of U8 // body\n  // vis\n  visibility @public\nendtype\n"
+            "fn f {x: Bool} r: Bool\n  requires x\n  visibility @public // access\n  do\n    return x\nendfn\n"
         );
     }
 
     #[test]
     fn a_nested_let_breaks_the_declaration() {
         assert_eq!(
-            layout("fn f returns r: I32 do let x: I32 be 1i32 endlet return x endfn"),
-            "fn f\n  returns r: I32\n  do\n    let x: I32 be 1i32 endlet\n    return x\nendfn\n"
+            layout("fn f {} r: I32 do let x: I32 = 1i32 return x endfn"),
+            "fn f {} r: I32\n  do\n    let x: I32 = 1i32\n    return x\nendfn\n"
         );
     }
 
     #[test]
-    fn members_follow_the_sections_and_do_comes_last() {
+    fn members_follow_the_sections_in_written_order() {
         assert_eq!(
             layout(
-                "interface A impl B endimpl fn g returns r: I32 endfn visibility @public type C endtype endinterface"
+                "interface A visibility @public do impl B fn g {} r: I32 type C endinterface"
             ),
-            "interface A\n  visibility @public\n  type C endtype\n  fn g\n    returns r: I32\n  endfn\n  impl B endimpl\nendinterface\n"
+            "interface A\n  visibility @public\n  do\n    impl B\n    fn g {} r: I32\n    type C\nendinterface\n"
         );
         assert_eq!(
             layout(
-                "type A of U8 fn g takes {a: Self} returns r: I32 do return 1i32 endfn visibility @public endtype"
+                "type A = U8 visibility @public do fn g {a: Self} r: I32 do return 1i32 endfn endtype"
             ),
-            "type A of U8\n  visibility @public\n  fn g\n    takes {a: Self}\n    returns r: I32\n    do\n      return 1i32\n  endfn\nendtype\n"
+            "type A = U8\n  visibility @public\n  do\n    fn g {a: Self} r: I32\n      do\n        return 1i32\n    endfn\nendtype\n"
         );
     }
 
@@ -753,145 +799,147 @@ mod tests {
     fn an_operand_keeps_its_token_order_and_its_anonymous_constructs() {
         assert_eq!(
             layout(
-                "let f: Fn({} I32) visibility @public be fn returns r: I32 do return 1i32 endfn endlet"
+                "let f: (Fn {} I32) = lambda {} r: I32 do return 1i32 endlambda visibility @public endlet"
             ),
-            "let f: Fn({} I32)\n  visibility @public\n  be\n    fn\n      returns r: I32\n      do\n        return 1i32\n    endfn\nendlet\n"
+            "let f: (Fn {} I32) =\n  lambda {} r: I32\n    do\n      return 1i32\n  endlambda\n  visibility @public\nendlet\n"
         );
     }
 
     #[test]
-    fn a_declaration_with_only_of_stays_on_one_line() {
+    fn positional_forms_have_no_closer() {
+        assert_eq!(layout("type Celsius = F64"), "type Celsius = F64\n");
+        assert_eq!(layout("interface I"), "interface I\n");
         assert_eq!(
-            layout("type Celsius of F64 endtype"),
-            "type Celsius of F64 endtype\n"
-        );
-        assert_eq!(layout("fn f endfn"), "fn f endfn\n");
-        assert_eq!(
-            layout("type A of U8 impl B endimpl endtype"),
-            "type A of U8\n  impl B endimpl\nendtype\n"
+            layout("type A = U8 do impl B endtype"),
+            "type A = U8\n  do\n    impl B\nendtype\n"
         );
     }
 
     #[test]
-    fn a_case_list_always_breaks() {
+    fn anonymous_enum_keeps_its_case_head() {
+        let source =
+            "fn pick {} item: enum {hit: I32 miss: {}} do return (.hit 1i32) endfn";
+        let printed = layout(source);
+        assert!(printed.contains("enum {hit: I32 miss: {}}"), "{printed}");
+        assert!(printed.contains("(.hit 1i32)"), "{printed}");
+        assert_eq!(layout(&printed), printed);
+    }
+
+    #[test]
+    fn constants_keep_the_interface_key() {
+        let source = "interface Encoding generic {T} do let width: U64 endinterface\ntype Wire = U8 do impl (Encoding U8) do let width: U64 = 8u64 endimpl endtype\nfn main {} n: U64 do return Wire.(Encoding U8).width endfn";
+        let printed = layout(source);
+        assert!(printed.contains("let width: U64 = 8u64"), "{printed}");
+        assert!(printed.contains("Wire.(Encoding U8).width"), "{printed}");
+        let nested = layout(&source.replace("Encoding U8", "Encoding (List U8)"));
+        assert!(
+            nested.contains("Wire.(Encoding (List U8)).width"),
+            "{nested}"
+        );
+        assert_eq!(layout(&nested), nested);
+        assert_eq!(layout(&printed), printed);
+    }
+
+    #[test]
+    fn an_enum_fits_on_one_line() {
         assert_eq!(
-            layout("type Color case red case green endtype"),
-            "type Color\n  case red\n  case green\nendtype\n"
+            layout("type Color = enum {red:{} green:{}}"),
+            "type Color = enum {red: {} green: {}}\n"
         );
     }
 
     #[test]
-    fn a_callable_body_is_two_steps_in_and_empty_sections_are_removed() {
+    fn a_callable_body_is_two_steps_in_and_empty_rows_are_removed() {
         assert_eq!(
             layout(
-                "proc p takes {} labelled {} performs {} returns r: Void do let x: I32 be 1i32 endlet return void endproc"
+                "proc p {} r: Void performs {} do let x: I32 = 1i32 return void endproc"
             ),
-            "proc p\n  returns r: Void\n  do\n    let x: I32 be 1i32 endlet\n    return void\nendproc\n"
+            "proc p {} r: Void\n  do\n    let x: I32 = 1i32\n    return void\nendproc\n"
         );
         assert_eq!(
-            layout("test \"t\" takes {w: World} do return void endtest"),
-            "test \"t\"\n  takes {w: World}\n  do\n    return void\nendtest\n"
+            layout("test \"t\" {w: World} do return void endtest"),
+            "test \"t\" {w: World}\n  do\n    return void\nendtest\n"
         );
     }
 
     #[test]
-    fn a_guard_else_breaks_one_step_in_only_when_the_guard_does_not_fit() {
+    fn a_guard_else_breaks_only_when_the_guard_does_not_fit() {
         assert_eq!(
-            layout("fn f returns r: I32 requires ready else 0i32 do return 1i32 endfn"),
-            "fn f\n  returns r: I32\n  requires ready else 0i32\n  do\n    return 1i32\nendfn\n"
+            layout(
+                "fn f {} r: I32 requires ready else 0i32 endrequires do return 1i32 endfn"
+            ),
+            "fn f {} r: I32\n  requires ready else 0i32 endrequires\n  do\n    return 1i32\nendfn\n"
         );
         let long = "x".repeat(60);
         assert_eq!(
             layout(&format!(
-                "fn f returns r: I32 requires {long} else Result.err(error: E.bad()) do return 1i32 endfn"
+                "fn f {{}} r: I32 requires {long} else (Result.err error = (E.bad)) endrequires do return 1i32 endfn"
             )),
             format!(
-                "fn f\n  returns r: I32\n  requires {long}\n    else Result.err(error: E.bad())\n  do\n    return 1i32\nendfn\n"
+                "fn f {{}} r: I32\n  requires {long}\n    else (Result.err error = (E.bad))\n  endrequires\n  do\n    return 1i32\nendfn\n"
             )
-        );
-        assert_eq!(
-            layout(
-                "fn f labelled {up: Bool be false} returns r: I32 do return 1i32 endfn"
-            ),
-            "fn f\n  labelled {up: Bool be false}\n  returns r: I32\n  do\n    return 1i32\nendfn\n"
         );
     }
 
     #[test]
     fn a_short_type_with_visibility_breaks() {
         assert_eq!(
-            layout("type A of U8 visibility @public endtype"),
-            "type A of U8\n  visibility @public\nendtype\n"
+            layout("type A = U8 visibility @public endtype"),
+            "type A = U8\n  visibility @public\nendtype\n"
         );
         assert_eq!(
-            layout("type A of U8 doc \"\"\"An A.\"\"\" endtype"),
-            "type A of U8\n  doc \"\"\"An A.\"\"\"\nendtype\n"
+            layout("type A = U8 doc \"\"\"An A.\"\"\" endtype"),
+            "type A = U8\n  doc \"\"\"An A.\"\"\"\nendtype\n"
         );
     }
 
     #[test]
-    fn of_leaves_the_opener_line_only_when_it_does_not_fit() {
+    fn a_wide_record_breaks_at_its_fields() {
         let fields = "first: Str second: Str third: U64 fourth: Bool fifth: Bool";
         assert_eq!(
             layout(&format!(
-                "type Wide of {{{fields}}} visibility @public endtype"
+                "type Wide = {{{fields}}} visibility @public endtype"
             )),
-            format!("type Wide of {{{fields}}}\n  visibility @public\nendtype\n")
+            format!("type Wide = {{{fields}}}\n  visibility @public\nendtype\n")
         );
         let fields = format!("{fields} sixth: Bool seven: U8");
         assert_eq!(
             layout(&format!(
-                "type Wide of {{{fields}}} visibility @public endtype"
+                "type Wide = {{{fields}}} visibility @public endtype"
             )),
-            format!("type Wide\n  of {{{fields}}}\n  visibility @public\nendtype\n")
+            "type Wide = {\n  first: Str\n  second: Str\n  third: U64\n  fourth: Bool\n  fifth: Bool\n  sixth: Bool\n  seven: U8\n}\n  visibility @public\nendtype\n"
         );
     }
 
     #[test]
-    fn an_interface_member_with_takes_and_returns_breaks() {
+    fn an_interface_member_keeps_its_signature() {
         assert_eq!(
             layout(
-                "interface Printable fn render takes {value: Self} returns text: Str endfn endinterface"
+                "interface Printable do fn render {value: Self} text: Str endinterface"
             ),
-            "interface Printable\n  fn render\n    takes {value: Self}\n    returns text: Str\n  endfn\nendinterface\n"
+            "interface Printable\n  do\n    fn render {value: Self} text: Str\nendinterface\n"
         );
         assert_eq!(
-            layout("interface Iter type Item endtype endinterface"),
-            "interface Iter\n  type Item endtype\nendinterface\n"
+            layout("interface Iter do type Item endinterface"),
+            "interface Iter\n  do\n    type Item\nendinterface\n"
         );
     }
 
     #[test]
     fn an_anonymous_callable_breaks_like_a_declaration() {
         assert_eq!(
-            layout(
-                "let f: Fn({} I32) be fn returns r: I32 do return 1i32 endfn endlet"
-            ),
-            "let f: Fn({} I32) be\n  fn\n    returns r: I32\n    do\n      return 1i32\n  endfn\nendlet\n"
-        );
-        assert_eq!(
-            layout("let f: Fn({} Void) be fn endfn endlet"),
-            "let f: Fn({} Void) be fn endfn endlet\n"
+            layout("let f: (Fn {} I32) = lambda {} r: I32 do return 1i32 endlambda"),
+            "let f: (Fn {} I32) =\n  lambda {} r: I32\n    do\n      return 1i32\n  endlambda\n"
         );
     }
 
     #[test]
     fn a_comment_inside_a_section_stays_with_its_token() {
         assert_eq!(
-            layout("fn f returns r: // c\n I32 do return 1i32 endfn"),
-            "fn f\n  returns r: // c\n  I32\n  do\n    return 1i32\nendfn\n"
-        );
-        assert_eq!(
             layout(
-                "fn f returns r: I32 requires ready // why\n else 0i32 do return 1i32 endfn"
+                "fn f {} r: I32 requires ready // why\n else 0i32 endrequires do return 1i32 endfn"
             ),
-            "fn f\n  returns r: I32\n  requires ready // why\n    else 0i32\n  do\n    return 1i32\nendfn\n"
-        );
-        assert_eq!(
-            layout(
-                "fn f labelled {up: // c\n Bool be false} returns r: I32 do return 1i32 endfn"
-            ),
-            "fn f\n  labelled {\n    up: // c\n    Bool be false\n  }\n  returns r: I32\n  do\n    return 1i32\nendfn\n"
+            "fn f {} r: I32\n  requires ready // why\n    else 0i32\n  endrequires\n  do\n    return 1i32\nendfn\n"
         );
         assert_eq!(
             layout("use @std.io // io\n as io enduse"),
@@ -901,23 +949,9 @@ mod tests {
 
     #[test]
     fn the_comments_of_a_removed_empty_section_move_to_what_follows_it() {
-        for (text, expected) in [
-            (
-                "fn f takes {} // none\n returns r: I32 do return 1i32 endfn",
-                "fn f\n  // none\n  returns r: I32\n  do\n    return 1i32\nendfn\n",
-            ),
-            (
-                "proc p returns r: Void performs {} // none\n do return void endproc",
-                "proc p\n  returns r: Void\n  // none\n  do\n    return void\nendproc\n",
-            ),
-            (
-                "type A of U8 given {} // none\nendtype",
-                "type A of U8\n  // none\nendtype\n",
-            ),
-        ] {
-            let document = parse_source(None, text.as_bytes());
-            assert!(document.diagnostics().is_empty(), "{text:?} is valid");
-            assert_eq!(layout(text), expected, "{text:?}");
-        }
+        assert_eq!(
+            layout("proc p {} r: Void performs {} // none\n do return void endproc"),
+            "proc p {} r: Void\n  // none\n  do\n    return void\nendproc\n"
+        );
     }
 }

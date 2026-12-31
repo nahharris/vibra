@@ -15,4 +15,4 @@ verdict = "refuted"
 code = "@name.wrongEntityKind"
 level = "@error"
 source = "project.vibon"
-span = { start = 127, end = 134 }
+span = { start = 136, end = 143 }

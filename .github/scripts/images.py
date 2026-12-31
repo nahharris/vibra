@@ -54,26 +54,26 @@ def linux_inputs():
 
 def linux_link_order(manifest):
     """Check the recorded driver arguments separately from loader dependencies."""
-    versions = (' sdk: "glibc 2.43" compiler: "cc (Ubuntu 15.2.0-16ubuntu1) 15.2.0"'
-                ' linker: "GNU ld (GNU Binutils for Ubuntu) 2.46"')
+    versions = (' sdk = "glibc 2.43" compiler = "cc (Ubuntu 15.2.0-16ubuntu1) 15.2.0"'
+                ' linker = "GNU ld (GNU Binutils for Ubuntu) 2.46"')
     # The native-static-libs list observed in the M2 Linux process gate.
     libraries = ["-lgcc_s", "-lutil", "-lrt", "-lpthread", "-lm", "-ldl", "-lc"]
     link_order(manifest, versions, ["-m64", "-pie"], libraries)
 
 
 def macos_link_order(manifest):
-    versions = (' sdk: "26.5" compiler: "Apple clang version 21.0.0 (clang-2100.1.1.101)"'
-                ' linker: "@(#)PROGRAM:ld PROJECT:ld-1267"')
+    versions = (' sdk = "26.5" compiler = "Apple clang version 21.0.0 (clang-2100.1.1.101)"'
+                ' linker = "@(#)PROGRAM:ld PROJECT:ld-1267"')
     options = ["-arch", "arm64", "-mmacosx-version-min=11.0", "-Wl,-S"]
     link_order(manifest, versions, options, ["-liconv", "-lc", "-lm"])
 
 
 def link_order(manifest, versions, options, libraries):
     args = " ".join(f'"{option}"' for option in options)
-    expected = " ".join(f'{{kind: @library argument: "{arg}"}}' for arg in libraries)
-    prefix = re.escape(f"{versions} options: [{args}] inputs: [")
-    inputs = (r'\{kind: @object digest: "sha256:[0-9a-f]{64}"\} '
-              r'\{kind: @archive profile: @system digest: "sha256:[0-9a-f]{64}"\} ')
+    expected = " ".join(f'{{kind = @library argument = "{arg}"}}' for arg in libraries)
+    prefix = re.escape(f"{versions} options = [{args}] inputs = [")
+    inputs = (r'\{kind = @object digest = "sha256:[0-9a-f]{64}"\} '
+              r'\{kind = @archive profile = @system digest = "sha256:[0-9a-f]{64}"\} ')
     ordered = prefix + inputs + re.escape(expected) + r"\]"
     require(len(re.findall(ordered, manifest)) == 1,
             "unexpected tool versions, options or link input order")

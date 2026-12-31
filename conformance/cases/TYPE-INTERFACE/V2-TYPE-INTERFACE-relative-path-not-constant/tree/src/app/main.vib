@@ -1,9 +1,8 @@
-use @std.fs.RelativePath enduse
+use @std.fs.RelativePath
 
 fn named
-  takes {names: List(Str)}
-  returns found: RelativePath
+  {names: (List Str)} found: RelativePath
   do
-    let Result.ok(value: path) be RelativePath(names) endlet
+    let (Result.ok value = path) = (RelativePath names)
     return path
 endfn

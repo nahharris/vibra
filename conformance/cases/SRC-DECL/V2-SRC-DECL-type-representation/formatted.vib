@@ -1,4 +1,4 @@
-type Meters of F64
+type Meters = F64
   visibility @public
   representation @private
 endtype

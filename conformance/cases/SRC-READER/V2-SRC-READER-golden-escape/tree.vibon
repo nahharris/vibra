@@ -1,1 +1,1 @@
-{format: @tree.v2 root: {kind: @data children: [{kind: @string text: "\"a\\tb\\u{41}\""}]}}
+{format = @tree.v2 root = {kind = @data children = [{kind = @string text = "\"a\\tb\\u{41}\""}]}}

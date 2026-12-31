@@ -15,5 +15,5 @@ verdict = "refuted"
 code = "@project.duplicateName"
 level = "@error"
 source = "project.vibon"
-span = { start = 127, end = 132 }
-related = [{ source = "project.vibon", span = { start = 78, end = 82 } }]
+span = { start = 136, end = 141 }
+related = [{ source = "project.vibon", span = { start = 84, end = 88 } }]

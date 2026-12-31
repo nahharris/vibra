@@ -1,7 +1,7 @@
 {
-  format: @testRun.v2
-  result: @command.testFailed
-  tests: [
-    {name: @tests.observe."closures" result: @test.assertionFailed failure: {kind: @observation assertion: "assert.equal" primarySpan: {sourceId: "tests/observe.vib" start: 265u64 end: 282u64} observationError: {code: @tool.unsupportedValue typeInfo: @any}} auditTrace: {format: @auditTrace.v2 revision: "sha256:6256659e74ac1b59b1fb13f061ae0fb44fc99a87df5cb135eb6cb5a7afde6530" drivers: [{provider: @hostWorld.v2 version: "0.0.2"}] policies: [:] redaction: @none events: []}}
+  format = @testRun.v2
+  result = @command.testFailed
+  tests = [
+    {name = @tests.observe."closures" result = @test.assertionFailed failure = {kind = @observation assertion = "assert.equal" primarySpan = {sourceId = "tests/observe.vib" start = 217u64 end = 235u64} observationError = {code = @tool.unsupportedValue typeInfo = @any}} auditTrace = {format = @auditTrace.v2 revision = "sha256:233ab3804f6884c96470ccb6460b996ac00cc85f55ec0fa9a2d0b1a9761d1ce7" drivers = [{provider = @hostWorld.v2 version = "0.0.2"}] policies = [=] redaction = @none events = []}}
   ]
 }

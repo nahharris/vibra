@@ -1,15 +1,15 @@
-use @std.assert enduse
+use @std.assert
 
-fn wrap(T) takes {x: T} returns r: List(T) do return [x] endfn
+fn wrap {x: T} r: (List T) generic {T} do return [x] endfn
 
-proc build(T) takes {x: T} returns r: List(List(T)) do
-  return wrap(wrap(x))
+proc build {x: T} r: (List (List T)) generic {T} do
+  return (wrap (wrap x))
 endproc
 
-test "twice" do
-  let plan be build(7u8) endlet
-  let first be await plan endlet
-  let second be await plan endlet
-  assert.equal([[7u8]] first)
-  assert.equal(first second)
+test "twice" {} do
+  let plan = (build 7u8)
+  let first = await plan
+  let second = await plan
+  (assert.equal [[7u8]] first)
+  (assert.equal first second)
 endtest

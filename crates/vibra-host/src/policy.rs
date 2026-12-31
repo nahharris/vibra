@@ -474,21 +474,21 @@ fn write_tree<T: Tree>(
 }
 
 fn write_wrapper_open(join: Join, out: &mut String) {
-    out.push_str("{kind: ");
+    out.push_str("{kind = ");
     out.push_str(join.atom());
-    out.push_str(" items: [");
+    out.push_str(" items = [");
 }
 
 fn write_names(names: &NameTest, out: &mut String) {
     write_tree(names, out, |node, out| match node {
-        NameTest::AnyName => out.push_str("{kind: @anyName}"),
+        NameTest::AnyName => out.push_str("{kind = @anyName}"),
         NameTest::Exact(names) => {
-            out.push_str("{kind: @exact names: [");
+            out.push_str("{kind = @exact names = [");
             write_strings(names.iter().map(String::as_str), out);
             out.push_str("]}");
         }
         NameTest::Suffix(value) => {
-            out.push_str("{kind: @suffix value: ");
+            out.push_str("{kind = @suffix value = ");
             out.push_str(&canonical_string(value));
             out.push('}');
         }
@@ -516,38 +516,38 @@ fn write_atoms<'s>(atoms: impl Iterator<Item = &'s str>, out: &mut String) {
 }
 
 fn write_prefix(prefix: &RelativeNames, out: &mut String) {
-    out.push_str(" prefix: [");
+    out.push_str(" prefix = [");
     write_strings(prefix.names().iter().map(|name| name.as_str()), out);
     out.push(']');
 }
 
 fn write_file_rule(rule: &FileRule, out: &mut String) {
-    out.push_str("{kind: @fileRule root: ");
+    out.push_str("{kind = @fileRule root = ");
     out.push_str(&rule.root);
     write_prefix(&rule.prefix, out);
-    out.push_str(" depth: ");
+    out.push_str(" depth = ");
     out.push_str(rule.depth.atom());
-    out.push_str(" actions: [");
+    out.push_str(" actions = [");
     write_atoms(rule.actions.iter().map(|action| action.atom()), out);
-    out.push_str("] names: ");
+    out.push_str("] names = ");
     write_names(&rule.names, out);
     out.push('}');
 }
 
 fn write_directory_rule(rule: &DirectoryRule, out: &mut String) {
-    out.push_str("{kind: @directoryRule root: ");
+    out.push_str("{kind = @directoryRule root = ");
     out.push_str(&rule.root);
     write_prefix(&rule.prefix, out);
-    out.push_str(" depth: ");
+    out.push_str(" depth = ");
     out.push_str(rule.depth.atom());
-    out.push_str(" actions: [");
+    out.push_str(" actions = [");
     write_atoms(rule.actions.iter().map(|action| action.atom()), out);
     out.push_str("]}");
 }
 
 fn write_expr(expression: &Expr, out: &mut String) {
     write_tree(expression, out, |node, out| match node {
-        Expr::None => out.push_str("{kind: @none}"),
+        Expr::None => out.push_str("{kind = @none}"),
         Expr::FileRule(rule) => write_file_rule(rule, out),
         Expr::DirectoryRule(rule) => write_directory_rule(rule, out),
         // `write_tree` writes the wrappers itself.
@@ -902,7 +902,7 @@ fn normalize_names(names: &NameTest) -> Result<Normal<NameTest>, TooComplex> {
     fold(names, |node, children| match node {
         NameTest::AnyName => Normal::leaf(
             NameTest::AnyName,
-            "{kind: @anyName}".to_owned(),
+            "{kind = @anyName}".to_owned(),
             Size::record(0),
         ),
         NameTest::Exact(names) => {
@@ -929,7 +929,7 @@ fn normalize_names(names: &NameTest) -> Result<Normal<NameTest>, TooComplex> {
 fn normalize_expr(expression: &Expr) -> Result<Normal<Expr>, TooComplex> {
     fold(expression, |node, children| match node {
         Expr::None => {
-            Normal::leaf(Expr::None, "{kind: @none}".to_owned(), Size::record(0))
+            Normal::leaf(Expr::None, "{kind = @none}".to_owned(), Size::record(0))
         }
         Expr::AllOf(_) => Normal::join(Join::AllOf, children),
         Expr::AnyOf(_) => Normal::join(Join::AnyOf, children),
@@ -1031,11 +1031,11 @@ impl Policy {
     #[must_use]
     pub fn canonical_bytes(&self) -> String {
         let mut out = String::new();
-        out.push_str("{format: ");
+        out.push_str("{format = ");
         out.push_str(FORMAT);
-        out.push_str(" family: ");
+        out.push_str(" family = ");
         out.push_str(FILESYSTEM);
-        out.push_str(" expression: ");
+        out.push_str(" expression = ");
         write_expr(&self.expression, &mut out);
         out.push('}');
         out

@@ -1,7 +1,7 @@
-fn double takes {x: I32} returns r: I32 visibility @public do
-  return I32.add(x x)
+fn double {x: I32} r: I32 visibility @public do
+  return (I32.add x x)
 endfn
 
-fn quad takes {x: I32} returns r: I32 do
-  return double(double(x))
+fn quad {x: I32} r: I32 do
+  return (double (double x))
 endfn

@@ -18,15 +18,15 @@ use crate::check::check_source;
 use crate::stdlib::{Stdlib, load_stdlib};
 
 /// The interface every fixture implements.
-const FEED: &str = "interface Feed(S)\n  fn feed\n    takes {x: Self item: S}\n    returns r: U8\n  endfn\nendinterface\n\n";
+const FEED: &str = "interface Feed generic {S}\n  do fn feed\n    {x: Self item: S} r: U8\nendinterface\n\n";
 
 /// A module whose type `Box` holds one `impl Feed(…)` per `(target, item)`
 /// of `blocks`, each with the member `feed` taking `item`.
 fn module(blocks: &[(&str, &str)]) -> String {
-    let mut text = format!("{FEED}type Box of U8\n");
+    let mut text = format!("{FEED}type Box = U8 do\n");
     for (target, item) in blocks {
         text.push_str(&format!(
-            "  impl {target}\n    fn feed takes {{x: Self item: {item}}} returns r: U8 do return 1u8 endfn\n  endimpl\n"
+            "  impl {target} do\n    fn feed {{x: Self item: {item}}} r: U8 do return 1u8 endfn\n  endimpl\n"
         ));
     }
     text.push_str("endtype\n");
@@ -91,18 +91,18 @@ fn checked_identities(source: &str) -> String {
 #[test]
 fn atk_impl_anchor_two_singleton_targets() {
     let source = format!(
-        "{}fn f returns r: U8 do return Feed.feed(Box(0u8) @\"a b\") endfn\n",
+        "{}fn f {{}} r: U8 do return (Feed.feed (Box 0u8) @\"a b\") endfn\n",
         module(&[
-            (r#"Feed(@"a  b")"#, r#"@"a  b""#),
-            (r#"Feed(@"a b")"#, r#"@"a b""#)
+            (r#"(Feed @"a  b")"#, r#"@"a  b""#),
+            (r#"(Feed @"a b")"#, r#"@"a b""#)
         ])
     );
     assert_eq!(
         checker_names(&source),
-        [r#"Feed(@"a  b")"#, r#"Feed(@"a b")"#]
+        [r#"(Feed @"a  b")"#, r#"(Feed @"a b")"#]
     );
-    let wide = block(r#"Feed(@"a  b")"#);
-    let narrow = block(r#"Feed(@"a b")"#);
+    let wide = block(r#"(Feed @"a  b")"#);
+    let narrow = block(r#"(Feed @"a b")"#);
     assert_ne!(wide, narrow);
     // Two keys, so no overlap: the module checks clean, and each member has
     // its own block's identity.
@@ -117,13 +117,13 @@ fn atk_impl_anchor_two_singleton_targets() {
 
 #[test]
 fn atk_impl_anchor_comment_same() {
-    let member = format!("\"{}.feed\"", block("Feed(U8)"));
-    for target in ["Feed(U8)", "Feed(// c\n U8)", "Feed( U8 )"] {
+    let member = format!("\"{}.feed\"", block("(Feed U8)"));
+    for target in ["(Feed U8)", "(Feed // c\n U8)", "(Feed  U8 )"] {
         let source = format!(
-            "{}fn f returns r: U8 do return Feed.feed(Box(0u8) 1u8) endfn\n",
+            "{}fn f {{}} r: U8 do return (Feed.feed (Box 0u8) 1u8) endfn\n",
             module(&[(target, "U8")])
         );
-        assert_eq!(checker_names(&source), ["Feed(U8)"], "{target:?}");
+        assert_eq!(checker_names(&source), ["(Feed U8)"], "{target:?}");
         let document = checked_identities(&source);
         assert!(document.contains(&member), "{target:?}: {document}");
     }
@@ -132,12 +132,12 @@ fn atk_impl_anchor_comment_same() {
 #[test]
 fn atk_impl_anchor_atom_respelled_same() {
     let written = format!(
-        "{}fn f returns r: U8 do return Feed.feed(Box(0u8) @\"A\") endfn\n",
-        module(&[(r#"Feed(@"\u{41}")"#, r#"@"\u{41}""#)])
+        "{}fn f {{}} r: U8 do return (Feed.feed (Box 0u8) @\"A\") endfn\n",
+        module(&[(r#"(Feed @"\u{41}")"#, r#"@"\u{41}""#)])
     );
     let written_document = parse_source(None, written.as_bytes());
     let formatted = format_document(&written_document).unwrap_or_default();
-    assert!(formatted.contains(r#"impl Feed(@"A")"#), "{formatted}");
+    assert!(formatted.contains(r#"impl (Feed @"A")"#), "{formatted}");
     // The reader's tokens of the unformatted target, and the canonical text
     // of the formatted one.
     let text = written_document.text().unwrap_or_default();
@@ -156,13 +156,13 @@ fn atk_impl_anchor_atom_respelled_same() {
         let target = Impl::new(node, formatted_text)?.target()?;
         Some(canonical.text_at(target.span()))
     });
-    assert_eq!(reader.as_deref(), Some(r#"Feed(@"A")"#));
+    assert_eq!(reader.as_deref(), Some(r#"(Feed @"A")"#));
     assert_eq!(fragment, reader);
     // One block identity and one member identity before and after
     // formatting.
-    let member = format!("\"{}.feed\"", block(r#"Feed(@"A")"#));
+    let member = format!("\"{}.feed\"", block(r#"(Feed @"A")"#));
     for source in [&written, &formatted] {
-        assert_eq!(checker_names(source), [r#"Feed(@"A")"#]);
+        assert_eq!(checker_names(source), [r#"(Feed @"A")"#]);
         let document = checked_identities(source);
         assert!(document.contains(&member), "{source}: {document}");
     }
@@ -199,16 +199,16 @@ fn resolver_names(stdlib: &Stdlib, source: &[u8]) -> Vec<(usize, String)> {
 /// (an application, a nested application, a tuple, a record, a value part).
 fn fixtures() -> Vec<String> {
     vec![
-        module(&[("Feed(U8)", "U8")]),
-        module(&[("Feed(// c\n U8)", "U8")]),
-        module(&[("Feed( U8 )", "U8")]),
-        module(&[("Feed(\n    U8\n  )", "U8")]),
-        module(&[(r#"Feed(@"\u{41}")"#, r#"@"A""#)]),
-        module(&[(r#"Feed(@"a  b")"#, "U8"), (r#"Feed(@"a b")"#, "U8")]),
-        module(&[("Feed(List( U8 ))", "U8")]),
-        module(&[("Feed({ U8  U8 })", "U8")]),
-        module(&[("Feed({a : U8  b : U8})", "U8")]),
-        module(&[("Feed(@k.( 1 ))", "U8")]),
+        module(&[("(Feed U8)", "U8")]),
+        module(&[("(Feed // c\n U8)", "U8")]),
+        module(&[("(Feed  U8 )", "U8")]),
+        module(&[("(Feed \n    U8\n  )", "U8")]),
+        module(&[(r#"(Feed @"\u{41}")"#, r#"@"A""#)]),
+        module(&[(r#"(Feed @"a  b")"#, "U8"), (r#"(Feed @"a b")"#, "U8")]),
+        module(&[("(Feed (List  U8 ))", "U8")]),
+        module(&[("(Feed { U8  U8 })", "U8")]),
+        module(&[("(Feed {a : U8  b : U8})", "U8")]),
+        module(&[("(Feed @k.( 1 ))", "U8")]),
     ]
 }
 
