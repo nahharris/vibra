@@ -141,7 +141,7 @@ fn observe(
         "grants",
         "registry",
     ] {
-        input.push_str(&format!(" {field}: {}", record.slice(field).unwrap()));
+        input.push_str(&format!(" {field} = {}", record.slice(field).unwrap()));
     }
     input.push('}');
     assert_eq!(input, portable);
