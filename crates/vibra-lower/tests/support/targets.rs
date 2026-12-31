@@ -325,8 +325,8 @@ pub(super) const STAT: StatTarget = StatTarget {
             policy = {format = @scopePolicy.v1 family = @filesystem expression =
               {kind = @directoryRule root = @leaf prefix = [] depth = @tree
                actions = [@stat]}}"#,
-    call: "let Result.ok(value: at) be RelativePath([]) endlet
-               let _ be await DirStat.stat(leaf at) endlet",
+    call: "let (Result.ok value = at) = (RelativePath [])
+               let _ = await (DirStat.stat leaf at)",
 };
 
 impl StatTarget {
@@ -349,7 +349,7 @@ impl StatTarget {
                 use @std.process.ExitCode
                 proc main {{leaf: {name}}} code: ExitCode
                   performs {{{name}}}
-                  do {call} return ExitCode(0u8) endproc"
+                  do {call} return (ExitCode 0u8) endproc"
             ),
         )
     }

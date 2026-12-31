@@ -340,7 +340,8 @@ fn constants_symbols_and_origins_are_validated() {
     // An origin that ends before it starts.
     let mut program = demo().origins(&[origin("app/main.vib", 2, 2)]);
     let table = String::from_utf8(program.origins.clone()).unwrap();
-    program.origins = table.replace("end: 2u64", "end: 1u64").into_bytes();
+    program.origins = table.replace("end = 2u64", "end = 1u64").into_bytes();
+    assert_ne!(program.origins, table.as_bytes());
     program.origins_digest = launch_data::origins_digest(&program.origins);
     let backwards = Refusal::Origins(Mismatch::new(
         "the origin table",

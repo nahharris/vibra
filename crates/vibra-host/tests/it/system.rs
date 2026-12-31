@@ -1050,7 +1050,7 @@ fn identities() {
 #[test]
 fn construction_reads_nothing() {
     let driver = SystemDriver::new(SystemInputs::process(vec![os("a")]));
-    assert!(format!("{driver:?}").contains("held = {}"));
+    assert!(format!("{driver:?}").contains("held: {}"));
 }
 
 fn leaf(

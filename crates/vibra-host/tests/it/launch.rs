@@ -734,8 +734,8 @@ fn the_reader_reads_what_the_writer_wrote() {
         ),
         (
             "a field outside the schema",
-            " startup: [",
-            " exitStatus: 1u8 startup: [",
+            " startup = [",
+            " exitStatus = 1u8 startup = [",
         ),
         (
             "a released leaf that carries a failure",
@@ -744,8 +744,8 @@ fn the_reader_reads_what_the_writer_wrote() {
         ),
         (
             "an origin that ends before it starts",
-            "start: 2u64 end: 5u64",
-            "start: 5u64 end: 2u64",
+            "start = 2u64 end = 5u64",
+            "start = 5u64 end = 2u64",
         ),
         (
             "a trace outside its schema",
